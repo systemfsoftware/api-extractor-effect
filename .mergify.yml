@@ -11,6 +11,7 @@ queue_rules:
       - -linear-history
       - or:
           - check-success = review-gate
+          - approved-reviews-by = kiro-systemf[bot]
           - and:
               - author = dependabot[bot]
               - dependabot-update-type != version-update:semver-major
@@ -41,6 +42,7 @@ queue_rules:
       - -modified-files ~= ^(repos/alchemy|repos/effect)/
       - or:
           - check-success = review-gate
+          - approved-reviews-by = kiro-systemf[bot]
           - and:
               - author = dependabot[bot]
               - dependabot-update-type != version-update:semver-major
