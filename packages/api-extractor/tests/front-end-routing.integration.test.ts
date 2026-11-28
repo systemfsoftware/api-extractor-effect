@@ -2,6 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
+import { jsonText } from './__fixtures__/json-text.ts'
 
 const Feature = makeFeature({ it })
 
@@ -15,7 +16,7 @@ const packageOf = (manifest: object, sources: Record<string, string>) =>
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'front-end-package-' })
     yield* fileSystem.makeDirectory(path.join(root, 'src'))
-    yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify(manifest))
+    yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText(manifest))
     yield* Effect.forEach(Object.entries(sources), ([file, text]) => fileSystem.writeFileString(path.join(root, 'src', file), text), { discard: true })
     return root
   })
@@ -58,7 +59,7 @@ const entryOutsidePackage = Effect.gen(function* () {
   yield* fileSystem.makeDirectory(path.join(parent, 'shared'), { recursive: true })
   yield* fileSystem.makeDirectory(root)
   yield* fileSystem.writeFileString(path.join(parent, 'shared', 'mod.ts'), 'export const outside: number = 1\n')
-  yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify(sourceManifest('escaping-entry', '../shared/mod.ts')))
+  yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText(sourceManifest('escaping-entry', '../shared/mod.ts')))
   return root
 })
 
@@ -92,7 +93,7 @@ const symlinkedEntryPackage = Effect.gen(function* () {
   const root = path.join(parent, 'package')
   yield* fileSystem.makeDirectory(path.join(root, 'src'), { recursive: true })
   yield* fileSystem.writeFileString(path.join(parent, 'outside.ts'), 'export const outside: number = 1\n')
-  yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify(sourceManifest('symlinked-entry', './src/mod.ts')))
+  yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText(sourceManifest('symlinked-entry', './src/mod.ts')))
   yield* fileSystem.symlink(path.join(parent, 'outside.ts'), path.join(root, 'src', 'mod.ts'))
   return root
 })

@@ -71,11 +71,13 @@ Feature('The verdict cell judges two surfaces and refuses the ones it cannot')
         Gherkin.Do.pipe(
           Given('a surface repeating a key and one keeping it distinct')('row', () => Effect.sync(() => row)),
           When('the verdict cell judges each in turn')('outcome', (scope) =>
-            Effect.flatMap(Effect.flip(Verdict.cell.run({ before: scope.row.repeated, after })), (repeated) =>
-              Effect.map(Verdict.cell.run({ before: scope.row.distinct, after }), (document) => ({
+            Effect.zipWith(
+              Effect.flip(Verdict.cell.run({ before: scope.row.repeated, after })),
+              Verdict.cell.run({ before: scope.row.distinct, after }),
+              (repeated, document) => ({
                 repeated,
                 distinct: Result.getOrThrow(decodeVerdict(document)),
-              })),
+              }),
             ),
           ),
           Then('the repeated surface is refused and the distinct one is judged')((scope, expect) =>

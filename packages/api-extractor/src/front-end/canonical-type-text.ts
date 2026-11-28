@@ -38,6 +38,7 @@ import type {
   TSTypeReference,
   TemplateElement,
 } from 'oxc-parser'
+import { jsonText } from '../canonical-json.schema.ts'
 import { KeywordName } from '../model/type-expr.schema.ts'
 import {
   type Declaration,
@@ -108,7 +109,7 @@ const keywordName = (nodeType: string): KeywordName => Option.getOrThrow(keyword
 
 export const literalTextOf = (node: Expression | TSLiteral): Option.Option<string> =>
   Match.value(node).pipe(
-    Match.when({ type: 'Literal', value: Match.string }, (literal) => Option.some(JSON.stringify(literal.value))),
+    Match.when({ type: 'Literal', value: Match.string }, (literal) => Option.some(jsonText(literal.value))),
     Match.when({ type: 'Literal', value: Match.number }, (literal) => Option.some(String(literal.value))),
     Match.when({ type: 'Literal', value: Match.bigint }, (literal) => Option.some(`${literal.value}n`)),
     Match.when({ type: 'Literal', value: Match.boolean }, (literal) => Option.some(literal.raw ?? String(literal.value))),
@@ -149,7 +150,7 @@ const isPrivateOrComputedName = (name: string): boolean => name.startsWith('#') 
 const isPrintableAsWritten = (name: string): boolean => isPrivateOrComputedName(name) || isIdentifierName(name)
 
 /** Prints a member name: an identifier, private name or bracketed computed name as written, anything else as a string literal. */
-const printPropertyName = (name: string): string => (isPrintableAsWritten(name) ? name : JSON.stringify(name))
+const printPropertyName = (name: string): string => (isPrintableAsWritten(name) ? name : jsonText(name))
 
 export type PropertyKeyName = { readonly key: PropertyKey; readonly computed: boolean }
 
@@ -248,7 +249,7 @@ const referenceTargetFor = (
 const printReference = (target: ReferenceTarget, args: string): string =>
   Option.match(target.module, {
     onNone: () => `${target.name}${args}`,
-    onSome: (module) => `import(${JSON.stringify(module)}).${target.name}${args}`,
+    onSome: (module) => `import(${jsonText(module)}).${target.name}${args}`,
   })
 
 const readonlyPrefix = (readonly: boolean): string => (readonly ? 'readonly ' : '')
