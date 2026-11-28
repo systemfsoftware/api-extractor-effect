@@ -13,6 +13,11 @@ export type Shape = {
 }
 
 /** @public */
+export interface Draft {
+  readonly outline: string
+}
+
+/** @public */
 export const perimeterOf = (rectangle: Rectangle): Amount => ({
   cents: 2 * (rectangle.width.cents + rectangle.height.cents),
   currency: rectangle.width.currency,
@@ -20,3 +25,5 @@ export const perimeterOf = (rectangle: Rectangle): Amount => ({
 
 /** @public */
 export const firstOf = <S extends Shape>(shapes: ReadonlyArray<S>): S | undefined => shapes[0]
+
+export const draftSummary = (draft: Draft): string => draft.outline

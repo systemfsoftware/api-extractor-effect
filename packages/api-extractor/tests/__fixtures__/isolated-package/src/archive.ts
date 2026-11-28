@@ -18,3 +18,10 @@ export const archivedOf = (request: ArchiveRequest): ArchivedEntry => ({ entry: 
 
 /** @public */
 export type ArchiveShapes = ReadonlyArray<Shape>
+
+interface Sealed {
+  readonly note: string
+}
+
+/** @public */
+export const sealedOf = (request: ArchiveRequest): Sealed => ({ note: request.note })

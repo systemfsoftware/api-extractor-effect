@@ -30,13 +30,8 @@ type Judged = Result.Result<Verdict, AmbiguousRuleCorpus>
 
 const ENGINE = 'fixture@0.0.0'
 
-const command = (before: ApiModel, after: ApiModel, corpus: RuleCorpus = defaultCorpus): CompareSurfaces => ({
-  _tag: 'CompareSurfaces',
-  engine: ENGINE,
-  before,
-  after,
-  corpus,
-})
+const command = (before: ApiModel, after: ApiModel, corpus: RuleCorpus = defaultCorpus): CompareSurfaces =>
+  new CompareSurfaces({ engine: ENGINE, before, after, corpus })
 
 const located = (result: Judged) =>
   Result.isSuccess(result)

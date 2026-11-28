@@ -8,7 +8,7 @@ const Feature = makeFeature({ it })
 
 const emitters = FrontEnd.isolatedEmitterLayer.pipe(Layer.provideMerge(NodeServices.layer))
 
-const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
+const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
 type Row = readonly [string, string, string]
 
@@ -548,9 +548,10 @@ Feature('Review notes for a package match the ones api-extractor derives')
     )
 
     scenario(
-      'Every note for this package matches the ones api-extractor derives for it',
+      'Every note for a committed multi-file fixture package matches the ones api-extractor derives for it',
       Gherkin.Do.pipe(
-        Given('this repository package')('source', () => Effect.flatMap(packageRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
+        Given('the committed isolatedDeclarations-clean fixture package')('source', () =>
+          Effect.flatMap(fixtureRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
         When('its declarations are derived here and api-extractor reviews the same declarations')('both', (scope) =>
           Effect.gen(function* () {
             const isolated = yield* FrontEnd.IsolatedEmitter
