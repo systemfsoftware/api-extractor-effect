@@ -1,0 +1,109 @@
+import {
+  type DocBlock,
+  type DocNode,
+  DocCodeSpan,
+  DocFencedCode,
+  DocLinkTag,
+  DocParagraph,
+  DocPlainText,
+  type DocSection,
+  type StandardModifierTagSet,
+  TSDocParser,
+} from '@microsoft/tsdoc'
+import { Array as Arr, HashMap, Match, Option, Predicate } from 'effect'
+import type { Comment } from 'oxc-parser'
+import type { DocComment, DocParam, ReleaseTag } from '../model/doc-comment.schema.ts'
+import type { TypeContext } from './canonical-type-text.ts'
+import type { FileScope } from './declaration-graph.ts'
+
+const parser: TSDocParser = new TSDocParser()
+
+const docCommentText = (comment: string): string => `/*${comment}*/`
+
+const releaseTagIn = (tags: StandardModifierTagSet): Option.Option<ReleaseTag> =>
+  Match.value(tags).pipe(
+    Match.when((candidate) => candidate.isPublic(), () => Option.some<ReleaseTag>('public')),
+    Match.when((candidate) => candidate.isBeta(), () => Option.some<ReleaseTag>('beta')),
+    Match.when((candidate) => candidate.isAlpha(), () => Option.some<ReleaseTag>('alpha')),
+    Match.when((candidate) => candidate.isInternal(), () => Option.some<ReleaseTag>('internal')),
+    Match.orElse(() => Option.none<ReleaseTag>()),
+  )
+
+export const releaseTagOf = (comment: string): Option.Option<ReleaseTag> =>
+  releaseTagIn(parser.parseString(docCommentText(comment)).docComment.modifierTagSet)
+
+export type ItemMeta = { readonly releaseTag: ReleaseTag; readonly docs?: DocComment }
+
+export const UNTAGGED: ItemMeta = { releaseTag: 'none' }
+
+export const isDocComment = (comment: Comment): boolean => comment.type === 'Block' && comment.value.startsWith('*')
+
+const metaOfComment = (comment: { readonly value: string }): ItemMeta => ({
+  releaseTag: Option.getOrElse(releaseTagOf(comment.value), (): ReleaseTag => 'none'),
+  docs: parseDocComment(comment.value),
+})
+
+export const metaAt = (context: TypeContext) => (statementStart: number): ItemMeta =>
+  Option.match(Option.flatMap(HashMap.get(context.graph.files, context.file), (scope) => leadingCommentOf(scope, statementStart)), {
+    onNone: () => UNTAGGED,
+    onSome: metaOfComment,
+  })
+
+const precedingEndOf = (scope: FileScope, statementStart: number): number =>
+  Arr.reduce(scope.program.body, 0, (end, statement) => (statement.end <= statementStart ? Math.max(end, statement.end) : end))
+
+const isBetween = (floor: number, ceiling: number) => (comment: Comment): boolean => comment.start >= floor && comment.end <= ceiling
+
+const leadingCommentOf = (scope: FileScope, statementStart: number): Option.Option<Comment> =>
+  Arr.findLast(scope.comments, Predicate.and(isDocComment, isBetween(precedingEndOf(scope, statementStart), statementStart)))
+
+const linkTextOf = (tag: DocLinkTag): string =>
+  Option.getOrElse(Option.fromNullishOr(tag.linkText), () => (tag.urlDestination === undefined ? '' : tag.urlDestination))
+
+const LEAF_READERS: ReadonlyArray<(node: DocNode) => string | undefined> = [
+  (node) => (node instanceof DocPlainText ? node.text : undefined),
+  (node) => (node instanceof DocCodeSpan ? node.code : undefined),
+  (node) => (node instanceof DocFencedCode ? node.code : undefined),
+  (node) => (node instanceof DocLinkTag ? linkTextOf(node) : undefined),
+]
+
+const leafTextOf = (node: DocNode): Option.Option<string> => Option.firstSomeOf(LEAF_READERS.map((read) => Option.fromNullishOr(read(node))))
+
+const nodeText = (node: DocNode): string =>
+  Option.getOrElse(leafTextOf(node), () => node.getChildNodes().map(nodeText).join(''))
+
+const paragraphText = (node: DocNode): ReadonlyArray<string> => (node instanceof DocParagraph ? [nodeText(node).trim()] : [])
+
+const nonEmpty = (text: string): boolean => text !== ''
+
+const inlineText = (nodes: ReadonlyArray<DocNode>): string => nodes.map(nodeText).join('').trim()
+
+const singleParagraph = (nodes: ReadonlyArray<DocNode>): ReadonlyArray<string> => {
+  const text = inlineText(nodes)
+  return text === '' ? [] : [text]
+}
+
+const paragraphsOfNodes = (nodes: ReadonlyArray<DocNode>): ReadonlyArray<string> => {
+  const paragraphs = Arr.filter(nodes.flatMap(paragraphText), nonEmpty)
+  return paragraphs.length > 0 ? paragraphs : singleParagraph(nodes)
+}
+
+const paragraphsOf = (section: DocSection | undefined): ReadonlyArray<string> => (section === undefined ? [] : paragraphsOfNodes(section.nodes))
+
+const paragraphsOfBlock = (block: DocBlock | undefined): ReadonlyArray<string> => (block === undefined ? [] : paragraphsOfNodes(block.content.nodes))
+
+const paramOfBlock = (block: { readonly parameterName: string; readonly content: DocSection }): DocParam => ({
+  name: block.parameterName,
+  text: paragraphsOf(block.content).join('\n\n'),
+})
+
+export const parseDocComment = (comment: string): DocComment => {
+  const parsed = parser.parseString(docCommentText(comment)).docComment
+  return {
+    summary: paragraphsOf(parsed.summarySection),
+    remarks: paragraphsOfBlock(parsed.remarksBlock),
+    params: parsed.params.blocks.map((block) => paramOfBlock(block)),
+    returns: paragraphsOfBlock(parsed.returnsBlock),
+    deprecated: paragraphsOfBlock(parsed.deprecatedBlock),
+  }
+}
