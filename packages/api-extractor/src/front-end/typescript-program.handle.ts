@@ -1,5 +1,5 @@
 import { Handle } from '@systemfsoftware/effect-cell-types'
-import { Effect, type Scope } from 'effect'
+import { Effect, type Schema, type Scope } from 'effect'
 import type { Diagnostic, DocumentIdentifier, EmitOutput, ParsedCommandLine, Program, RawCompilerOptions } from 'typescript/async'
 import type { FileSystemCallbacks } from 'typescript/fs'
 import { CompilerUnavailable } from './front-end-error.schema.ts'
@@ -18,6 +18,7 @@ export type OpenProgramRequest = {
 
 export type ProgramHandle = {
   readonly parseConfigFile: (file: string) => Effect.Effect<ParsedCommandLine, CompilerUnavailable>
+  readonly parseJsonConfig: (json: Schema.JsonObject, configDirectory: string) => Effect.Effect<ParsedCommandLine, CompilerUnavailable>
   readonly open: (request: OpenProgramRequest) => Effect.Effect<OpenedProgram, CompilerUnavailable, Scope.Scope>
 }
 
@@ -59,6 +60,11 @@ export const openProgram = (request: {
     return Definition.make({
       parseConfigFile: (file) =>
         Effect.tryPromise({ try: () => api.parseConfigFile(file), catch: (cause) => new CompilerUnavailable({ attempt: `parsing ${file}`, cause }) }),
+      parseJsonConfig: (json, configDirectory) =>
+        Effect.tryPromise({
+          try: () => api.parseJsonConfigFileContent(json, { configDirectory }),
+          catch: (cause) => new CompilerUnavailable({ attempt: `parsing the tsconfig object beside ${configDirectory}`, cause }),
+        }),
       open: (openRequest) =>
         Effect.map(
           Effect.acquireRelease(

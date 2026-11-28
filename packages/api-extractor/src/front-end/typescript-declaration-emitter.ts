@@ -127,11 +127,22 @@ const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string
     })
   })
 
+const parsedConfigurationOf = (handle: ProgramHandle) =>
+  (source: PackageSource): Effect.Effect<{ readonly options: RawCompilerOptions; readonly fileNames: ReadonlyArray<string> }, CompilerUnavailable> =>
+    Option.match(Option.fromNullishOr(source.compilerOverride), {
+      onNone: () => Effect.map(handle.parseConfigFile(source.tsconfigPath), (config) => ({ options: config.options, fileNames: config.fileNames })),
+      onSome: (override) =>
+        Effect.map(handle.parseJsonConfig(override.tsconfig, override.configDirectory), (config) => ({
+          options: config.options,
+          fileNames: override.rootFiles.length === 0 ? config.fileNames : override.rootFiles,
+        })),
+    })
+
 const accepted = (handle: ProgramHandle) =>
 (source: PackageSource) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    const config = yield* handle.parseConfigFile(source.tsconfigPath)
+    const config = yield* parsedConfigurationOf(handle)(source)
     const program = yield* handle.open({
       options: { ...config.options, ...EMIT_OPTIONS, customConditions: [] },
       rootFiles: config.fileNames,
