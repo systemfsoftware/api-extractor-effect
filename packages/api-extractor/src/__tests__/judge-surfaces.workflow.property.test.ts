@@ -56,7 +56,14 @@ const at = (path: string) => `.:${TARGET}/${path}`
 describe('verdict relations on Effect channels', (it) => {
   it.prop(
     '∀m_EffectErrorReturn_≡SwapFlipsTagRemoved',
-    { of: [TypeExpr, Schema.String], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        unionReturn: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
+        referenceReturn: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+      },
+    },
     (judge, [value, label]) => {
       const { smaller, larger } = grown(label)
       const of = (failure: TypeExpr) => surface(returning(effect(value, failure)))
@@ -70,7 +77,14 @@ describe('verdict relations on Effect channels', (it) => {
 
   it.prop(
     '∀m_EffectErrorInput_≡SwapFlipsNarrowed',
-    { of: [TypeExpr, Schema.String], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        unionParameter: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
+        referenceParameter: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+      },
+    },
     (judge, [value, label]) => {
       const { smaller, larger } = grown(label)
       const of = (failure: TypeExpr) => surface(taking(effect(value, failure)))
@@ -84,7 +98,14 @@ describe('verdict relations on Effect channels', (it) => {
 
   it.prop(
     '∀m_CallbackError_≡SwapFlipsTagRemoved',
-    { of: [TypeExpr, Schema.String], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        unionSlot: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
+        referenceSlot: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+      },
+    },
     (judge, [value, label]) => {
       const { smaller, larger } = grown(label)
       const of = (slot: TypeExpr) =>
@@ -99,7 +120,15 @@ describe('verdict relations on Effect channels', (it) => {
 
   it.prop(
     '∀m_LayerOutput_≡SwapFlipsService',
-    { of: [TypeExpr, Schema.String, Schema.Boolean], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String, Schema.Boolean],
+      subject: judgeSurfaces,
+      cover: {
+        unionServices: [(value: TypeExpr | string | boolean) => typeof value !== 'string' && typeof value !== 'boolean' && value.kind === 'union', 0.05],
+        explicitRequirements: [(_services: TypeExpr | string | boolean, _label: TypeExpr | string | boolean, explicit: TypeExpr | string | boolean) => explicit === true, 0.05],
+        implicitRequirements: [(_services: TypeExpr | string | boolean, _label: TypeExpr | string | boolean, explicit: TypeExpr | string | boolean) => explicit === false, 0.05],
+      },
+    },
     (judge, [failure, label, explicitRequirements]) => {
       const { smaller, larger } = grown(label)
       const of = (services: TypeExpr) =>
@@ -116,7 +145,14 @@ describe('verdict relations on Effect channels', (it) => {
 
   it.prop(
     '∀m_TwoArgumentEffect_≡ChannelMapping',
-    { of: [TypeExpr, Schema.String], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        unionPayload: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
+        referencePayload: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+      },
+    },
     (judge, [value, label]) => {
       const { smaller, larger } = grown(label)
       const out = (failure: TypeExpr) => surface(returning(ref('Effect', value, failure)))
@@ -133,7 +169,14 @@ describe('verdict relations on Effect channels', (it) => {
 
   it.prop(
     '∀m_DefaultedChannel_≡NeverDefault',
-    { of: [TypeExpr, Schema.String], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        unionFailure: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
+        referenceFailure: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+      },
+    },
     (judge, [value, label]) => {
       const { larger } = grown(label)
       const of = (type: TypeExpr) => surface(returning(type))
@@ -166,7 +209,16 @@ describe('verdict relations on dual APIs', (it) => {
 
   it.prop(
     '∀m_DualForm_≡SwapFlipsForm',
-    { of: [TypeExpr, TypeExpr, Schema.Boolean], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, TypeExpr, Schema.Boolean],
+      subject: judgeSurfaces,
+      cover: {
+        referenceValue: [(value: TypeExpr | boolean) => typeof value !== 'boolean' && value.kind === 'reference', 0.05],
+        functionValue: [(value: TypeExpr | boolean) => typeof value !== 'boolean' && value.kind === 'function', 0.05],
+        dataLastDropped: [(_value: TypeExpr | boolean, _failure: TypeExpr | boolean, dropDataLast: TypeExpr | boolean) => dropDataLast === true, 0.05],
+        dataFirstDropped: [(_value: TypeExpr | boolean, _failure: TypeExpr | boolean, dropDataLast: TypeExpr | boolean) => dropDataLast === false, 0.05],
+      },
+    },
     (judge, [value, failure, dropDataLast]) => {
       const { dataLast, dataFirst } = dual(value, failure)
       const both = surface(forms(dataLast, dataFirst))
@@ -185,7 +237,14 @@ describe('verdict relations on dual APIs', (it) => {
 describe('verdict relations on exports and parameters', (it) => {
   it.prop(
     '∀x_Export_≡SwapFlipsExport',
-    { of: [ApiItem], subject: judgeSurfaces },
+    {
+      of: [ApiItem],
+      subject: judgeSurfaces,
+      cover: {
+        functionExport: [(item: ApiItem) => item.kind === 'function', 0.05],
+        typeExport: [(item: ApiItem) => item.kind === 'interface' || item.kind === 'typeAlias', 0.05],
+      },
+    },
     (judge, [item]) => {
       const withTarget = surface({ ...item, name: TARGET })
       return same(
@@ -200,7 +259,15 @@ describe('verdict relations on exports and parameters', (it) => {
 
   it.prop(
     '∀x_Parameter_≡AddedRequiredOrOptional',
-    { of: [TypeExpr, Schema.Boolean], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.Boolean],
+      subject: judgeSurfaces,
+      cover: {
+        referenceValue: [(value: TypeExpr | boolean) => typeof value !== 'boolean' && value.kind === 'reference', 0.05],
+        requiredAddition: [(_value: TypeExpr | boolean, optional: TypeExpr | boolean) => optional === false, 0.05],
+        optionalAddition: [(_value: TypeExpr | boolean, optional: TypeExpr | boolean) => optional === true, 0.05],
+      },
+    },
     (judge, [value, optional]) =>
       same(
         reasons(
@@ -217,7 +284,14 @@ describe('verdict relations on exports and parameters', (it) => {
 
   it.prop(
     '∀x_EntryPoint_≡SwapFlipsEntryPoint',
-    { of: [Schema.String], subject: judgeSurfaces },
+    {
+      of: [Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        emptyPath: [(label: string) => label.length === 0, 0.05],
+        namedPath: [(label: string) => label.length > 0, 0.05],
+      },
+    },
     (judge, [label]) => {
       const withExtra = withEntryPoints(empty, [...empty.entryPoints, { path: `./${label}`, items: [], locals: [] }])
       return same(
@@ -241,7 +315,14 @@ describe('verdict relations through local type aliases', (it) => {
 
   it.prop(
     '∀m_LocalAlias_≡SameAsInlined',
-    { of: [TypeExpr, Schema.String], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        unionAlias: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
+        referenceAlias: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+      },
+    },
     (judge, [value, label]) => {
       const { smaller, larger } = grown(label)
       const of = (failure: TypeExpr) =>
@@ -265,7 +346,15 @@ describe('verdict relations through local type aliases', (it) => {
 
   it.prop(
     '∀m_ParameterDefaultAlias_≡SameAsInlined',
-    { of: [Schema.String, Schema.Boolean], subject: judgeSurfaces },
+    {
+      of: [Schema.String, Schema.Boolean],
+      subject: judgeSurfaces,
+      cover: {
+        emptyAlias: [(label: string | boolean) => label === '', 0.05],
+        outputPosition: [(_label: string | boolean, output: string | boolean) => output === true, 0.05],
+        inputPosition: [(_label: string | boolean, output: string | boolean) => output === false, 0.05],
+      },
+    },
     (judge, [label, output]) => {
       const { smaller, larger } = grown(label)
       const handler = generic('Handler', 'F', ref('Err'), output ? fn(signature([], ref('F'))) : fn(signature([parameter('f', ref('F'))], voidType)))
@@ -292,7 +381,15 @@ describe('verdict relations through local type aliases', (it) => {
 describe('verdict relations on the model', (it) => {
   it.prop(
     '∀e_Finding_≡MergedLocations',
-    { of: [TypeExpr, Schema.String, Schema.String, Schema.Array(Schema.String)], subject: judgeSurfaces },
+    {
+      of: [TypeExpr, Schema.String, Schema.String, Schema.Array(Schema.String)],
+      subject: judgeSurfaces,
+      cover: {
+        unionReturn: [(value: TypeExpr | string | ReadonlyArray<string>) => typeof value === 'object' && 'kind' in value && value.kind === 'union', 0.05],
+        referenceReturn: [(value: TypeExpr | string | ReadonlyArray<string>) => typeof value === 'object' && 'kind' in value && value.kind === 'reference', 0.05],
+        namedCallee: [(_value: TypeExpr | string | ReadonlyArray<string>, _label: TypeExpr | string | ReadonlyArray<string>, one: TypeExpr | string | ReadonlyArray<string>) => typeof one === 'string' && one.length > 0, 0.05],
+      },
+    },
     (judge, [value, label, one, others]) => {
       const { smaller, larger } = grown(label)
       const names = [one, `${one}+`, ...others].map((label, index) => `fn${index}:${label}`)
@@ -309,7 +406,15 @@ describe('verdict relations on the model', (it) => {
 
   it.prop(
     '∀m_ApiModel_≡IdentityThenAddition',
-    { of: [ApiModel, Schema.String], subject: judgeSurfaces },
+    {
+      of: [ApiModel, Schema.String],
+      subject: judgeSurfaces,
+      cover: {
+        emptySurface: [(value: ApiModel | string) => typeof value !== 'string' && value.entryPoints.every((entry) => entry.items.length === 0), 0.05],
+        populatedSurface: [(value: ApiModel | string) => typeof value !== 'string' && value.entryPoints.some((entry) => entry.items.length > 0), 0.05],
+        namedExport: [(_model: ApiModel | string, name: ApiModel | string) => typeof name === 'string' && name.length > 0, 0.05],
+      },
+    },
     (judge, [model, name]) =>
       same(located(judge(command(model, model))), verdict('none')) &&
       same(
@@ -327,7 +432,14 @@ describe('verdict relations on a refused corpus', (it) => {
 
   it.prop(
     '∀c_Corpus_⊥TiedMatch',
-    { of: [ruleIndex], subject: judgeSurfaces },
+    {
+      of: [ruleIndex],
+      subject: judgeSurfaces,
+      cover: {
+        earlyRule: [(index: number) => index < 10, 0.05],
+        lateRule: [(index: number) => index >= 10, 0.05],
+      },
+    },
     (judge, [index]) =>
       Option.match(Arr.get(defaultCorpus.rules, index), {
         onNone: () => false,
@@ -341,7 +453,14 @@ describe('verdict relations on a refused corpus', (it) => {
 
   it.prop(
     '∀c_Corpus_⊥TiedOverlap',
-    { of: [Schema.Literals(['in', 'out', 'both']), Schema.Literals(['A', 'E', 'R', 'ROut', 'RIn'])], subject: judgeSurfaces },
+    {
+      of: [Schema.Literals(['in', 'out', 'both']), Schema.Literals(['A', 'E', 'R', 'ROut', 'RIn'])],
+      subject: judgeSurfaces,
+      cover: {
+        eChannel: [(_position: string, channel: string) => channel === 'E', 0.05],
+        otherChannel: [(_position: string, channel: string) => channel !== 'E', 0.05],
+      },
+    },
     (judge, [position, channel]) => {
       const [first, second] = [`export-added|*|${channel}|*`, `export-added|${position}|*|*`].sort(Order.String)
       return same(
@@ -364,7 +483,14 @@ describe('verdict relations on a refused corpus', (it) => {
 
   it.prop(
     '∀c_Corpus_⊥RepeatedRuleId',
-    { of: [ruleIndex], subject: judgeSurfaces },
+    {
+      of: [ruleIndex],
+      subject: judgeSurfaces,
+      cover: {
+        earlyRule: [(index: number) => index < 10, 0.05],
+        lateRule: [(index: number) => index >= 10, 0.05],
+      },
+    },
     (judge, [index]) =>
       Option.match(Arr.get(defaultCorpus.rules, index), {
         onNone: () => false,
