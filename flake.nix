@@ -69,7 +69,7 @@
         {
           default = pkgs.mkShell {
             packages = [
-              pkgs.nodejs_24
+              pkgs.nodejs_26
               pkgs.pnpm_12
               # version-management and github-release-management, which the
               # reusable release workflow runs through `nix develop --command`
