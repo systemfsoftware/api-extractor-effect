@@ -28,6 +28,8 @@ const EMIT_OPTIONS = {
   removeComments: false,
   incremental: false,
   composite: false,
+  outDir: undefined,
+  declarationDir: undefined,
 } satisfies RawCompilerOptions
 
 type Platform = FileSystem.FileSystem | Path.Path
@@ -42,8 +44,16 @@ const apiDiagnostic = (path: Path.Path, packageRoot: string, diagnostic: ApiDiag
   _tag: 'Reported',
   ...fileFieldOf(path, packageRoot, Option.fromNullishOr(diagnostic.fileName)),
   code: diagnostic.code,
-  message: diagnostic.text,
+  message: chainText(diagnostic),
 })
+
+const indented = (text: string): string => text.replaceAll('\n', '\n  ')
+
+const chainText = (diagnostic: ApiDiagnostic): string =>
+  Arr.match(diagnostic.messageChain ?? [], {
+    onEmpty: () => diagnostic.text,
+    onNonEmpty: (chain) => `${diagnostic.text}\n  ${chain.map((next) => indented(chainText(next))).join('\n  ')}`,
+  })
 
 const diagnosticKey = (diagnostic: ApiDiagnostic): string =>
   [diagnostic.fileName ?? '', diagnostic.pos, diagnostic.code, diagnostic.text].join(KEY_SEPARATOR)
@@ -180,7 +190,7 @@ export const layer: Layer.Layer<CompilerEmitterId, CompilerUnavailable, EmitServ
   Effect.gen(function* () {
     const services = yield* Effect.context<EmitServices>()
     const files = yield* ProgramFiles
-    const handle = yield* openProgram({ fs: files })
+    const handle = yield* openProgram({ cwd: process.cwd(), fs: files })
     const emitter: DeclarationEmitter<CompilerRejected | CompilerUnavailable> = {
       emit: (source) => Effect.provideContext(Effect.scoped(Effect.flatMap(checked(source), () => accepted(handle)(source))), services),
     }

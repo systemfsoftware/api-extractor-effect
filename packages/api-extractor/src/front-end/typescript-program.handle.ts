@@ -44,30 +44,31 @@ const openedProgramOf = (program: Program): OpenedProgram => ({
 export const isErrorDiagnostic = (diagnostic: Diagnostic): boolean => diagnostic.category === 1
 
 export const openProgram = (request: {
+  readonly cwd: string
   readonly fs: FileSystemCallbacks
 }): Effect.Effect<ProgramHandle, CompilerUnavailable, Scope.Scope> =>
   Effect.gen(function* () {
     const typescript = yield* Effect.promise(() => import('typescript/async'))
     const api = yield* Effect.acquireRelease(
       Effect.try({
-        try: () => new typescript.API({ cwd: process.cwd(), fs: request.fs }),
+        try: () => new typescript.API({ cwd: request.cwd, fs: request.fs }),
         catch: (cause) => new CompilerUnavailable({ attempt: 'opening the TypeScript program handle', cause }),
       }),
       (api) => Effect.ignoreCause(Effect.promise(() => api.close())),
     )
-    const opened: Array<Program> = []
-    yield* Effect.addFinalizer(() => Effect.forEach(opened, (program) => Effect.promise(() => program.dispose()), { discard: true }))
     return Definition.make({
       parseConfigFile: (file) =>
         Effect.tryPromise({ try: () => api.parseConfigFile(file), catch: (cause) => new CompilerUnavailable({ attempt: `parsing ${file}`, cause }) }),
       open: (openRequest) =>
-        Effect.tryPromise({
-          try: async () => {
-            const program = await api.createProgram(openRequest.rootFiles, openRequest.options)
-            opened.push(program)
-            return openedProgramOf(program)
-          },
-          catch: (cause) => new CompilerUnavailable({ attempt: 'building the program', cause }),
-        }),
+        Effect.map(
+          Effect.acquireRelease(
+            Effect.tryPromise({
+              try: () => api.createProgram(openRequest.rootFiles, openRequest.options),
+              catch: (cause) => new CompilerUnavailable({ attempt: 'building the program', cause }),
+            }),
+            (program) => Effect.ignoreCause(Effect.promise(() => program.dispose())),
+          ),
+          openedProgramOf,
+        ),
     })
   })
