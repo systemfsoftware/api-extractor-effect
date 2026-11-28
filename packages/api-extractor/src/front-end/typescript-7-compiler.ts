@@ -3,6 +3,7 @@ import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { API, DiagnosticCategory, type Diagnostic as ApiDiagnostic, type Program } from 'typescript/unstable/async'
 import typescriptManifest from 'typescript/package.json' with { type: 'json' }
+import { canonicalJson } from '../canonical-json.schema.ts'
 import { closeDeclarations, entryPointDeclarations, missingEntryDeclarations, relativeWithin, sharedDeclarations, type EntryDeclaration, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.ts'
 import { CompilerEmitter, type CompilerEmitterId, type DeclarationEmitter } from './declaration-emitter.service.ts'
 import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.ts'
@@ -117,7 +118,7 @@ export const writeDerivedTsconfig = (request: DerivedTsconfigRequest): Effect.Ef
     const fileNames = yield* packageFileNames(request.packageRoot, request.tsconfigPath)
     yield* fileSystem.writeFileString(
       derived,
-      JSON.stringify({
+      canonicalJson({
         extends: request.tsconfigPath,
         compilerOptions: compilerEmitPolicy({ workspaceRoot: request.workspaceRoot, outDir: request.outDir }),
         ...rootFilesField(fileNames),
@@ -311,7 +312,7 @@ const declarationsFrom = (source: PackageSource, run: CompilerRun) =>
     )
     const entryPoints = entryPointDeclarations(source.entryPoints)
     const emittedEntries = compilerEntryDeclarations(source.entryPoints).map((entry) => entry.declarationFile)
-    return yield* Arr.match(missingEntryDeclarations(HashSet.fromIterable(HashMap.keys(emitted)), emittedEntries), {
+    return yield* Arr.match(missingEntryDeclarations(emitted.pipe(HashMap.keys, HashSet.fromIterable), emittedEntries), {
       onEmpty: () => Effect.flatMap(fileSystem.realPath(source.packageRoot), (realRoot) => declarationsOf(source, entryPoints, handWrittenOr(source, realRoot, emitted))),
       onNonEmpty: (missing) => Effect.fail(new CompilerRejected({ diagnostics: missing.map(missingEntryDiagnostic) })),
     })
