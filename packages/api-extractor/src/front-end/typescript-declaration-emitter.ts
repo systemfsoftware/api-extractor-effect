@@ -8,7 +8,7 @@ import { type DeclarationParser } from './declaration-parser.service.ts'
 import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.ts'
 import { CompilerRejected, CompilerUnavailable, UnsupportedDeclaration } from './front-end-error.schema.ts'
 import { isDeclarationFile, readPackageFile } from './package-file.ts'
-import { type OpenedProgram, openProgram } from './typescript-program.handle.ts'
+import { type OpenedProgram, type ProgramHandle, isErrorDiagnostic, openProgram } from './typescript-program.handle.ts'
 import { ProgramFiles } from './typescript-program-files.service.ts'
 
 export const TYPESCRIPT_PRODUCER: string = `typescript@${typescriptManifest.version}`
@@ -48,10 +48,8 @@ const apiDiagnostic = (path: Path.Path, packageRoot: string, diagnostic: ApiDiag
 const diagnosticKey = (diagnostic: ApiDiagnostic): string =>
   [diagnostic.fileName ?? '', diagnostic.pos, diagnostic.code, diagnostic.text].join(KEY_SEPARATOR)
 
-const isError = (diagnostic: ApiDiagnostic): boolean => diagnostic.category === 1
-
 const errorDiagnostics = (diagnostics: ReadonlyArray<ApiDiagnostic>): ReadonlyArray<ApiDiagnostic> =>
-  Arr.dedupeWith(Arr.filter(diagnostics, isError), (left, right) => diagnosticKey(left) === diagnosticKey(right))
+  Arr.dedupeWith(Arr.filter(diagnostics, isErrorDiagnostic), (left, right) => diagnosticKey(left) === diagnosticKey(right))
 
 const rejected = (path: Path.Path, source: PackageSource, diagnostics: ReadonlyArray<ApiDiagnostic>): CompilerRejected =>
   new CompilerRejected({ diagnostics: diagnostics.map((diagnostic) => apiDiagnostic(path, source.packageRoot, diagnostic)) })
@@ -119,11 +117,10 @@ const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string
     })
   })
 
-const accepted = (source: PackageSource) =>
+const accepted = (handle: ProgramHandle) =>
+(source: PackageSource) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    const files = yield* ProgramFiles
-    const handle = yield* openProgram({ fs: files })
     const config = yield* handle.parseConfigFile(source.tsconfigPath)
     const program = yield* handle.open({
       options: { ...config.options, ...EMIT_OPTIONS, customConditions: [] },
@@ -178,12 +175,14 @@ const checked = (source: PackageSource): Effect.Effect<void, CompilerRejected | 
 
 type EmitServices = Platform | DeclarationParser | ProgramFiles
 
-export const layer: Layer.Layer<CompilerEmitterId, never, EmitServices> = Layer.effect(
+export const layer: Layer.Layer<CompilerEmitterId, CompilerUnavailable, EmitServices> = Layer.effect(
   CompilerEmitter,
   Effect.gen(function* () {
     const services = yield* Effect.context<EmitServices>()
+    const files = yield* ProgramFiles
+    const handle = yield* openProgram({ fs: files })
     const emitter: DeclarationEmitter<CompilerRejected | CompilerUnavailable> = {
-      emit: (source) => Effect.provideContext(Effect.scoped(Effect.flatMap(checked(source), () => accepted(source))), services),
+      emit: (source) => Effect.provideContext(Effect.scoped(Effect.flatMap(checked(source), () => accepted(handle)(source))), services),
     }
     return emitter
   }),

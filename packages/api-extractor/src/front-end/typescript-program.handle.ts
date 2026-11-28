@@ -41,6 +41,8 @@ const openedProgramOf = (program: Program): OpenedProgram => ({
   diagnostics: Effect.tryPromise({ try: () => programDiagnostics(program), catch: (cause) => new CompilerUnavailable({ attempt: 'collecting diagnostics', cause }) }),
 })
 
+export const isErrorDiagnostic = (diagnostic: Diagnostic): boolean => diagnostic.category === 1
+
 export const openProgram = (request: {
   readonly fs: FileSystemCallbacks
 }): Effect.Effect<ProgramHandle, CompilerUnavailable, Scope.Scope> =>
