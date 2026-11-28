@@ -22,24 +22,28 @@ A package adds a failure to one function:
 Read both versions of the package and judge them:
 
 ```ts
-import { NodeServices } from '@effect/platform-node'
-import { FrontEnd, Verdict } from '@systemfsoftware/api-extractor'
-import { Effect, Layer } from 'effect'
+import { NodeServices } from "@effect/platform-node";
+import { FrontEnd, Verdict } from "@systemfsoftware/api-extractor";
+import { Effect, Layer } from "effect";
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
-  Layer.provideMerge(NodeServices.layer),
-)
+const emitters = Layer.mergeAll(
+  FrontEnd.isolatedEmitterLayer,
+  FrontEnd.compilerEmitterLayer,
+).pipe(Layer.provideMerge(NodeServices.layer));
 
 const modelOf = (packageRoot: string) =>
-  FrontEnd.readPackage({ packageRoot }).pipe(Effect.flatMap(FrontEnd.analyse), Effect.map((analysis) => analysis.model))
+  FrontEnd.readPackage({ packageRoot }).pipe(
+    Effect.flatMap(FrontEnd.analyse),
+    Effect.map((analysis) => analysis.model),
+  );
 
-const program = Effect.gen(function*() {
-  const before = yield* modelOf('before/my-lib')
-  const after = yield* modelOf('after/my-lib')
-  process.stdout.write(yield* Verdict.cell.run({ before, after }))
-}).pipe(Effect.provide(emitters))
+const program = Effect.gen(function* () {
+  const before = yield* modelOf("before/my-lib");
+  const after = yield* modelOf("after/my-lib");
+  process.stdout.write(yield* Verdict.cell.run({ before, after }));
+}).pipe(Effect.provide(emitters));
 
-await Effect.runPromise(program)
+await Effect.runPromise(program);
 ```
 
 ### The verdict document
@@ -59,18 +63,14 @@ The output is canonical JSON, here from a package whose `package.json` exports `
   "findings": [
     {
       "bump": "major",
-      "locations": [
-        ".:loadUser/returns/E"
-      ],
+      "locations": [".:loadUser/returns/E"],
       "next_action": "Declare a major bump: callers must now handle the new error, or remove it from the error channel.",
       "reason_code": "E_WIDENED",
       "rule_id": "e-widened-out"
     },
     {
       "bump": "minor",
-      "locations": [
-        ".:Timeout"
-      ],
+      "locations": [".:Timeout"],
       "next_action": "Declare at least a minor bump.",
       "reason_code": "EXPORT_ADDED",
       "rule_id": "export-added"
@@ -94,12 +94,12 @@ The package needs Node 22.12 or later, Node 24.x, or Node 26 and later. Its peer
 
 Rules are data. [`corpus.v1.json`](packages/api-extractor/src/rules/corpus.v1.json) holds 61 rules over 33 kinds of change; each maps a kind, its position (`in`, `out`, `both`), its Effect channel and its direction (`widened`, `narrowed`, `changed`) to a bump. The most specific matching rule wins, and a change no rule covers is reported as major `UNCLASSIFIED_CHANGE`.
 
-| Change to a function | Reason code | Bump |
-| --- | --- | --- |
-| A tagged error joins the returned `E` channel | `E_WIDENED` | major |
-| A tagged error leaves the returned `E` channel | `E_TAG_REMOVED` | major |
-| The `E` channel of a parameter widens | `E_WIDENED_IN_INPUT` | minor |
-| The `E` channel of a parameter narrows | `E_NARROWED_IN_INPUT` | major |
+| Change to a function                           | Reason code           | Bump  |
+| ---------------------------------------------- | --------------------- | ----- |
+| A tagged error joins the returned `E` channel  | `E_WIDENED`           | major |
+| A tagged error leaves the returned `E` channel | `E_TAG_REMOVED`       | major |
+| The `E` channel of a parameter widens          | `E_WIDENED_IN_INPUT`  | minor |
+| The `E` channel of a parameter narrows         | `E_NARROWED_IN_INPUT` | major |
 
 A removed tag is major because a caller's `catchTag` for that tag stops compiling.
 
@@ -133,22 +133,22 @@ shape test, not a name match. Every other reference that is not exported still r
 
 ## Status
 
-| Part | State |
-| --- | --- |
-| Versioned model, canonical serialiser, diff, rule corpus and verdict | released |
-| Front-ends: isolated-declarations fast path, TypeScript 7 compiler fallback, model builder, analysis messages | released in 0.1.0 |
+| Part                                                                                                                      | State             |
+| ------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Versioned model, canonical serialiser, diff, rule corpus and verdict                                                      | released          |
+| Front-ends: isolated-declarations fast path, TypeScript 7 compiler fallback, model builder, analysis messages             | released in 0.1.0 |
 | Report, doc model, tsdoc metadata and trimmed rollups, with a differential test against `@microsoft/api-extractor` 7.60.2 | released in 0.2.0 |
-| `api-extractor run` and `api-extractor init` | released in 0.2.0 |
-| Benchmark, changeset-bump check | planned |
+| `api-extractor run` and `api-extractor init`                                                                              | released in 0.2.0 |
+| Benchmark, changeset-bump check                                                                                           | planned           |
 
 The design and its requirements are in [`docs/plans/2026-10-10-1146-feat-effect-api-extractor-plan.md`](docs/plans/2026-10-10-1146-feat-effect-api-extractor-plan.md).
 
 ## Repository
 
-| Path | What it is |
-| --- | --- |
-| [`packages/api-extractor`](packages/api-extractor) | `@systemfsoftware/api-extractor`, the library |
-| [`apps/api-extractor-e2e`](apps/api-extractor-e2e) | Private. Checks that the library's outputs are byte-identical across locales and hosts |
+| Path                                                       | What it is                                                                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [`packages/api-extractor`](packages/api-extractor)         | `@systemfsoftware/api-extractor`, the library                                                                   |
+| [`apps/api-extractor-e2e`](apps/api-extractor-e2e)         | Private. Checks that the library's outputs are byte-identical across locales and hosts                          |
 | [`apps/api-extractor-profile`](apps/api-extractor-profile) | Private. Reproduces the per-phase profile behind the fast-path choice, kept in [`docs/profiles`](docs/profiles) |
 
 ## FAQ
