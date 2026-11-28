@@ -11,6 +11,7 @@ import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verd
 import {
   alias,
   effect,
+  empty as emptyModel,
   fn,
   functionItem,
   never,
@@ -45,6 +46,11 @@ const same = (left: Json, right: Json): boolean => canonicalJson(left) === canon
 const verdict = (bump: Bump, ...findings: ReadonlyArray<readonly [string, ReadonlyArray<string>]>) => ({ bump, findings })
 const refused = (...ambiguities: ReadonlyArray<string>) => ({ refused: ambiguities })
 
+const KNOWN_ADDITION = command(emptyModel, withExport(emptyModel, functionItem(signature([], voidType))))
+
+const pins = (judge: (command: CompareSurfaces) => Judged): boolean =>
+  same(reasons(judge(KNOWN_ADDITION)), { bump: 'minor', reasons: ['EXPORT_ADDED'] })
+
 const grown = (first: string, rest: ReadonlyArray<string>) => {
   const labels = [first, ...rest]
   const before = labels.map((label) => ref(`Tag${label}`))
@@ -62,6 +68,7 @@ describe('verdict on Effect channels', (it) => {
     '∀m_EffectErrorReturn_⊆Widened',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const result = judge(command(target(surrounding, returning(effect(value, smaller))), target(surrounding, returning(effect(value, larger)))))
       return same(located(result), verdict('major', ['E_WIDENED', [at('signature[0]/returns/E')]]))
@@ -72,6 +79,7 @@ describe('verdict on Effect channels', (it) => {
     '∀e_Finding_≡MergedLocationsOnce',
     { of: [ApiModel, TypeExpr, ...tags, Schema.String, Schema.Array(Schema.String)], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest, one, others]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const names = [one, `${one}+`, ...others].map((label, index) => `fn${index}:${label}`)
       const exportsOf = (failure: TypeExpr) => {
@@ -89,6 +97,7 @@ describe('verdict on Effect channels', (it) => {
     '∀m_EffectErrorReturn_≡TagRemoved',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const result = judge(command(target(surrounding, returning(effect(value, larger))), target(surrounding, returning(effect(value, smaller)))))
       return same(located(result), verdict('major', ['E_TAG_REMOVED', [at('signature[0]/returns/E')]]))
@@ -99,6 +108,7 @@ describe('verdict on Effect channels', (it) => {
     '∀m_EffectErrorInput_⊆Widened',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const result = judge(command(target(surrounding, taking(effect(value, smaller))), target(surrounding, taking(effect(value, larger)))))
       return same(located(result), verdict('minor', ['E_WIDENED_IN_INPUT', [at('signature[0]/parameter[0]/E')]]))
@@ -109,6 +119,7 @@ describe('verdict on Effect channels', (it) => {
     '∀m_CallbackError_⊆Widened',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const surface = (slot: TypeExpr) => target(surrounding, taking(fn(signature([parameter('event', effect(value, slot))], voidType))))
       return same(located(judge(command(surface(smaller), surface(larger)))), verdict('major', ['E_WIDENED', [at('signature[0]/parameter[0]/parameter[0]/E')]]))
@@ -119,6 +130,7 @@ describe('verdict on Effect channels', (it) => {
     '∀m_LocalAliasUse_⊆Widened',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const item = returning(effect(value, ref('Err')))
       const result = judge(command(target(surrounding, item, [alias('Err', smaller)]), target(surrounding, item, [alias('Err', larger)])))
@@ -130,6 +142,7 @@ describe('verdict on Effect channels', (it) => {
     '∀m_LayerOutput_≡Contravariant',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, failure, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const layer = (services: TypeExpr) => target(surrounding, returning(ref('Layer', services, failure, never)))
       return same(
@@ -160,6 +173,7 @@ describe('verdict on dual APIs', (it) => {
     '∀m_DualForm_≡FormRemoved',
     { of: [ApiModel, TypeExpr, TypeExpr, Schema.Boolean], subject: judgeSurfaces },
     (judge, [surrounding, value, failure, dropDataLast]) => {
+      if (!pins(judge)) return false
       const { dataLast, dataFirst } = dual(value, failure)
       const result = judge(command(target(surrounding, constant(dataLast, dataFirst)), target(surrounding, constant(dropDataLast ? dataFirst : dataLast))))
       return same(located(result), verdict('major', ['DUAL_FORM_REMOVED', [at(`call/signature[${dropDataLast ? 0 : 1}]`)]]))
@@ -170,6 +184,7 @@ describe('verdict on dual APIs', (it) => {
     '∀m_DualForm_≡FormAdded',
     { of: [ApiModel, TypeExpr, TypeExpr], subject: judgeSurfaces },
     (judge, [surrounding, value, failure]) => {
+      if (!pins(judge)) return false
       const { dataLast, dataFirst } = dual(value, failure)
       const result = judge(command(target(surrounding, constant(dataFirst)), target(surrounding, constant(dataLast, dataFirst))))
       return same(reasons(result), { bump: 'minor', reasons: ['DUAL_FORM_ADDED'] })
@@ -182,6 +197,7 @@ describe('verdict on exports and parameters', (it) => {
     '∀x_Export_≡RemovedAndAdded',
     { of: [ApiModel, ApiItem], subject: judgeSurfaces },
     (judge, [surrounding, item]) => {
+      if (!pins(judge)) return false
       const empty = rootedWith(surrounding, [])
       const withTarget = target(surrounding, { ...item, name: TARGET })
       return same(
@@ -195,6 +211,7 @@ describe('verdict on exports and parameters', (it) => {
     '∀x_Parameter_≡AddedRequiredOrOptional',
     { of: [ApiModel, TypeExpr, Schema.Boolean], subject: judgeSurfaces },
     (judge, [surrounding, value, optional]) => {
+      if (!pins(judge)) return false
       const result = judge(command(target(surrounding, returning(value)), target(surrounding, functionItem(signature([parameter('extra', value, optional)], value)))))
       return same(reasons(result), optional ? { bump: 'minor', reasons: ['OPTIONAL_PARAMETER_ADDED'] } : { bump: 'major', reasons: ['REQUIRED_PARAMETER_ADDED'] })
     },
@@ -204,6 +221,7 @@ describe('verdict on exports and parameters', (it) => {
     '∀x_EntryPoint_≡RemovedAndAdded',
     { of: [ApiModel], subject: judgeSurfaces },
     (judge, [model]) => {
+      if (!pins(judge)) return false
       const extra = { path: `${model.entryPoints.map((entry) => entry.path).join('')}/extra`, items: [], locals: [] }
       const withExtra = { ...model, entryPoints: [...model.entryPoints, extra] }
       return same(
@@ -219,6 +237,7 @@ describe('verdict on Effect types spelled with defaulted channels', (it) => {
     '∀m_TwoArgumentEffect_≡ChannelMapping',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const out = (failure: TypeExpr) => target(surrounding, returning(ref('Effect', value, failure)))
       const input = (failure: TypeExpr) => target(surrounding, taking(ref('Effect', value, failure)))
@@ -236,6 +255,7 @@ describe('verdict on Effect types spelled with defaulted channels', (it) => {
     '∀m_DefaultedChannel_≡NeverDefault',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { larger } = grown(first, rest)
       const surface = (type: TypeExpr) => target(surrounding, returning(type))
       return same(
@@ -249,6 +269,7 @@ describe('verdict on Effect types spelled with defaulted channels', (it) => {
     '∀m_TwoArgumentLayer_≡ServiceRemoved',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, failure, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const layer = (services: TypeExpr) => target(surrounding, returning(ref('Layer', services, failure)))
       return same(reasons(judge(command(layer(larger), layer(smaller)))), { bump: 'major', reasons: ['LAYER_SERVICE_REMOVED'] })
@@ -268,6 +289,7 @@ describe('verdict through local type aliases', (it) => {
     '∀m_ParameterDefaultAlias_≡InPlace',
     { of: [ApiModel, ...tags, Schema.Boolean], subject: judgeSurfaces },
     (judge, [surrounding, first, rest, output]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const handler = generic('Handler', 'F', ref('Err'), output ? fn(signature([], ref('F'))) : fn(signature([parameter('f', ref('F'))], voidType)))
       const direct = output ? fn(signature([], ref('Err'))) : fn(signature([parameter('f', ref('Err'))], voidType))
@@ -282,6 +304,7 @@ describe('verdict through local type aliases', (it) => {
     '∀m_ParameterConstraintAlias_≡Changed',
     { of: [ApiModel, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const constrained = functionItem({ typeParameters: [{ name: 'T', constraint: ref('Err') }], parameters: [parameter('t', ref('T'))], returns: voidType })
       const result = judge(command(target(surrounding, constrained, [alias('Err', smaller)]), target(surrounding, constrained, [alias('Err', larger)])))
@@ -298,6 +321,7 @@ describe('verdict on a value and a type sharing a name', (it) => {
     '∀m_NameValueTypeOrder_≡Unchanged',
     { of: [ApiModel, TypeExpr], subject: judgeSurfaces },
     (judge, [surrounding, body]) => {
+      if (!pins(judge)) return false
       const pair = [value(ref('Schema', body)), type(body)]
       return same(located(judge(command(rootedWith(surrounding, [...pair].reverse()), rootedWith(surrounding, pair)))), verdict('none'))
     },
@@ -307,6 +331,7 @@ describe('verdict on a value and a type sharing a name', (it) => {
     '∀m_NameValueTypePair_≡ItemAlone',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, body, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const beside = value(ref('Schema', body))
       const alone = located(judge(command(rootedWith(surrounding, [type(smaller)]), rootedWith(surrounding, [type(larger)]))))
@@ -319,6 +344,7 @@ describe('verdict on a value and a type sharing a name', (it) => {
     '∀x_ExportKind_≡KindChanged',
     { of: [ApiModel, TypeExpr], subject: judgeSurfaces },
     (judge, [surrounding, body]) => {
+      if (!pins(judge)) return false
       const result = judge(command(rootedWith(surrounding, [value(body), type(body)]), rootedWith(surrounding, [returning(body), type(body)])))
       return same(located(result), verdict('major', ['EXPORT_KIND_CHANGED', [`.:${TARGET}`]]))
     },
@@ -330,6 +356,7 @@ describe('verdict on exports sharing a name and a kind', (it) => {
     '∀m_SameKindPair_≡Unchanged',
     { of: [ApiModel, TypeExpr, TypeExpr], subject: judgeSurfaces },
     (judge, [surrounding, first, second]) => {
+      if (!pins(judge)) return false
       const pair = [returning(first), returning(second)]
       return same(located(judge(command(rootedWith(surrounding, pair), rootedWith(surrounding, [...pair].reverse())))), verdict('none'))
     },
@@ -339,6 +366,7 @@ describe('verdict on exports sharing a name and a kind', (it) => {
     '∀m_SameKindPair_≡ItemAlone',
     { of: [ApiModel, TypeExpr, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, beside, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const [from, to] = [returning(effect(value, smaller)), returning(effect(value, larger))]
       const alone = located(judge(command(target(surrounding, from), target(surrounding, to))))
@@ -350,12 +378,13 @@ describe('verdict on exports sharing a name and a kind', (it) => {
 
 describe('verdict invariants', (it) => {
   it.prop('∀m_ApiModel_≡SelfUnchanged', { of: [ApiModel], subject: judgeSurfaces }, (judge, [model]) =>
-    same(located(judge(command(model, model))), verdict('none')))
+    pins(judge) && same(located(judge(command(model, model))), verdict('none')))
 
   it.prop(
     '∀m_Verdict_≡HighestBump',
     { of: [ApiModel, ApiModel, TypeExpr], subject: judgeSurfaces },
     (judge, [before, after, value]) => {
+      if (!pins(judge)) return false
       const result = judge(command(rooted(before), rooted(after)))
       const more = judge(command(rooted(before), withExport(rooted(after), returning(value))))
       return (
@@ -371,6 +400,7 @@ describe('verdict invariants', (it) => {
     '∀m_UnclassifiedChange_≡MajorNeverDropped',
     { of: [ApiModel, TypeExpr, ...tags], subject: judgeSurfaces },
     (judge, [surrounding, value, first, rest]) => {
+      if (!pins(judge)) return false
       const { smaller, larger } = grown(first, rest)
       const partial = { ...defaultCorpus, rules: defaultCorpus.rules.filter((rule) => rule.match.kind !== 'type-changed') }
       const result = judge(command(target(surrounding, returning(effect(value, smaller))), target(surrounding, returning(effect(value, larger))), partial))
@@ -385,6 +415,7 @@ describe('verdict invariants', (it) => {
     '∀c_Corpus_⊥TiedMatch',
     { of: [ruleIndex, ApiModel], subject: judgeSurfaces },
     (judge, [index, model]) =>
+      pins(judge) &&
       Option.match(Arr.get(defaultCorpus.rules, index), {
         onNone: () => false,
         onSome: (rule) => {
@@ -398,6 +429,7 @@ describe('verdict invariants', (it) => {
     '∀c_Corpus_⊥TiedOverlap',
     { of: [ApiModel], subject: judgeSurfaces },
     (judge, [model]) => {
+      if (!pins(judge)) return false
       const byPosition = { ...UNCLASSIFIED, rule_id: 'by-position', match: { kind: 'export-added' as const, position: 'out' as const } }
       const byChannel = { ...UNCLASSIFIED, rule_id: 'by-channel', match: { kind: 'export-added' as const, channel: 'E' } }
       const corpus = { ...defaultCorpus, rules: [...defaultCorpus.rules, byPosition, byChannel] }
@@ -409,6 +441,7 @@ describe('verdict invariants', (it) => {
     '∀c_Corpus_⊥RepeatedRuleId',
     { of: [ruleIndex, ApiModel], subject: judgeSurfaces },
     (judge, [index, model]) =>
+      pins(judge) &&
       Option.match(Arr.get(defaultCorpus.rules, index), {
         onNone: () => false,
         onSome: (rule) => {
