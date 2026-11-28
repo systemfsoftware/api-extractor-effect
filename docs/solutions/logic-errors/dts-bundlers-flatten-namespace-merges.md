@@ -40,12 +40,13 @@ survives inside that namespace is the bundler's export-list classification to de
 recorded monorepo symptoms (TS2749 on `Ns.Type`, an Effect channel collapsing to `never`) sit in
 that gap.
 
-The owner ruling of 2026-11-28 puts the fix in the org fork: `systemfsoftware/rolldown-plugin-dts`,
-published as `@systemfsoftware/rolldown-plugin-dts`, lowers `export * as Ns` so every meaning of a
-merged member survives as `export import Member = Local` inside the namespace. This repository adds
-no sentinel re-exports and never rewrites the lowered namespace; its `release-trimming.ts` only
-trims by release tag. At the time of writing the fork has no npm release (`@systemfsoftware/rolldown-plugin-dts`
-answered 404), so U7 is built last and the run stops before it until the release exists.
+The owner ruling of 2026-11-28 puts the remaining lowering work in the org fork:
+`systemfsoftware/rolldown-plugin-dts`, published as `@systemfsoftware/rolldown-plugin-dts`. This
+repository adds no sentinel re-exports and never rewrites the lowered namespace; its
+`release-trimming.ts` only trims by release tag. U7 ships on `rolldown-plugin-dts` 0.30.2 behind the
+bundler adapter, so swapping to the fork's release is a one-line dependency change once it publishes
+(pnpm-release-management needs single-package support first). The memberless `export * as Ns` case
+(TS2304) gets no workaround: it belongs to the fork's lowering.
 
 ## What the probes established on rolldown-plugin-dts 0.30.2 / rolldown 1.3.3
 
