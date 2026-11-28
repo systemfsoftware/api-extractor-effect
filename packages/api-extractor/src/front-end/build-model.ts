@@ -578,10 +578,13 @@ const buildReachableLocals = (
     Effect.gen(function* () {
       const known = yield* Ref.get(reachable)
       const done = yield* Ref.get(built)
-      return yield* Arr.match(Arr.getSomes(Arr.fromIterable(HashMap.values(known)).map(pendingAliasOf(done))), {
-        onEmpty: () => Effect.void,
-        onNonEmpty: (pending) => Effect.flatMap(Effect.forEach(pending, (alias) => buildOneLocal(contextFor, built, alias)), () => drain()),
-      })
+      return yield* Arr.match(
+        known.pipe(HashMap.values, Arr.fromIterable, Arr.map(pendingAliasOf(done)), Arr.getSomes),
+        {
+          onEmpty: () => Effect.void,
+          onNonEmpty: (pending) => Effect.flatMap(Effect.forEach(pending, (alias) => buildOneLocal(contextFor, built, alias)), () => drain()),
+        },
+      )
     })
   return drain()
 }
@@ -598,7 +601,7 @@ const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration): Effect.Ef
     const items = yield* Effect.forEach(exported, (name) => itemsForExport(graph, contextFor, file, name, HashSet.empty()))
     yield* buildReachableLocals(contextFor, reachable, built)
     const rename = assignNames(exported, yield* Ref.get(reachable))
-    const locals = Arr.fromIterable(HashMap.values(yield* Ref.get(built))).map((alias) => renameAlias(alias, rename))
+    const locals = (yield* Ref.get(built)).pipe(HashMap.values, Arr.fromIterable, Arr.map((alias) => renameAlias(alias, rename)))
     return { path: entry.exportPath, items: items.flat().map((item) => renameItem(item, rename)), locals }
   })
 

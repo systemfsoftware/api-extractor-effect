@@ -2,6 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Path } from 'effect'
+import { jsonText } from './__fixtures__/json-text.ts'
 
 const Feature = makeFeature({ it })
 
@@ -22,7 +23,7 @@ const packageOf = (exports: object, sources: Record<string, string>) =>
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'package-reader-' })
-    yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', exports }))
+    yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText({ name: 'fixture', version: '1.0.0', exports }))
     yield* Effect.forEach(Object.entries(sources), writeSource(root), { discard: true })
     return root
   })
@@ -52,7 +53,7 @@ const loopPatternPackage = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'package-reader-' })
-  yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: './src/*.ts' } } }))
+  yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: './src/*.ts' } } }))
   yield* fileSystem.makeDirectory(path.join(root, 'src'), { recursive: true })
   yield* fileSystem.writeFileString(path.join(root, 'src/a.ts'), '')
   yield* fileSystem.symlink('.', path.join(root, 'src/loop'))
@@ -63,7 +64,7 @@ const parentLoopPatternPackage = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'package-reader-' })
-  yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: './src/*.ts' } } }))
+  yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: './src/*.ts' } } }))
   yield* fileSystem.makeDirectory(path.join(root, 'src/a/b'), { recursive: true })
   yield* fileSystem.writeFileString(path.join(root, 'src/a/x.ts'), '')
   yield* fileSystem.symlink('..', path.join(root, 'src/a/b/up'))
@@ -123,7 +124,7 @@ const aliasedSiblingPatternPackage = Effect.gen(function* () {
   const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'package-reader-' })
   yield* fileSystem.writeFileString(
     path.join(root, 'package.json'),
-    JSON.stringify({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: './src/*.ts' } } }),
+    jsonText({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: './src/*.ts' } } }),
   )
   yield* writeSource(root)(['src/a/x.ts', ''])
   yield* fileSystem.symlink('a', path.join(root, 'src', 'b'))
@@ -151,7 +152,7 @@ const escapingPatternPackage = Effect.gen(function* () {
   yield* fileSystem.makeDirectory(root, { recursive: true })
   yield* fileSystem.writeFileString(
     path.join(root, 'package.json'),
-    JSON.stringify({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: '../outside/*.ts' } } }),
+    jsonText({ name: 'fixture', version: '1.0.0', exports: { './*': { [condition]: '../outside/*.ts' } } }),
   )
   yield* writeSource(outsideRoot)(['outside/a.ts', ''])
   return root
@@ -172,7 +173,7 @@ const workspacePackageOf = (name: string, configFile: string) =>
     yield* fileSystem.makeDirectory(packageRoot, { recursive: true })
     yield* fileSystem.writeFileString(
       path.join(packageRoot, 'package.json'),
-      JSON.stringify({ name: 'fixture', version: '1.0.0', exports: { '.': { [condition]: './src/mod.ts' } } }),
+      jsonText({ name: 'fixture', version: '1.0.0', exports: { '.': { [condition]: './src/mod.ts' } } }),
     )
     yield* fileSystem.writeFileString(path.join(packageRoot, configFile), '{}\n')
     yield* writeSource(packageRoot)(['src/mod.ts', 'export const mod: number = 1\n'])
@@ -352,7 +353,7 @@ Feature("A package's exports name its entry points")
       Gherkin.Do.pipe(
         Given('a package whose manifest file is not valid JSON')('invalidJson', () => rawPackageOf('{ not json')),
         Given('a package whose manifest records an export target that is not a path, list or condition map')('refusedManifest', () =>
-          rawPackageOf(JSON.stringify({ name: 'fixture', version: '1.0.0', exports: 42 })),
+          rawPackageOf(jsonText({ name: 'fixture', version: '1.0.0', exports: 42 })),
         ),
         Given('a package root holding no manifest file at all')('missingManifest', () => rootWithoutManifest),
         When('the package reader reads all three')('refusals', (scope) =>
@@ -377,9 +378,9 @@ Feature("A package's exports name its entry points")
       'a manifest that omits `version` or `name` is refused as a rejected manifest, naming its package root',
       Gherkin.Do.pipe(
         Given('a package whose manifest names a source entry but holds no `version`')('withoutVersion', () =>
-          rawPackageOf(JSON.stringify({ name: 'fixture', exports: { '.': { [condition]: './src/mod.ts' } } }))),
+          rawPackageOf(jsonText({ name: 'fixture', exports: { '.': { [condition]: './src/mod.ts' } } }))),
         Given('a package whose manifest names a source entry but holds no `name`')('withoutName', () =>
-          rawPackageOf(JSON.stringify({ version: '1.0.0', exports: { '.': { [condition]: './src/mod.ts' } } }))),
+          rawPackageOf(jsonText({ version: '1.0.0', exports: { '.': { [condition]: './src/mod.ts' } } }))),
         When('the package reader reads both')('refusals', (scope) =>
           Effect.all({ withoutVersion: refusalOfReading(scope.withoutVersion), withoutName: refusalOfReading(scope.withoutName) })),
         Then('each is refused as a rejected manifest naming its package root')(
@@ -486,11 +487,11 @@ Feature("A package's exports name its entry points")
       'a package whose exports is a bare path or absent names no source entry',
       Gherkin.Do.pipe(
         Given('a package whose `exports` is the string `./src/mod.ts`')('stringExports', () =>
-          rawPackageOf(JSON.stringify({ name: 'fixture', version: '1.0.0', exports: './src/mod.ts' })),
+          rawPackageOf(jsonText({ name: 'fixture', version: '1.0.0', exports: './src/mod.ts' })),
         ),
-        Given('a package with no `exports` field')('absentExports', () => rawPackageOf(JSON.stringify({ name: 'fixture', version: '1.0.0' }))),
+        Given('a package with no `exports` field')('absentExports', () => rawPackageOf(jsonText({ name: 'fixture', version: '1.0.0' }))),
         Given('a package whose `exports` maps `.` straight to the path `./src/mod.ts`, with no source condition')('bareSubpathTarget', () =>
-          rawPackageOf(JSON.stringify({ name: 'fixture', version: '1.0.0', exports: { '.': './src/mod.ts' } })),
+          rawPackageOf(jsonText({ name: 'fixture', version: '1.0.0', exports: { '.': './src/mod.ts' } })),
         ),
         When('the package reader reads all three')('refusals', (scope) =>
           Effect.all({
