@@ -21,47 +21,27 @@ const isJsonObject = (value: Json): value is Schema.JsonObject => Predicate.isOb
 const entriesOf = (value: Schema.JsonObject): ReadonlyArray<Entry> => Object.entries(value).sort(byKey)
 
 const jsonTextCodec = Schema.fromJsonString(Schema.Unknown)
+const indentedTextCodec = Schema.fromJsonString(Schema.Unknown, { space: 2 })
 
-export const jsonText = (value: Json): string => Result.getOrThrow(Schema.encodeResult(jsonTextCodec)(value))
+const encodeText = (codec: typeof jsonTextCodec, value: Json): string => Result.getOrThrow(Schema.encodeResult(codec)(value))
 
-const writeNumber = (value: number): string => {
-  if (!Number.isFinite(value)) throw new TypeError(`canonicalJson: non-finite number ${value}`)
-  return jsonText(value)
-}
+/** Writes `value` with the same JSON text, its object keys in code-unit order, at every depth. */
+export const jsonText = (value: Json): string => encodeText(jsonTextCodec, value)
 
-const writeScalar = (scalar: string | boolean | null): string => jsonText(scalar)
-
-const writeArray = (items: Schema.JsonArray, indent: string): string => {
-  const inner = `${indent}  `
-  return items.length === 0 ? '[]' : `[\n${items.map((item) => inner + write(item, inner)).join(',\n')}\n${indent}]`
-}
-
-const writeObject = (value: Schema.JsonObject, indent: string): string => {
-  const inner = `${indent}  `
-  const entries = entriesOf(value)
-  return entries.length === 0
-    ? '{}'
-    : `{\n${entries.map(([key, member]) => `${inner}${jsonText(key)}: ${write(member, inner)}`).join(',\n')}\n${indent}}`
-}
-
-const write = (value: Json, indent: string): string =>
+const ordered = (value: Json): Json =>
   Match.value(value).pipe(
-    Match.when(Match.number, writeNumber),
-    Match.when(isJsonArray, (items) => writeArray(items, indent)),
-    Match.when(isJsonObject, (object) => writeObject(object, indent)),
-    Match.orElse(writeScalar),
+    Match.when(Match.number, (number) => {
+      if (!Number.isFinite(number)) throw new TypeError(`canonicalJson: non-finite number ${number}`)
+      return number
+    }),
+    Match.when(isJsonArray, (items) => items.map(ordered)),
+    Match.when(isJsonObject, (object) =>
+      Object.fromEntries(entriesOf(object).map(([key, member]): Entry => [key, ordered(member)]))),
+    Match.orElse((scalar) => scalar),
   )
 
 /** Serialises a JSON value with sorted keys, two-space indentation and a trailing newline. */
-export const canonicalJson = (value: Json): string => `${write(value, '')}\n`
-
-const writeCompact = (value: Json): string =>
-  Match.value(value).pipe(
-    Match.when(isJsonArray, (items) => `[${items.map(writeCompact).join(',')}]`),
-    Match.when(isJsonObject, (object) =>
-      `{${entriesOf(object).map(([key, member]) => `${jsonText(key)}:${writeCompact(member)}`).join(',')}}`),
-    Match.orElse((scalar) => write(scalar, '')),
-  )
+export const canonicalJson = (value: Json): string => `${encodeText(indentedTextCodec, ordered(value))}\n`
 
 /** The same ordering on one line: a structural identity key. */
-export const canonicalKey = (value: Json): string => writeCompact(value)
+export const canonicalKey = (value: Json): string => encodeText(jsonTextCodec, ordered(value))
