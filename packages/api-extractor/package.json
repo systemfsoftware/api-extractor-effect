@@ -29,8 +29,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "attw": "attw --pack . --profile esm-only",
-    "mutation": "stryker run",
-    "smoke": "node dist/cli.mjs"
+    "mutation": "stryker run"
   },
   "dependencies": {
     "@microsoft/tsdoc": "catalog:",
