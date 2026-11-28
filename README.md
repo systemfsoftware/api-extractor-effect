@@ -86,7 +86,7 @@ The output is canonical JSON, here from a package whose `package.json` exports `
 pnpm add @systemfsoftware/api-extractor effect
 ```
 
-The package needs Node 24 or later. Its peer dependency, `effect@^4.1.2`, comes from your project: the package declares it but does not install it, so one copy is shared with the rest of your project.
+The package needs Node 22.12 or later, Node 24.x, or Node 26 and later. Its peer dependency, `effect@^4.1.2`, comes from your project: the package declares it but does not install it, so one copy is shared with the rest of your project.
 
 ## The verdict
 
