@@ -108,7 +108,7 @@ Feature('Building the namespaces of a package API model')
           )),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
         Then('the namespace `N` holds one `M` with both values')((scope, expect) =>
-          expect(itemOf(scope.model, '.', 'N', 'namespace')).toEqual({
+          expect(itemOf(scope.model, '.', 'N', 'namespace')).toMatchObject({
             kind: 'namespace',
             name: 'N',
             items: [
@@ -141,7 +141,7 @@ Feature('Building the namespaces of a package API model')
           )),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
         Then("`N.f` returns the namespace's own `A`, while `g` keeps the imported one")((scope, expect) =>
-          expect({ n: itemOf(scope.model, '.', 'N', 'namespace'), g: itemOf(scope.model, '.', 'g', 'variable') }).toEqual({
+          expect({ n: itemOf(scope.model, '.', 'N', 'namespace'), g: itemOf(scope.model, '.', 'g', 'variable') }).toMatchObject({
             n: {
               kind: 'namespace',
               name: 'N',
@@ -234,7 +234,7 @@ Feature('Building the namespaces of a package API model')
           )),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
         Then('`N.f` returns the imported `A`, while the value stays a value')((scope, expect) =>
-          expect(itemOf(scope.model, '.', 'N', 'namespace')).toEqual({
+          expect(itemOf(scope.model, '.', 'N', 'namespace')).toMatchObject({
             kind: 'namespace',
             name: 'N',
             items: [
@@ -260,7 +260,7 @@ Feature('Building the namespaces of a package API model')
           )),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
         Then('`X` refers to `C.Inner`')((scope, expect) =>
-          expect(itemOf(scope.model, '.', 'X', 'typeAlias')).toEqual({
+          expect(itemOf(scope.model, '.', 'X', 'typeAlias')).toMatchObject({
             kind: 'typeAlias',
             name: 'X',
             typeParameters: [],

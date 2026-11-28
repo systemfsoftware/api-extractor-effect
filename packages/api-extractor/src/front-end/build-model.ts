@@ -32,6 +32,9 @@ import { declarationGraph, declaredOf, exportedNames, exportedSymbol, exportOrig
 import { DeclarationParser } from './declaration-parser.service.ts'
 import type { Declarations } from './declarations.schema.ts'
 import { UnsupportedDeclaration } from './front-end-error.schema.ts'
+import { DeclarationReference, Meaning, Navigation } from '@microsoft/tsdoc/lib/beta/DeclarationReference.js'
+import { type DocComment } from '../model/doc-comment.schema.ts'
+import { type ItemMeta, UNTAGGED, metaAt } from './doc-comment.ts'
 import { TypeExprs } from './type-expr-of.ts'
 
 const { withNamesInScope, withNamespaceScope } = TypePrinting
@@ -46,6 +49,72 @@ type LocalDeclaration = {
 }
 
 type VariableEntry = { readonly constant: boolean; readonly node: VariableDeclarator }
+
+const MEANINGS: Readonly<Record<ApiItem['kind'], Meaning>> = {
+  function: Meaning.Function,
+  variable: Meaning.Variable,
+  typeAlias: Meaning.TypeAlias,
+  interface: Meaning.Interface,
+  class: Meaning.Class,
+  enum: Meaning.Enum,
+  namespace: Meaning.Namespace,
+}
+
+const withExport = (base: DeclarationReference) => (name: string): DeclarationReference =>
+  base.addNavigationStep(Navigation.Exports, DeclarationReference.escapeComponentString(name))
+
+const overloaded = (reference: DeclarationReference): DeclarationReference => reference.withOverloadIndex(1)
+
+const itemReference = (base: DeclarationReference) => (item: ApiItem): DeclarationReference =>
+  item.kind === 'function'
+    ? overloaded(withExport(base)(item.name).withMeaning(MEANINGS[item.kind]))
+    : withExport(base)(item.name).withMeaning(MEANINGS[item.kind])
+
+const memberReference = (base: DeclarationReference) => (name: string): DeclarationReference =>
+  base.addNavigationStep(Navigation.Members, DeclarationReference.escapeComponentString(name)).withMeaning(Meaning.Member)
+
+const descriptionOf = (docs: Option.Option<DocComment>, name: string): { readonly description?: string } =>
+  Option.match(Option.flatMap(docs, (comment) => Arr.findFirst(comment.params, (param) => param.name === name)), {
+    onNone: () => ({}),
+    onSome: (param) => ({ description: param.text }),
+  })
+
+const describedParameters = (docs: Option.Option<DocComment>) => (signature: Signature): Signature => ({
+  ...signature,
+  parameters: signature.parameters.map((parameter) => Object.assign({}, parameter, descriptionOf(docs, parameter.name))),
+})
+
+const withMemberReference = (base: DeclarationReference) => (member: Member): Member =>
+  member.kind === 'call' ? member : Object.assign({}, member, { canonicalReference: memberReference(base)(member.name).toString() })
+
+const describedMember = (base: DeclarationReference) => (member: Member): Member => {
+  const referencedMember = withMemberReference(base)(member)
+  return referencedMember.kind === 'method'
+    ? Object.assign({}, referencedMember, { signatures: describedSignatures(Option.fromNullishOr(referencedMember.docs))(referencedMember.signatures) })
+    : referencedMember
+}
+
+const describedMembers = (base: DeclarationReference) => (members: ReadonlyArray<Member>): ReadonlyArray<Member> =>
+  members.map(describedMember(base))
+
+const describedSignatures = (docs: Option.Option<DocComment>) => (signatures: ReadonlyArray<Signature>): ReadonlyArray<Signature> =>
+  signatures.map(describedParameters(docs))
+
+const referenced = (base: DeclarationReference) => (item: ApiItem): ApiItem => {
+  const reference = itemReference(base)(item)
+  const docs = Option.fromNullishOr(item.docs)
+  const common = { ...item, canonicalReference: reference.toString() }
+  return Match.value(common).pipe(
+    Match.when({ kind: 'function' }, (function_) => ({ ...function_, signatures: describedSignatures(docs)(function_.signatures) })),
+    Match.when({ kind: 'interface' }, (iface) => ({ ...iface, members: describedMembers(reference)(iface.members) })),
+    Match.when({ kind: 'class' }, (class_) => ({ ...class_, members: describedMembers(reference)(class_.members) })),
+    Match.when({ kind: 'namespace' }, (namespace) => ({
+      ...namespace,
+      items: namespace.items.map(referenced(reference.withMeaning(undefined))),
+    })),
+    Match.orElse((other) => other),
+  )
+}
 
 const KEY_DELIMITER = '\u0000'
 
@@ -131,12 +200,13 @@ const renameType = (type: TypeExpr, rename: HashMap.HashMap<string, string>): Ty
     Match.exhaustive,
   )
 
-const renameAlias = (alias: TypeAliasItem, rename: HashMap.HashMap<string, string>): TypeAliasItem => ({
-  kind: 'typeAlias',
-  name: Option.getOrElse(HashMap.get(rename, alias.name), () => alias.name),
-  typeParameters: alias.typeParameters.map((parameter) => renameTypeParameter(parameter, rename)),
-  type: renameType(alias.type, rename),
-})
+const renameAlias = (alias: TypeAliasItem, rename: HashMap.HashMap<string, string>): TypeAliasItem =>
+  Object.assign({}, alias, {
+    kind: 'typeAlias' as const,
+    name: Option.getOrElse(HashMap.get(rename, alias.name), () => alias.name),
+    typeParameters: alias.typeParameters.map((parameter) => renameTypeParameter(parameter, rename)),
+    type: renameType(alias.type, rename),
+  })
 
 const renameItem = (item: ApiItem, rename: HashMap.HashMap<string, string>): ApiItem =>
   Match.value(item).pipe(
@@ -262,12 +332,12 @@ const namespacesIn = (declarations: ReadonlyArray<Declaration>): ReadonlyArray<T
       )),
   )
 
-const typeAliasItem = (context: TypeContext, node: TSTypeAliasDeclaration, name: string): Effect.Effect<TypeAliasItem, UnsupportedDeclaration> =>
+const typeAliasItem = (context: TypeContext, node: TSTypeAliasDeclaration, name: string, meta: ItemMeta): Effect.Effect<TypeAliasItem, UnsupportedDeclaration> =>
   Effect.gen(function* () {
     const inner = withNamesInScope(context, typeParameterNames(node.typeParameters))
     const typeParameters = yield* typeParametersOf(inner, node.typeParameters)
     const type = yield* typeExprOf(inner, node.typeAnnotation)
-    return { kind: 'typeAlias', name, typeParameters, type }
+    return Object.assign({}, meta, { kind: 'typeAlias' as const, name, typeParameters, type })
   })
 
 const declarationSignatureOf = (context: TypeContext, node: FunctionNode) =>
@@ -277,16 +347,15 @@ const functionItemOf = (
   context: TypeContext,
   nodes: ReadonlyArray<FunctionNode>,
   name: string,
+  meta: ItemMeta,
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(nodes, {
     onEmpty: () => Effect.succeedNone,
     onNonEmpty: (present) =>
       Effect.asSome(
-        Effect.map(Effect.forEach(present, (node) => declarationSignatureOf(context, node)), (signatures): ApiItem => ({
-          kind: 'function',
-          name,
-          signatures,
-        })),
+        Effect.map(Effect.forEach(present, (node) => declarationSignatureOf(context, node)), (signatures): ApiItem =>
+          Object.assign({}, meta, { kind: 'function' as const, name, signatures }),
+        ),
       ),
   })
 
@@ -294,6 +363,7 @@ const interfaceItemOf = (
   context: TypeContext,
   nodes: ReadonlyArray<TSInterfaceDeclaration>,
   name: string,
+  meta: ItemMeta,
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(nodes, {
     onEmpty: () => Effect.succeedNone,
@@ -305,7 +375,7 @@ const interfaceItemOf = (
           const typeParameters = yield* typeParametersOf(inner, first.typeParameters)
           const extending = yield* Effect.forEach(present, (node) => Effect.forEach(node.extends, (heritage) => heritageOf(inner, heritage)))
           const members = yield* Effect.forEach(present, (node) => membersOf(inner, node.body.body))
-          const item: ApiItem = { kind: 'interface', name, typeParameters, extends: extending.flat(), members: members.flat() }
+          const item: ApiItem = Object.assign({}, meta, { kind: 'interface' as const, name, typeParameters, extends: extending.flat(), members: members.flat() })
           return item
         }),
       ),
@@ -324,6 +394,7 @@ const classItemOf = (
   context: TypeContext,
   nodes: ReadonlyArray<Class>,
   name: string,
+  meta: ItemMeta,
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(nodes, {
     onEmpty: () => Effect.succeedNone,
@@ -335,15 +406,15 @@ const classItemOf = (
           const extended = yield* extendsOf(inner, node)
           const implemented = yield* implementedClauses(inner, node)
           const members = yield* classMembersOf(inner, node.body.body)
-          const item: ApiItem = {
-            kind: 'class',
+          const item: ApiItem = Object.assign({}, meta, {
+            kind: 'class' as const,
             name,
             abstract: node.abstract ?? false,
             typeParameters,
             extends: extended,
             implements: implemented,
             members,
-          }
+          })
           return item
         }),
       ),
@@ -353,10 +424,11 @@ const typeAliasItemOf = (
   context: TypeContext,
   nodes: ReadonlyArray<TSTypeAliasDeclaration>,
   name: string,
+  meta: ItemMeta,
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(nodes, {
     onEmpty: () => Effect.succeedNone,
-    onNonEmpty: ([node]) => Effect.asSome(typeAliasItem(context, node, name)),
+    onNonEmpty: ([node]) => Effect.asSome(typeAliasItem(context, node, name, meta)),
   })
 
 const declaredAnnotation = (pattern: BindingPattern): Option.Option<TSTypeAnnotation> =>
@@ -383,12 +455,15 @@ const variableItemOf = (
   context: TypeContext,
   entries: ReadonlyArray<VariableEntry>,
   name: string,
+  meta: ItemMeta,
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(entries, {
     onEmpty: () => Effect.succeedNone,
     onNonEmpty: ([variable]) =>
       Effect.asSome(
-        Effect.map(variableType(context, variable.node), (type): ApiItem => ({ kind: 'variable', name, constant: variable.constant, type })),
+        Effect.map(variableType(context, variable.node), (type): ApiItem =>
+          Object.assign({}, meta, { kind: 'variable' as const, name, constant: variable.constant, type }),
+        ),
       ),
   })
 
@@ -447,12 +522,15 @@ const enumItemOf = (
   context: TypeContext,
   nodes: ReadonlyArray<TSEnumDeclaration>,
   name: string,
+  meta: ItemMeta,
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(nodes, {
     onEmpty: () => Effect.succeedNone,
     onNonEmpty: (present) =>
       Effect.asSome(
-        Effect.map(enumMembersOf(context, present), (members): ApiItem => ({ kind: 'enum', name, const: Arr.headNonEmpty(present).const, members })),
+        Effect.map(enumMembersOf(context, present), (members): ApiItem =>
+          Object.assign({}, meta, { kind: 'enum' as const, name, const: Arr.headNonEmpty(present).const, members }),
+        ),
       ),
   })
 
@@ -460,12 +538,15 @@ const namespaceItemOf = (
   context: TypeContext,
   nodes: ReadonlyArray<TSModuleDeclaration>,
   name: string,
+  meta: ItemMeta,
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(nodes, {
     onEmpty: () => Effect.succeedNone,
     onNonEmpty: (present) =>
       Effect.asSome(
-        Effect.map(namespaceBodyItems(context, present.map((node) => node.body)), (items): ApiItem => ({ kind: 'namespace', name, items })),
+        Effect.map(namespaceBodyItems(context, present.map((node) => node.body)), (items): ApiItem =>
+          Object.assign({}, meta, { kind: 'namespace' as const, name, items }),
+        ),
       ),
   })
 
@@ -512,19 +593,24 @@ const statementDeclarations = (
     Match.orElse((node) => Effect.map(declaredOf(node, context.file), (declared) => declared.map((item) => declaredEntry(item, node.start)))),
   )
 
-const itemsOfDeclarations = (context: TypeContext, declarations: ReadonlyArray<Declaration>, name: string): Effect.Effect<ReadonlyArray<ApiItem>, UnsupportedDeclaration> =>
-  Effect.map(
+const firstStart = (declarations: ReadonlyArray<Declaration>): number =>
+  Option.getOrElse(Option.map(Arr.head(declarations), (declaration) => declaration.statementStart), () => 0)
+
+const itemsOfDeclarations = (context: TypeContext, declarations: ReadonlyArray<Declaration>, name: string): Effect.Effect<ReadonlyArray<ApiItem>, UnsupportedDeclaration> => {
+  const meta = metaAt(context)(firstStart(declarations))
+  return Effect.map(
     Effect.all([
-      functionItemOf(context, functionsIn(declarations), name),
-      interfaceItemOf(context, interfacesIn(declarations), name),
-      classItemOf(context, classesIn(declarations), name),
-      typeAliasItemOf(context, typeAliasesIn(declarations), name),
-      variableItemOf(context, variablesIn(declarations), name),
-      enumItemOf(context, enumsIn(declarations), name),
-      namespaceItemOf(context, namespacesIn(declarations), name),
+      functionItemOf(context, functionsIn(declarations), name, meta),
+      interfaceItemOf(context, interfacesIn(declarations), name, meta),
+      classItemOf(context, classesIn(declarations), name, meta),
+      typeAliasItemOf(context, typeAliasesIn(declarations), name, meta),
+      variableItemOf(context, variablesIn(declarations), name, meta),
+      enumItemOf(context, enumsIn(declarations), name, meta),
+      namespaceItemOf(context, namespacesIn(declarations), name, meta),
     ]),
     Arr.getSomes,
   )
+}
 
 const itemsForFile = (
   graph: DeclarationGraph,
@@ -553,7 +639,9 @@ const itemsForExport = (
         Match.when({ kind: 'external' }, (external) => refuse(external.file, `re-export of "${name}" from "${external.module}"`)),
         Match.when({ kind: 'local' }, (local) => itemsOfDeclarations(contextFor(local.file), local.declarations, name)),
         Match.when({ kind: 'namespace' }, (namespace) =>
-          Effect.map(itemsForFile(graph, contextFor, namespace.file, visited), (items): ReadonlyArray<ApiItem> => [{ kind: 'namespace', name, items }])),
+          Effect.map(itemsForFile(graph, contextFor, namespace.file, visited), (items): ReadonlyArray<ApiItem> => [
+            Object.assign({}, UNTAGGED, { kind: 'namespace' as const, name, items }),
+          ])),
         Match.exhaustive,
       ),
   })
@@ -568,7 +656,7 @@ const buildOneLocal = (
   built: Ref.Ref<HashMap.HashMap<string, TypeAliasItem>>,
   { local, node }: PendingAlias,
 ): Effect.Effect<void, UnsupportedDeclaration> =>
-  Effect.flatMap(typeAliasItem(contextFor(local.file), node, local.key), (item) => Ref.update(built, HashMap.set(local.key, item)))
+  Effect.flatMap(typeAliasItem(contextFor(local.file), node, local.key, UNTAGGED), (item) => Ref.update(built, HashMap.set(local.key, item)))
 
 const buildReachableLocals = (
   contextFor: (file: string) => TypeContext,
@@ -590,7 +678,7 @@ const buildReachableLocals = (
   return drain()
 }
 
-const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
+const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageName: string): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
   Effect.gen(function* () {
     const file = entry.declarationFile
     const exported = exportedNames(graph, file)
@@ -603,7 +691,8 @@ const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration): Effect.Ef
     yield* buildReachableLocals(contextFor, reachable, built)
     const rename = assignNames(exported, yield* Ref.get(reachable))
     const locals = (yield* Ref.get(built)).pipe(HashMap.values, Arr.fromIterable, Arr.map((alias) => renameAlias(alias, rename)))
-    return { path: entry.exportPath, items: items.flat().map((item) => renameItem(item, rename)), locals }
+    const renamed = items.flat().map((item) => renameItem(item, rename))
+    return { path: entry.exportPath, items: renamed.map(referenced(DeclarationReference.package(packageName))), locals }
   })
 
 export type ModelOfGraphRequest = {
@@ -613,7 +702,7 @@ export type ModelOfGraphRequest = {
 }
 
 export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
-  Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry)), (entryPoints) =>
+  Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry, request.package.name)), (entryPoints) =>
     sortModel({
       schemaVersion: API_MODEL_SCHEMA_VERSION,
       producer: { engine: ENGINE, declarations: request.producer },
