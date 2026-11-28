@@ -131,7 +131,7 @@ This package was meant to replace upstream but implements only the model, diff, 
 - KTD10. **Rollup correctness is a strict consumer that re-exports everything.** For each variant, a consumer program with `strict`, `declaration` and `skipLibCheck: false` re-exports every value and type the rollup exports and reports no diagnostics. Release-tag variants nest: public ⊆ beta ⊆ alpha ⊆ untrimmed. Cross-program assignability is not used, because each `unique symbol` declaration is a distinct type.
 - KTD11. **Analysis resolves dependencies by their published types.** The handle opens the program with the package's own tsconfig, but resolves other packages without custom export conditions, so a workspace dependency's `.ts` source condition never becomes input. Packages need no `tsconfig.api.json`.
 - KTD12. **The 19 message ids are a closed literal union.** Every per-id table is exhaustive over it, so a missing id fails typecheck.
-- KTD13. **Graders change in their own PR.** The lint preset major, the `oxlint` and `oxlint-tsgolint` bumps and the `.mergify.yml` edit form PR1, per `SF-GATE-5` (`repos/constitution/CODING_STANDARDS.md`). The driver-import lint rule lives in the monorepo's family plugin (PR3), because this repository never adds local lint rules or overrides the preset.
+- KTD13. **Graders change in their own PR.** The lint preset major and the lint tool versions it peers form PR1, per `SF-GATE-5` (`repos/constitution/CODING_STANDARDS.md`). The driver-import lint rule lives in the monorepo's family plugin (PR3), because this repository never adds local lint rules or overrides the preset.
 - KTD14. **Pack enrolment keeps `ref: main`,** as `systemfsoftware/systemfsoftware` declares it.
 
 ### High-Level Technical Design
@@ -220,7 +220,7 @@ PR1 lands first so PR2's code is written against the new preset. In PR2, U2 runs
 
 | U-ID | Title | Files touched | Depends on |
 | --- | --- | --- | --- |
-| U15 | Grader updates | `pnpm-workspace.yaml`, `oxlint.config.ts`, `.mergify.yml` | none |
+| U15 | Grader updates | `pnpm-workspace.yaml`, source files | none |
 | U1 | TypeScript 7.1 and dependency refresh | `pnpm-workspace.yaml`, `package.json` files, `flake.lock` | U15 |
 | U2 | Program handle, in-process emit, computed-key repro | `src/front-end/*` | U1 |
 | U3 | In-memory test harness and public-name scrub | `tests/**`, `docs/**`, `README.md` | U2 |
@@ -245,11 +245,11 @@ Waits on: nothing.
 
 ### U15. Grader updates
 
-- **Goal:** the lint preset, lint tools and merge gate are current and name nothing non-public.
+- **Goal:** the lint preset and the lint tools it peers are current.
 - **Requirements:** R9.
 - **Dependencies:** none.
-- **Files:** `pnpm-workspace.yaml` (`oxlint-tsgolint` 7.0.2009, `oxlint` 1.95, `@systemfsoftware/oxlint-config-recommended` 9.x), `packages/api-extractor/oxlint.config.ts` only for a config shape change, `.mergify.yml`, source files the new preset rejects.
-- **Approach:** bump `oxlint-tsgolint` before `oxlint`, which needs ≥7.0.2008. Fix code the preset rejects and never disable a rule. Replace the bot account in `.mergify.yml`'s approval condition with a condition that names no non-public account. (pack: public-repository, names-are-public-or-placeholders.md)
+- **Files:** `pnpm-workspace.yaml` (`@systemfsoftware/oxlint-config-recommended` 9.x and the `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` versions its peers declare), `packages/api-extractor/oxlint.config.ts` only for a config shape change, source files the new preset rejects.
+- **Approach:** pin the lint tools to the preset's declared peers, not to npm latest. Fix code the preset rejects and never disable a rule. `.mergify.yml` keeps the review app's approval condition: the org policy's merge authority is that approval, the review-gate check posts under another name, and the account is public on every PR it approves.
 - **Execution note:** prove the gate per `SF-GATE-5`: CI shows the new preset passing the clean tree, and the PR body shows one case it refuses.
 - **Test expectation:** none -- grader change; CI's lint job and the recorded refusal are the proof.
 - **Verification:** lint passes on CI and the merge queue still merges a reviewed PR.
