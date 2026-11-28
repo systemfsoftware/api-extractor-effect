@@ -9,7 +9,7 @@ severity: high
 applies_when:
   - Declaring an Effect Context.Service, Schema class or other class-factory export
   - Setting isolatedDeclarations in a build tsconfig
-retire_when: "TypeScript's isolated declaration emit accepts an extends clause whose expression's type is inferable; check TS9021's conditions in the release notes."
+retire_when: "TypeScript's --isolatedDeclarations (TS9021) and oxc-transform support class-factory extends expressions without full typechecking; check TS9021's conditions in the release notes."
 tags: [effect, isolated-declarations, tsdown, declaration-emit, lint]
 ---
 
@@ -25,4 +25,4 @@ The lint preset's `effecttsgo(service-not-as-class)` rule requires every `Contex
 
 ## Rule
 
-The package's build tsconfig does not set `isolatedDeclarations`; tsdown emits declarations through the compiler, which writes the factory's type as a non-exported `X_base` constant and `declare class X extends X_base {}`. Never satisfy TS9021 by going back to a `const` service, which the preset refuses.
+The package's build tsconfig does not set `isolatedDeclarations`; tsdown emits declarations through the compiler, which writes the factory's type as a non-exported `X_base` constant and `declare class X extends X_base {}`. Never satisfy TS9021 by going back to a `const` service, which the preset refuses. PR CI runs typecheck without declaration emit, so run `pnpm run build` in the package before pushing a change to `tsconfig.build.json` or a new class-factory declaration.
