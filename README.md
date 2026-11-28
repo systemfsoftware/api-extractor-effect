@@ -3,7 +3,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/systemfsoftware/api-extractor-effect/ci.yml?branch=main&label=CI)](https://github.com/systemfsoftware/api-extractor-effect/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-`@systemfsoftware/api-extractor` reads a TypeScript package's public API, compares two versions of it, and tells you the semver bump the change needs. It understands Effect: adding a tagged error to the `E` channel of a function that returns an `Effect` is a major bump, because callers must now handle the new error. Every output is byte-identical across locales, time zones and hosts.
+`@systemfsoftware/api-extractor` reads a TypeScript package's public API, writes the same four outputs as Microsoft's API Extractor from an unchanged `api-extractor.json`, compares two versions of the API, and tells you the semver bump the change needs. It understands Effect: adding a tagged error to the `E` channel of a function that returns an `Effect` is a major bump, because callers must now handle the new error. Every output is byte-identical across locales, time zones and hosts.
 
 ## Example
 
@@ -105,7 +105,31 @@ A removed tag is major because a caller's `catchTag` for that tag stops compilin
 
 ## Reading a package's API
 
-`FrontEnd.readPackage` finds a package's entry points through the `@systemfsoftware/source` export condition, and `FrontEnd.analyse` builds the API model from the declarations. It emits them on a fast path with `oxc-transform`'s isolated declarations, and falls back to the TypeScript 7 compiler when a package's exports are not annotated. Both routes give the same model apart from the producer stamp. The entry-point rules, the two routes and every refusal are in [docs/front-ends.md](docs/front-ends.md).
+`FrontEnd.readPackage` finds a package's entry points through the `@systemfsoftware/source` export condition, and `FrontEnd.analyse` builds the API model from the declarations. It emits them on a fast path with `oxc-transform`'s isolated declarations, and falls back to the TypeScript 7 compiler when a package's exports are not annotated. Both routes give the same model apart from the producer stamp. The entry-point rules, the two routes and every refusal are in the [front-end plan](docs/plans/2026-10-14-0214-feat-front-ends-plan.md).
+
+## Extracting a package
+
+The CLI reads the package's `api-extractor.json` (or its defaults) and writes the API report,
+the declaration rollups, the doc model and `tsdoc-metadata.json`:
+
+```sh
+pnpm exec api-extractor init          # write the default api-extractor.json
+pnpm exec api-extractor run           # extract with that configuration
+pnpm exec api-extractor run --local   # write every artifact even when the report is unchanged
+```
+
+`run` takes a folder and `--config <path>`; without them it uses the current directory and its
+`api-extractor.json`. The report is compared with the committed file before anything is written:
+an unchanged report is left alone, a changed one is replaced, and a missing one is created.
+Rollups are bundled by rolldown's declaration plugin and trimmed by release tag into the
+untrimmed, alpha, beta and public variants the configuration names. The same pipeline is
+available in-process as `FrontEnd.extractPackage`.
+
+Two upstream `ae-forgotten-export` behaviours are deliberately different. Effect's class
+factories emit `declare const Foo_base` helpers and Effect 4 declares string-literal `TypeId`
+constants used as computed keys; both are exempt when the reference resolves to a helper the
+declaration itself emits, or to a `unique symbol`/literal constant used as a computed key — a
+shape test, not a name match. Every other reference that is not exported still reports.
 
 ## Status
 
@@ -113,8 +137,9 @@ A removed tag is major because a caller's `catchTag` for that tag stops compilin
 | --- | --- |
 | Versioned model, canonical serialiser, diff, rule corpus and verdict | released |
 | Front-ends: isolated-declarations fast path, TypeScript 7 compiler fallback, model builder, analysis messages | released in 0.1.0 |
-| `.api.md` report with a differential test against `@microsoft/api-extractor` 7.59.1 | planned |
-| Benchmark, CLI, changeset-bump check | planned |
+| Report, doc model, tsdoc metadata and trimmed rollups, with a differential test against `@microsoft/api-extractor` 7.60.2 | released in 0.2.0 |
+| `api-extractor run` and `api-extractor init` | released in 0.2.0 |
+| Benchmark, changeset-bump check | planned |
 
 The design and its requirements are in [`docs/plans/2026-10-10-1146-feat-effect-api-extractor-plan.md`](docs/plans/2026-10-10-1146-feat-effect-api-extractor-plan.md).
 
@@ -138,15 +163,14 @@ The fallback runs TypeScript 7's native compiler, which the `typescript` package
 No export of the package has an `@systemfsoftware/source` condition that names a source file. Pass another condition, for example `FrontEnd.readPackage({ packageRoot, sourceCondition: 'types' })`.
 
 **`UnsupportedDeclaration`.**
-The package's declarations contain a construct the model cannot hold. The error names the file and the construct; the full list is in [docs/front-ends.md](docs/front-ends.md).
+The package's declarations contain a construct the model cannot hold. The error names the file and the construct; the causes are the `refuse` calls in [`front-end-error.schema.ts`](packages/api-extractor/src/front-end/front-end-error.schema.ts).
 
 **`SurfaceRejected` from `Verdict.cell.run`.**
 One of the two models does not decode as an API model. Produce models with `FrontEnd.analyse`, or check them against `ApiModel.decode`.
 
 ## Documentation
 
-- [docs/front-ends.md](docs/front-ends.md): reading a package, the two routes and the refusals
-- [docs/plans](docs/plans): the design and its requirements
+- [docs/plans](docs/plans): the design, its requirements and the front-end rules
 - [docs/profiles](docs/profiles): the per-phase profile behind the fast path
 - [CONTRIBUTING.md](CONTRIBUTING.md): development setup, checks and provenance
 
