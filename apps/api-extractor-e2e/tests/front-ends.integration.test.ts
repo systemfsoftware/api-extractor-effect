@@ -248,6 +248,10 @@ const throughBothRoutes = (source: FrontEnd.PackageSource) =>
     compiled: analysedThrough(FrontEnd.CompilerEmitter, source),
   })
 
+const repositoryPackage = Effect.flatMap(Path.Path, (path) =>
+  Effect.map(path.fromFileUrl(new URL('../../packages/api-extractor', import.meta.url)), (root) => path.resolve(root)),
+)
+
 Feature('Both front-ends reduce a package to one model')
   .withLayer(emitters)
   .live('the compiler fallback emits in process through the TypeScript program handle')
@@ -420,6 +424,29 @@ Feature('Both front-ends reduce a package to one model')
             missing: { _tag: 'CompilerRejected', diagnostics: [{ _tag: 'Note', file: 'src/mod.ts', message: expect.stringContaining('does not exist') }] },
             files: { longName: [undefined] },
             codes: { excludedEntry: [undefined], longName: [undefined], escaping: [undefined], shared: [undefined], missing: [undefined] },
+          })
+        ),
+      ),
+    )
+
+    scenario(
+      'this repository package is declined by isolated declarations and modelled from its real files through the compiler fallback',
+      Gherkin.Do.pipe(
+        Given('this repository package')('source', () => Effect.flatMap(repositoryPackage, (packageRoot) => FrontEnd.readPackage({ packageRoot }))),
+        When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
+        Then('it took the compiler fallback and the model round-trips through the version 2 schema')((scope, expect) =>
+          expect({
+            route: scope.analysis.route._tag,
+            producer: scope.analysis.model.producer.declarations,
+            entryPoints: scope.analysis.model.entryPoints.map((entry) => entry.path),
+            exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
+            decoded: ApiModel.decode(ApiModel.encode(scope.analysis.model)),
+          }).toEqual({
+            route: 'Fallback',
+            producer: FrontEnd.TYPESCRIPT_PRODUCER,
+            entryPoints: ['.'],
+            exports: ['namespace:ApiModel', 'namespace:FrontEnd', 'namespace:Verdict'],
+            decoded: scope.analysis.model,
           })
         ),
       ),

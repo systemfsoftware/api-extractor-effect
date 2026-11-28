@@ -469,7 +469,7 @@ PR1 and PR2 units are implementation-ready; PR3-PR6 are scoped here and refined 
 
 ## Document Review Dispositions
 
-Round 1: report-only `ce-doc-review` (coherence, feasibility, scope-guardian), dispositioned by the author. "Applied" edits are in the plan above. Its PR numbers follow the numbering before the 2026-10-10 reorder (PR2 front-ends through PR6 toolchain).
+Round 1: a report-only document review (coherence, feasibility, scope-guardian), dispositioned by the author. "Applied" edits are in the plan above. Its PR numbers follow the numbering before the 2026-10-10 reorder (PR2 front-ends through PR6 toolchain).
 
 | # | Finding (reviewer, severity) | Disposition |
 |---|---|---|
@@ -486,7 +486,7 @@ Round 1: report-only `ce-doc-review` (coherence, feasibility, scope-guardian), d
 
 Residual risks the reviewers raised and the plan accepts: R16's measured-ceiling branch can close Done 5 without 10x (the root wrote that branch; the benchmark reports the number either way); mutation (U17) cannot finish until O1 ships a reusable mutation workflow; a slim-ICU Node would weaken KTD8's locale assertion, which the test's resolved-locale check would then fail loudly rather than pass silently.
 
-Round 2: report-only `ce-doc-review` of the PR2 update (coherence, feasibility, scope-guardian, security-lens), dispositioned by the author. The cross-model pass did not run: no `codex`, `grok`, `cursor-agent`, `claude` or `opencode` CLI is installed.
+Round 2: a report-only document review of the PR2 update (coherence, feasibility, scope-guardian, security-lens), dispositioned by the author. The cross-model pass did not run: no external model CLI is installed.
 
 | # | Finding (reviewer, severity) | Disposition |
 |---|---|---|

@@ -460,7 +460,7 @@ Waits on: nothing. It is separate because it changes another repository and is a
 - **Dependencies:** none.
 - **Files (monorepo):** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/**` (a rule enforcing `effect-architecture/adapters-load-their-driver-when-their-layer-builds`), its tests, the recommended preset, a changeset.
 - **Approach:** the rule matches a module that provides a layer for a service and value-imports a package the package declares as a runtime dependency other than `effect`; type-only imports pass. Follow `repos/constitution/GRADERS.md` and the check-hygiene pack. (pack: check-hygiene, a-lint-rule-enforces-a-decision-it-never-makes-one.md)
-- **Execution note:** written adversarial review in the PR before the Gemini ask, per the repository's gate rules.
+- **Execution note:** written adversarial review in the PR before the independent review ask, per the repository's gate rules.
 - **Test scenarios:**
   - An adapter value-importing `oxc-parser` at top level is reported.
   - The same adapter importing it inside its layer's constructor passes.

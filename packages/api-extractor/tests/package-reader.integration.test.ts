@@ -1,8 +1,8 @@
-import { NodeServices } from '@effect/platform-node'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, FileSystem, Path } from 'effect'
-import { jsonText } from './__fixtures__/json-text.js'
+import { Effect, FileSystem, Layer, Path } from 'effect'
+import { jsonText } from './__fixtures__/json-text.ts'
+import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.ts'
 
 const Feature = makeFeature({ it })
 
@@ -181,8 +181,7 @@ const workspacePackageOf = (name: string, configFile: string) =>
   })
 
 Feature("A package's exports name its entry points")
-  .withLayer(NodeServices.layer)
-  .live('the package reader reads real files from disk')
+  .withLayer(Layer.merge(memoryFileSystem().layer, memoryPath))
   .body(({ scenario }) => {
     scenario(
       'a package whose exports name a .cts entry beside a .ts one reads both entry points',

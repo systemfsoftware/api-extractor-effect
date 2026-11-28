@@ -1,17 +1,17 @@
-import { NodeServices } from '@effect/platform-node'
-import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
+import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { jsonText } from './__fixtures__/json-text.js'
+import { jsonText } from './__fixtures__/json-text.ts'
+import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.ts'
 
 const Feature = makeFeature({ it })
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
-  Layer.provideMerge(FrontEnd.operatingSystemFiles),
-  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
-)
+const memory = memoryFileSystem()
 
-const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(Layer.succeed(FrontEnd.ProgramFiles, memory.callbacks)),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, memory.layer, memoryPath)),
+)
 
 const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
@@ -105,7 +105,6 @@ const symlinkedEntryPackage = Effect.gen(function* () {
 
 Feature('A package is routed to the front-end its declarations allow')
   .withLayer(emitters)
-  .live('the emitters read real package files from disk')
   .body(({ scenario }) => {
     scenario(
       'this repository package is declined by isolated declarations under oxc-transform 0.160 and the compiler fallback yields the same version 2 model',
