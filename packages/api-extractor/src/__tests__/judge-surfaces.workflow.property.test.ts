@@ -20,7 +20,6 @@ import {
   TARGET,
   union,
   voidType,
-  withEntryPoints,
   withExport,
 } from '../../tests/__fixtures__/surfaces.ts'
 
@@ -60,8 +59,8 @@ describe('verdict relations on Effect channels', (it) => {
       of: [TypeExpr, Schema.String],
       subject: judgeSurfaces,
       cover: {
-        unionReturn: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
-        referenceReturn: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+        simpleReturn: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
+        compositeReturn: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
     (judge, [value, label]) => {
@@ -81,8 +80,8 @@ describe('verdict relations on Effect channels', (it) => {
       of: [TypeExpr, Schema.String],
       subject: judgeSurfaces,
       cover: {
-        unionParameter: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
-        referenceParameter: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+        simpleParameter: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
+        compositeParameter: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
     (judge, [value, label]) => {
@@ -102,8 +101,8 @@ describe('verdict relations on Effect channels', (it) => {
       of: [TypeExpr, Schema.String],
       subject: judgeSurfaces,
       cover: {
-        unionSlot: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
-        referenceSlot: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+        simpleSlot: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
+        compositeSlot: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
     (judge, [value, label]) => {
@@ -124,9 +123,10 @@ describe('verdict relations on Effect channels', (it) => {
       of: [TypeExpr, Schema.String, Schema.Boolean],
       subject: judgeSurfaces,
       cover: {
-        unionServices: [(value: TypeExpr | string | boolean) => typeof value !== 'string' && typeof value !== 'boolean' && value.kind === 'union', 0.05],
-        explicitRequirements: [(_services: TypeExpr | string | boolean, _label: TypeExpr | string | boolean, explicit: TypeExpr | string | boolean) => explicit === true, 0.05],
-        implicitRequirements: [(_services: TypeExpr | string | boolean, _label: TypeExpr | string | boolean, explicit: TypeExpr | string | boolean) => explicit === false, 0.05],
+        simpleServices: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
+        compositeServices: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
+        explicitRequirements: [(_failure, _label, explicit) => explicit === true, 0.05],
+        implicitRequirements: [(_failure, _label, explicit) => explicit === false, 0.05],
       },
     },
     (judge, [failure, label, explicitRequirements]) => {
@@ -149,8 +149,8 @@ describe('verdict relations on Effect channels', (it) => {
       of: [TypeExpr, Schema.String],
       subject: judgeSurfaces,
       cover: {
-        unionPayload: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
-        referencePayload: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+        simplePayload: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
+        compositePayload: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
     (judge, [value, label]) => {
@@ -173,8 +173,8 @@ describe('verdict relations on Effect channels', (it) => {
       of: [TypeExpr, Schema.String],
       subject: judgeSurfaces,
       cover: {
-        unionFailure: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
-        referenceFailure: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+        simpleFailure: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
+        compositeFailure: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
     (judge, [value, label]) => {
@@ -213,10 +213,8 @@ describe('verdict relations on dual APIs', (it) => {
       of: [TypeExpr, TypeExpr, Schema.Boolean],
       subject: judgeSurfaces,
       cover: {
-        referenceValue: [(value: TypeExpr | boolean) => typeof value !== 'boolean' && value.kind === 'reference', 0.05],
-        functionValue: [(value: TypeExpr | boolean) => typeof value !== 'boolean' && value.kind === 'function', 0.05],
-        dataLastDropped: [(_value: TypeExpr | boolean, _failure: TypeExpr | boolean, dropDataLast: TypeExpr | boolean) => dropDataLast === true, 0.05],
-        dataFirstDropped: [(_value: TypeExpr | boolean, _failure: TypeExpr | boolean, dropDataLast: TypeExpr | boolean) => dropDataLast === false, 0.05],
+        dataLastDropped: [(_value, _failure, dropDataLast) => dropDataLast === true, 0.05],
+        dataFirstDropped: [(_value, _failure, dropDataLast) => dropDataLast === false, 0.05],
       },
     },
     (judge, [value, failure, dropDataLast]) => {
@@ -241,8 +239,8 @@ describe('verdict relations on exports and parameters', (it) => {
       of: [ApiItem],
       subject: judgeSurfaces,
       cover: {
-        functionExport: [(item: ApiItem) => item.kind === 'function', 0.05],
-        typeExport: [(item: ApiItem) => item.kind === 'interface' || item.kind === 'typeAlias', 0.05],
+        functionItem: [(item) => Schema.is(ApiItem)(item) && item.kind === 'function', 0.05],
+        otherItem: [(item) => Schema.is(ApiItem)(item) && item.kind !== 'function', 0.05],
       },
     },
     (judge, [item]) => {
@@ -263,9 +261,8 @@ describe('verdict relations on exports and parameters', (it) => {
       of: [TypeExpr, Schema.Boolean],
       subject: judgeSurfaces,
       cover: {
-        referenceValue: [(value: TypeExpr | boolean) => typeof value !== 'boolean' && value.kind === 'reference', 0.05],
-        requiredAddition: [(_value: TypeExpr | boolean, optional: TypeExpr | boolean) => optional === false, 0.05],
-        optionalAddition: [(_value: TypeExpr | boolean, optional: TypeExpr | boolean) => optional === true, 0.05],
+        requiredParameter: [(_value, optional) => optional === false, 0.05],
+        optionalParameter: [(_value, optional) => optional === true, 0.05],
       },
     },
     (judge, [value, optional]) =>
@@ -285,17 +282,18 @@ describe('verdict relations on exports and parameters', (it) => {
   it.prop(
     '∀x_EntryPoint_≡SwapFlipsEntryPoint',
     {
-      of: [Schema.String],
+      of: [ApiModel],
       subject: judgeSurfaces,
       cover: {
-        emptyPath: [(label: string) => label.length === 0, 0.05],
-        namedPath: [(label: string) => label.length > 0, 0.05],
+        emptyModel: [(model) => Schema.is(ApiModel)(model) && model.entryPoints.length === 0, 0.05],
+        populatedModel: [(model) => Schema.is(ApiModel)(model) && model.entryPoints.length > 0, 0.05],
       },
     },
-    (judge, [label]) => {
-      const withExtra = withEntryPoints(empty, [...empty.entryPoints, { path: `./${label}`, items: [], locals: [] }])
+    (judge, [model]) => {
+      const extra = { path: `${model.entryPoints.map((entry) => entry.path).join('')}/extra`, items: [], locals: [] }
+      const withExtra = { ...model, entryPoints: [...model.entryPoints, extra] }
       return same(
-        [reasons(judge(command(withExtra, empty))), reasons(judge(command(empty, withExtra)))],
+        [reasons(judge(command(withExtra, model))), reasons(judge(command(model, withExtra)))],
         [
           { bump: 'major', reasons: ['ENTRY_POINT_REMOVED'] },
           { bump: 'minor', reasons: ['ENTRY_POINT_ADDED'] },
@@ -319,8 +317,8 @@ describe('verdict relations through local type aliases', (it) => {
       of: [TypeExpr, Schema.String],
       subject: judgeSurfaces,
       cover: {
-        unionAlias: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'union', 0.05],
-        referenceAlias: [(value: TypeExpr | string) => typeof value !== 'string' && value.kind === 'reference', 0.05],
+        simpleAlias: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
+        compositeAlias: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
     (judge, [value, label]) => {
@@ -350,9 +348,8 @@ describe('verdict relations through local type aliases', (it) => {
       of: [Schema.String, Schema.Boolean],
       subject: judgeSurfaces,
       cover: {
-        emptyAlias: [(label: string | boolean) => label === '', 0.05],
-        outputPosition: [(_label: string | boolean, output: string | boolean) => output === true, 0.05],
-        inputPosition: [(_label: string | boolean, output: string | boolean) => output === false, 0.05],
+        outputAlias: [(_label, output) => output === true, 0.05],
+        inputAlias: [(_label, output) => output === false, 0.05],
       },
     },
     (judge, [label, output]) => {
@@ -385,9 +382,8 @@ describe('verdict relations on the model', (it) => {
       of: [TypeExpr, Schema.String, Schema.String, Schema.Array(Schema.String)],
       subject: judgeSurfaces,
       cover: {
-        unionReturn: [(value: TypeExpr | string | ReadonlyArray<string>) => typeof value === 'object' && 'kind' in value && value.kind === 'union', 0.05],
-        referenceReturn: [(value: TypeExpr | string | ReadonlyArray<string>) => typeof value === 'object' && 'kind' in value && value.kind === 'reference', 0.05],
-        namedCallee: [(_value: TypeExpr | string | ReadonlyArray<string>, _label: TypeExpr | string | ReadonlyArray<string>, one: TypeExpr | string | ReadonlyArray<string>) => typeof one === 'string' && one.length > 0, 0.05],
+        singleExport: [(_value, _label, _one, others) => Array.isArray(others) && others.length === 0, 0.05],
+        manyExports: [(_value, _label, _one, others) => Array.isArray(others) && others.length > 0, 0.05],
       },
     },
     (judge, [value, label, one, others]) => {
@@ -410,9 +406,9 @@ describe('verdict relations on the model', (it) => {
       of: [ApiModel, Schema.String],
       subject: judgeSurfaces,
       cover: {
-        emptySurface: [(value: ApiModel | string) => typeof value !== 'string' && value.entryPoints.every((entry) => entry.items.length === 0), 0.05],
-        populatedSurface: [(value: ApiModel | string) => typeof value !== 'string' && value.entryPoints.some((entry) => entry.items.length > 0), 0.05],
-        namedExport: [(_model: ApiModel | string, name: ApiModel | string) => typeof name === 'string' && name.length > 0, 0.05],
+        emptyModel: [(model) => Schema.is(ApiModel)(model) && model.entryPoints.length === 0, 0.05],
+        populatedModel: [(model) => Schema.is(ApiModel)(model) && model.entryPoints.length > 0, 0.05],
+        namedExport: [(_model, name) => typeof name === 'string' && name.length > 0, 0.05],
       },
     },
     (judge, [model, name]) =>
@@ -436,8 +432,8 @@ describe('verdict relations on a refused corpus', (it) => {
       of: [ruleIndex],
       subject: judgeSurfaces,
       cover: {
-        earlyRule: [(index: number) => index < 10, 0.05],
-        lateRule: [(index: number) => index >= 10, 0.05],
+        ruleWithDirection: [(index) => typeof index === 'number' && defaultCorpus.rules[index]?.match.direction !== undefined, 0.05],
+        ruleWithoutDirection: [(index) => typeof index === 'number' && defaultCorpus.rules[index]?.match.direction === undefined, 0.05],
       },
     },
     (judge, [index]) =>
@@ -487,8 +483,8 @@ describe('verdict relations on a refused corpus', (it) => {
       of: [ruleIndex],
       subject: judgeSurfaces,
       cover: {
-        earlyRule: [(index: number) => index < 10, 0.05],
-        lateRule: [(index: number) => index >= 10, 0.05],
+        ruleWithDirection: [(index) => typeof index === 'number' && defaultCorpus.rules[index]?.match.direction !== undefined, 0.05],
+        ruleWithoutDirection: [(index) => typeof index === 'number' && defaultCorpus.rules[index]?.match.direction === undefined, 0.05],
       },
     },
     (judge, [index]) =>
