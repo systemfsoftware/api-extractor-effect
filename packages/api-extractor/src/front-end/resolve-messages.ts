@@ -4,6 +4,8 @@ import {
   type Class,
   type Comment,
   type Expression,
+  type PropertyKey,
+  type TSTypeAnnotation,
   type Program,
   type TSClassImplements,
   type TSImportType,
@@ -21,7 +23,7 @@ import {
 } from 'oxc-parser'
 import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.ts'
 import { typeParameterNames } from './canonical-type-text.ts'
-import type { Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.ts'
+import type { Declared, Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.ts'
 import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveName } from './declaration-graph.ts'
 import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.ts'
 import type { Declarations } from './declarations.schema.ts'
@@ -65,7 +67,7 @@ const tagOf = (graph: DeclarationGraph, file: string, declaration: Declaration):
 
 const effectiveTagOf = (tag: Option.Option<ReleaseTag>): ReleaseTag => Option.getOrElse(tag, () => 'public')
 
-type NameNode = TSTypeName | TSImportType | Expression
+type NameNode = TSTypeName | TSImportType | Expression | PropertyKey
 
 const rootNameOf = (node: NameNode | null): Option.Option<string> =>
   Match.value(node).pipe(
@@ -77,8 +79,11 @@ const rootNameOf = (node: NameNode | null): Option.Option<string> =>
 
 type Reference = { readonly start: number; readonly name: string }
 
+type ImportReference = { readonly file: string; readonly specifier: string }
+
 type ReferenceScan = {
   readonly references: ReadonlyArray<Reference>
+  readonly imports: ReadonlyArray<ImportReference>
 }
 
 type NameSpace = 'type' | 'value'
@@ -96,7 +101,7 @@ type ScopeCarrier = {
   readonly typeParameters?: TSTypeParameterDeclaration | null
 }
 
-const EMPTY_SCAN: ReferenceScan = { references: [] }
+const EMPTY_SCAN: ReferenceScan = { references: [], imports: [] }
 
 const withinScope = (scope: NameScope, at: number): boolean => at >= scope.start && at < scope.end
 
@@ -247,8 +252,9 @@ const bindInfer = (conditionals: ReadonlyArray<ConditionalScope>, node: TSInferT
     onSome: (scope) => void scope.types.push(node.typeParameter.name.name),
   })
 
-const scanOf = (parser: DeclarationParserShape, program: Program): ReferenceScan => {
+const scanOf = (parser: DeclarationParserShape, file: string, program: Program): ReferenceScan => {
   const references: Array<Reference> = []
+  const imports: Array<ImportReference> = []
   const scopes: Array<NameScope> = []
   const conditionals: Array<ConditionalScope> = []
   const namespacePass = namespacePassOf(parser, program)
@@ -300,8 +306,11 @@ const scanOf = (parser: DeclarationParserShape, program: Program): ReferenceScan
     TSConditionalType: (node: TSConditionalType) => openConditional(scopes, conditionals, node),
     'TSConditionalType:exit': () => closeConditional(scopes, conditionals),
     TSInferType: (node: TSInferType) => bindInfer(conditionals, node),
+    TSImportType: (node: TSImportType) => void imports.push({ file, specifier: node.source.value }),
+    TSPropertySignature: (node: TSPropertySignature) => recordComputedKey(node),
+    PropertyDefinition: (node: PropertyDefinition) => recordComputedKey(node),
   })
-  return { references }
+  return { references, imports }
 }
 
 const scansOf = (graph: DeclarationGraph): Effect.Effect<HashMap.HashMap<string, ReferenceScan>, never, DeclarationParser> =>
@@ -323,7 +332,10 @@ const scanFor = (resolution: Resolution, file: string): ReferenceScan =>
 
 const statementEndOf = (scope: FileScope, statementStart: number): number =>
   Option.getOrElse(
-    Option.map(Arr.findFirst(scope.program.body, (statement) => statement.start === statementStart), (statement) => statement.end),
+    Option.map(
+      Arr.findFirst(scope.program.body, (statement) => statementStart >= statement.start && statementStart < statement.end),
+      (statement) => statement.end,
+    ),
     () => statementStart,
   )
 
@@ -512,10 +524,11 @@ const itemMessages = (
     ...underscoreMessages(maxTag, entry, item),
     ...mixedMessages(entry, item, maxTag, tags),
     ...referenceMessages(resolution, entry, consumable, item),
+    ...documentationMessages(options)(resolution.graph, entry, item),
   ]
 }
 
-const entryMessages = (resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => {
+const entryMessages = (options: MessageOptions) => (resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => {
   const consumable = mergeByKey(itemList(resolution.graph, entry.declarationFile))
   return consumable.pipe(HashMap.values, Arr.fromIterable, Arr.flatMap((item) => itemMessages(resolution, entry, consumable, item)))
 }
@@ -532,7 +545,7 @@ const analysisMessageOrder: Order.Order<AnalysisMessage> = Order.combineAll([
   Order.mapInput(Order.String, (message: AnalysisMessage) => message.symbol),
 ])
 
-const messagesFor = (graph: DeclarationGraph): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser> =>
+const messagesFor = (graph: DeclarationGraph, options: MessageOptions): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser> =>
   Effect.map(resolutionOf(graph), (resolution) =>
     Arr.sort(deduped(Arr.flatMap(graph.entryPoints, (entry) => entryMessages(resolution, entry))), analysisMessageOrder))
 

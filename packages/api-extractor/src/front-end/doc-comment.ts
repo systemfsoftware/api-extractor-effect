@@ -8,7 +8,10 @@ import {
   DocPlainText,
   type DocSection,
   type StandardModifierTagSet,
+  TSDocConfiguration,
   TSDocParser,
+  TSDocTagDefinition,
+  TSDocTagSyntaxKind,
 } from '@microsoft/tsdoc'
 import { Array as Arr, HashMap, Match, Option, Predicate } from 'effect'
 import type { Comment } from 'oxc-parser'
@@ -16,7 +19,11 @@ import type { DocComment, DocParam, ReleaseTag } from '../model/doc-comment.sche
 import type { TypeContext } from './canonical-type-text.ts'
 import type { FileScope } from './declaration-graph.ts'
 
-const parser: TSDocParser = new TSDocParser()
+const configuration: TSDocConfiguration = new TSDocConfiguration()
+
+configuration.addTagDefinition(new TSDocTagDefinition({ tagName: '@preapproved', syntaxKind: TSDocTagSyntaxKind.ModifierTag }))
+
+const parser: TSDocParser = new TSDocParser(configuration)
 
 const docCommentText = (comment: string): string => `/*${comment}*/`
 
@@ -59,6 +66,8 @@ const leadingCommentOf = (scope: FileScope, statementStart: number): Option.Opti
 
 const linkTextOf = (tag: DocLinkTag): string =>
   Option.getOrElse(Option.fromNullishOr(tag.linkText), () => (tag.urlDestination === undefined ? '' : tag.urlDestination))
+
+const linkTextOf = (tag: DocLinkTag): string => Option.getOrElse(Option.fromNullishOr(tag.linkText), () => destinationOf(tag))
 
 const LEAF_READERS: ReadonlyArray<(node: DocNode) => string | undefined> = [
   (node) => (node instanceof DocPlainText ? node.text : undefined),

@@ -521,18 +521,12 @@ export const grouped = <A>(entries: ReadonlyArray<readonly [string, A]>): HashMa
   Arr.reduce(entries, HashMap.empty<string, ReadonlyArray<A>>(), (groups, [key, value]) =>
     HashMap.set(groups, key, [...Option.getOrElse(HashMap.get(groups, key), (): ReadonlyArray<A> => []), value]))
 
-const declaresDefault = (node: ExportDefaultDeclaration): boolean =>
-  Match.value(node.declaration).pipe(
-    Match.when({ type: Match.is('FunctionDeclaration', 'TSDeclareFunction', 'ClassDeclaration', 'TSInterfaceDeclaration') }, () => true),
-    Match.orElse(() => false),
-  )
-
 const stopsImplicitExports = (statement: Directive | Statement): boolean =>
   Match.value(statement).pipe(
     Match.discriminators('type')({
-      ExportNamedDeclaration: (node) => node.declaration === null,
+      ExportNamedDeclaration: () => true,
       ExportAllDeclaration: () => true,
-      ExportDefaultDeclaration: (node) => !declaresDefault(node),
+      ExportDefaultDeclaration: () => true,
     }),
     Match.orElse(() => false),
   )

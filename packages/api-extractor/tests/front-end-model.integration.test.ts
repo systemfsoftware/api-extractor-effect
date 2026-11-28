@@ -754,7 +754,7 @@ Feature('Building a package API model from its declaration text')
     )
 
     scenario(
-      'a module that exports by declaring keeps the declarations it does not export',
+      'a module that exports declarations offers only the declarations it exports',
       Gherkin.Do.pipe(
         Given('an entry declaring a default class beside an unexported class and an entry exporting one declaration beside another')('declarations', () =>
           Effect.succeed(
@@ -774,7 +774,7 @@ Feature('Building a package API model from its declaration text')
           expect({
             declared: itemNames(scope.model, '.'),
             exported: itemNames(scope.model, './declared'),
-          }).toEqual({ declared: ['Hidden', 'default'], exported: ['y', 'z'] })),
+          }).toEqual({ declared: ['default'], exported: ['y'] })),
       ),
     )
 

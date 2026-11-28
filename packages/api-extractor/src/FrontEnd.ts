@@ -14,7 +14,7 @@ export { CompilerRejected, CompilerUnavailable, ManifestRejected, NoSourceEntry,
 export { layer as isolatedEmitterLayer, OXC_TRANSFORM_PRODUCER } from './front-end/oxc-isolated-emitter.ts'
 export { layer as declarationParserLayer } from './front-end/oxc-declaration-parser.ts'
 export { FAMILY_SOURCE_CONDITION, readPackage, type ReadPackageRequest } from './front-end/read-package.ts'
-export { resolveMessages } from './front-end/resolve-messages.ts'
+export { resolveMessages, resolveMessagesWith } from './front-end/resolve-messages.ts'
 export { Fallback, FastPath, Route } from './front-end/route.schema.ts'
 export { ProgramFiles, type ProgramFilesId, operatingSystemFiles } from './front-end/typescript-program-files.service.ts'
 export { isTypeScriptProgram, openProgram, type OpenedProgram, type OpenProgramRequest, type ProgramHandle, TypeId } from './front-end/typescript-program.handle.ts'
