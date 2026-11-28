@@ -18,6 +18,17 @@ export { resolveMessages, resolveMessagesWith } from './front-end/resolve-messag
 export { type ApiReportRequest, formatApiReport, type ReportVariant, type ReportWarning } from './output/api-report.ts'
 export { type DocModelRequest, formatDocModel } from './output/doc-model.ts'
 export { formatTsdocMetadata, tsdocMetadataJson } from './output/tsdoc-metadata.ts'
+export { type BundledEntry, type RollupBundlerId, RollupBundler, type RollupBundlerShape, type RollupEntryRequest, type RollupRejected, type RollupRequest } from './output/rollup-bundler.service.ts'
+export { layer as rollupBundlerLayer } from './output/rolldown-rollup-bundler.ts'
+export {
+  type IncompatibleReleaseTag,
+  type RollupVariantName,
+  type TrimTag,
+  type TrimmingRequest,
+  type TrimmingResult,
+  tagMapOf,
+  trimBundle,
+} from './output/release-trimming.ts'
 export { Fallback, FastPath, Route } from './front-end/route.schema.ts'
 export { ProgramFiles, type ProgramFilesId, operatingSystemFiles } from './front-end/typescript-program-files.service.ts'
 export { isTypeScriptProgram, openProgram, type OpenedProgram, type OpenProgramRequest, type ProgramHandle, TypeId } from './front-end/typescript-program.handle.ts'
