@@ -18,14 +18,14 @@ import {
   type TSTypeParameterDeclaration,
   type TSTypeQuery,
   type TSTypeReference,
-  Visitor,
 } from 'oxc-parser'
-import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.js'
-import { typeParameterNames } from './canonical-type-text.js'
-import type { Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.js'
-import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveName } from './declaration-graph.js'
-import type { Declarations } from './declarations.schema.js'
-import type { UnsupportedDeclaration } from './front-end-error.schema.js'
+import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.ts'
+import { typeParameterNames } from './canonical-type-text.ts'
+import type { Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.ts'
+import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveName } from './declaration-graph.ts'
+import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.ts'
+import type { Declarations } from './declarations.schema.ts'
+import type { UnsupportedDeclaration } from './front-end-error.schema.ts'
 
 type ReleaseTag = 'internal' | 'alpha' | 'beta' | 'public'
 
@@ -166,14 +166,14 @@ const enterNamespacePath = (
 const leaveNamespacePath = (namespacePath: Array<string>, node: ModuleDeclaration): void =>
   Option.match(namespaceNameOf(node), { onNone: () => undefined, onSome: () => void namespacePath.pop() })
 
-const namespacePassOf = (program: Program): NamespacePass => {
+const namespacePassOf = (parser: DeclarationParserShape, program: Program): NamespacePass => {
   const namespacePath: Array<string> = []
   const blocks: Array<NamespaceBlockEntry> = []
   const paths: Array<NamespacePathEntry> = []
-  new Visitor({
+  parser.visit(program, {
     TSModuleDeclaration: (node: ModuleDeclaration) => enterNamespacePath(namespacePath, blocks, paths, node),
     'TSModuleDeclaration:exit': (node: ModuleDeclaration) => leaveNamespacePath(namespacePath, node),
-  }).visit(program)
+  })
   return { blocks, pathsByStart: HashMap.fromIterable(paths) }
 }
 
@@ -247,17 +247,17 @@ const bindInfer = (conditionals: ReadonlyArray<ConditionalScope>, node: TSInferT
     onSome: (scope) => void scope.types.push(node.typeParameter.name.name),
   })
 
-const scanOf = (program: Program): ReferenceScan => {
+const scanOf = (parser: DeclarationParserShape, program: Program): ReferenceScan => {
   const references: Array<Reference> = []
   const scopes: Array<NameScope> = []
   const conditionals: Array<ConditionalScope> = []
-  const namespacePass = namespacePassOf(program)
+  const namespacePass = namespacePassOf(parser, program)
   const blocksByPath = mergedBlocksByPath(namespacePass.blocks)
   const record = (node: NameNode | null, start: number, space: NameSpace): void =>
     Option.match(rootNameOf(node), { onNone: () => undefined, onSome: (name) => addReference(references, scopes, name, start, space) })
   const enter = (node: ScopeCarrier): void => openScope(scopes, node)
   const exit = (): void => closeScope(scopes)
-  new Visitor({
+  parser.visit(program, {
     TSTypeReference: (node: TSTypeReference) => record(node.typeName, node.start, 'type'),
     TSTypeQuery: (node: TSTypeQuery) => record(node.exprName, node.start, 'value'),
     TSInterfaceHeritage: (node: TSInterfaceHeritage) => record(node.expression, node.start, 'type'),
@@ -300,21 +300,23 @@ const scanOf = (program: Program): ReferenceScan => {
     TSConditionalType: (node: TSConditionalType) => openConditional(scopes, conditionals, node),
     'TSConditionalType:exit': () => closeConditional(scopes, conditionals),
     TSInferType: (node: TSInferType) => bindInfer(conditionals, node),
-  }).visit(program)
+  })
   return { references }
 }
 
-const scansOf = (graph: DeclarationGraph): HashMap.HashMap<string, ReferenceScan> =>
-  HashMap.fromIterable(
-    graph.files.pipe(HashMap.values, Arr.fromIterable, Arr.map((scope): readonly [string, ReferenceScan] => [scope.path, scanOf(scope.program)])),
-  )
+const scansOf = (graph: DeclarationGraph): Effect.Effect<HashMap.HashMap<string, ReferenceScan>, never, DeclarationParser> =>
+  Effect.map(DeclarationParser, (parser) =>
+    HashMap.fromIterable(
+      graph.files.pipe(HashMap.values, Arr.fromIterable, Arr.map((scope): readonly [string, ReferenceScan] => [scope.path, scanOf(parser, scope.program)])),
+    ))
 
 type Resolution = {
   readonly graph: DeclarationGraph
   readonly scans: HashMap.HashMap<string, ReferenceScan>
 }
 
-const resolutionOf = (graph: DeclarationGraph): Resolution => ({ graph, scans: scansOf(graph) })
+const resolutionOf = (graph: DeclarationGraph): Effect.Effect<Resolution, never, DeclarationParser> =>
+  Effect.map(scansOf(graph), (scans) => ({ graph, scans }))
 
 const scanFor = (resolution: Resolution, file: string): ReferenceScan =>
   Option.getOrElse(HashMap.get(resolution.scans, file), () => EMPTY_SCAN)
@@ -530,13 +532,12 @@ const analysisMessageOrder: Order.Order<AnalysisMessage> = Order.combineAll([
   Order.mapInput(Order.String, (message: AnalysisMessage) => message.symbol),
 ])
 
-const messagesFor = (graph: DeclarationGraph): ReadonlyArray<AnalysisMessage> => {
-  const resolution = resolutionOf(graph)
-  return Arr.sort(deduped(Arr.flatMap(graph.entryPoints, (entry) => entryMessages(resolution, entry))), analysisMessageOrder)
-}
+const messagesFor = (graph: DeclarationGraph): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser> =>
+  Effect.map(resolutionOf(graph), (resolution) =>
+    Arr.sort(deduped(Arr.flatMap(graph.entryPoints, (entry) => entryMessages(resolution, entry))), analysisMessageOrder))
 
-export const messagesOfGraph = (graph: DeclarationGraph): Effect.Effect<ReadonlyArray<AnalysisMessage>, UnsupportedDeclaration> =>
-  Effect.succeed(messagesFor(graph))
+export const messagesOfGraph = (graph: DeclarationGraph): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser> =>
+  messagesFor(graph)
 
-export const resolveMessages = (declarations: Declarations): Effect.Effect<ReadonlyArray<AnalysisMessage>, UnsupportedDeclaration> =>
-  Effect.map(declarationGraph(declarations), messagesFor)
+export const resolveMessages = (declarations: Declarations): Effect.Effect<ReadonlyArray<AnalysisMessage>, UnsupportedDeclaration, DeclarationParser> =>
+  Effect.flatMap(declarationGraph(declarations), messagesFor)

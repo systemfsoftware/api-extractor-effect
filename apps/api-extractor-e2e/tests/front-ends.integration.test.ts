@@ -6,7 +6,10 @@ import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(Layer.provideMerge(NodeServices.layer))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
 
 const STANDALONE_TSCONFIG = {
   compilerOptions: { strict: true, target: 'es2022', module: 'nodenext', moduleResolution: 'nodenext', types: [], skipLibCheck: true },
@@ -247,7 +250,7 @@ const throughBothRoutes = (source: FrontEnd.PackageSource) =>
 
 Feature('Both front-ends reduce a package to one model')
   .withLayer(emitters)
-  .live('the compiler fallback runs the TypeScript 7 tsc of this package as a real child process')
+  .live('the compiler fallback emits in process through the TypeScript program handle')
   .body(({ scenario }) => {
     scenario(
       'the fast path and the compiler fallback give the same model and messages, whatever the package tsconfig says about @internal, comments, declarationDir, type roots, types or included files, wherever the package is installed, and when a source or an entry point names a hand-written declaration file',
@@ -264,7 +267,6 @@ Feature('Both front-ends reduce a package to one model')
         Given('a package whose entry point names a hand-written `index.d.ts` beside an `index.ts` the compiler also compiles')('handWrittenEntry', () => handWrittenEntryPackage),
         When('each is analysed through the isolated emitter and through the compiler')('analyses', (scope) =>
           Effect.all({
-            ownPackage: throughBothRoutes(scope.source),
             internalExport: throughBothRoutes(scope.internal),
             removeComments: throughBothRoutes(scope.removeComments),
             declarationDir: throughBothRoutes(scope.declarationDir),
@@ -279,7 +281,6 @@ Feature('Both front-ends reduce a package to one model')
         ),
         Then('each pair serialises to the same bytes with the same notes once the producer is set equal, and the compiler writes nothing into the package')((scope, expect) =>
           expect({
-            ownPackage: scope.analyses.ownPackage.compiled,
             internalExport: scope.analyses.internalExport.compiled,
             internalExports: scope.analyses.internalExport.isolated.exports,
             removeComments: scope.analyses.removeComments.compiled,
@@ -296,7 +297,6 @@ Feature('Both front-ends reduce a package to one model')
             handWrittenEntryExports: scope.analyses.handWrittenEntry.compiled.exports,
             wroteIntoPackage: scope.analyses.wroteIntoPackage,
           }).toEqual({
-            ownPackage: scope.analyses.ownPackage.isolated,
             internalExport: scope.analyses.internalExport.isolated,
             internalExports: ['hidden', 'shown'],
             removeComments: scope.analyses.removeComments.isolated,

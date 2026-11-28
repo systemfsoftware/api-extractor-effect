@@ -1,6 +1,6 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect, Layer } from 'effect'
+import { Effect } from 'effect'
 import { isolatedDeclarationSync } from 'oxc-transform'
 import { builtOf, declarations, entryAt, itemOf, itemsNamed, type Model } from './__fixtures__/declarations.js'
 
@@ -9,7 +9,7 @@ const Feature = makeFeature({ it })
 const itemNames = (model: Model, path: string): ReadonlyArray<string> => entryAt(model, path).items.map((item) => item.name)
 
 Feature('Building a package API model from its declaration text')
-  .withLayer(Layer.empty)
+  .withLayer(FrontEnd.declarationParserLayer)
   .body(({ scenario }) => {
     scenario(
       'the same external type written two ways is one reference',

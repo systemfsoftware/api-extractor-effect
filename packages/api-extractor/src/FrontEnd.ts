@@ -7,19 +7,18 @@ export {
   type DeclarationEmitter,
   IsolatedEmitter,
   type IsolatedEmitterId,
-} from './front-end/declaration-emitter.service.js'
-export { type DeclarationFile, Declarations, Diagnostic, Note, type PackageSource, Reported, type SourceEntryPoint } from './front-end/declarations.schema.js'
-export { CompilerRejected, ManifestRejected, NoSourceEntry, NotIsolated, UnsupportedDeclaration } from './front-end/front-end-error.schema.js'
-export { layer as isolatedEmitterLayer, OXC_TRANSFORM_PRODUCER } from './front-end/oxc-isolated-emitter.js'
-export { FAMILY_SOURCE_CONDITION, readPackage, type ReadPackageRequest } from './front-end/read-package.js'
-export { resolveMessages } from './front-end/resolve-messages.js'
-export { Fallback, FastPath, Route } from './front-end/route.schema.js'
+} from './front-end/declaration-emitter.service.ts'
+export { DeclarationParser, type DeclarationParserId, type ParsedDeclarations, type VisitorHandlers } from './front-end/declaration-parser.service.ts'
+export { type DeclarationFile, Declarations, Diagnostic, Note, type PackageSource, Reported, type SourceEntryPoint } from './front-end/declarations.schema.ts'
+export { CompilerRejected, CompilerUnavailable, ManifestRejected, NoSourceEntry, NotIsolated, UnsupportedDeclaration } from './front-end/front-end-error.schema.ts'
+export { layer as isolatedEmitterLayer, OXC_TRANSFORM_PRODUCER } from './front-end/oxc-isolated-emitter.ts'
+export { layer as declarationParserLayer } from './front-end/oxc-declaration-parser.ts'
+export { FAMILY_SOURCE_CONDITION, readPackage, type ReadPackageRequest } from './front-end/read-package.ts'
+export { resolveMessages } from './front-end/resolve-messages.ts'
+export { Fallback, FastPath, Route } from './front-end/route.schema.ts'
+export { ProgramFiles, type ProgramFilesId, operatingSystemFiles } from './front-end/typescript-program-files.service.ts'
+export { isTypeScriptProgram, openProgram, type OpenedProgram, type OpenProgramRequest, type ProgramHandle, TypeId } from './front-end/typescript-program.handle.ts'
 export {
-  compilerEmitPolicy,
-  type CompilerEmitPolicy,
-  type CompilerEmitPolicyRequest,
-  writeDerivedTsconfig,
-  type DerivedTsconfigRequest,
   layer as compilerEmitterLayer,
   TYPESCRIPT_PRODUCER,
-} from './front-end/typescript-7-compiler.js'
+} from './front-end/typescript-declaration-emitter.ts'

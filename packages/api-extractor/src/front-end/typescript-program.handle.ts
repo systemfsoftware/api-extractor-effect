@@ -1,0 +1,71 @@
+import { Handle } from '@systemfsoftware/effect-cell-types'
+import { Effect, type Scope } from 'effect'
+import type { Diagnostic, DocumentIdentifier, EmitOutput, ParsedCommandLine, Program, RawCompilerOptions } from 'typescript/async'
+import type { FileSystemCallbacks } from 'typescript/fs'
+import { CompilerUnavailable } from './front-end-error.schema.ts'
+
+export const TypeId: unique symbol = Symbol.for('~systemfsoftware/api-extractor/TypeScriptProgram')
+
+export type OpenedProgram = {
+  readonly declarationEmit: (files: ReadonlyArray<DocumentIdentifier>) => Effect.Effect<EmitOutput, CompilerUnavailable>
+  readonly diagnostics: Effect.Effect<ReadonlyArray<Diagnostic>, CompilerUnavailable>
+}
+
+export type OpenProgramRequest = {
+  readonly options: RawCompilerOptions
+  readonly rootFiles: ReadonlyArray<DocumentIdentifier>
+}
+
+export type ProgramHandle = {
+  readonly parseConfigFile: (file: string) => Effect.Effect<ParsedCommandLine, CompilerUnavailable>
+  readonly open: (request: OpenProgramRequest) => Effect.Effect<OpenedProgram, CompilerUnavailable, Scope.Scope>
+}
+
+const Definition: Handle.Definition<typeof TypeId, ProgramHandle, never> = Handle.make<ProgramHandle, never>()(TypeId)
+
+export const isTypeScriptProgram = Definition.is
+
+const programDiagnostics = (program: Program): Promise<ReadonlyArray<Diagnostic>> =>
+  Promise.all([
+    program.getConfigFileParsingDiagnostics(),
+    program.getSyntacticDiagnostics(),
+    program.getProgramDiagnostics(),
+    program.getGlobalDiagnostics(),
+    program.getSemanticDiagnostics(),
+    program.getDeclarationDiagnostics(),
+  ]).then(([config, syntactic, program_, global, semantic, declaration]) => [...config, ...syntactic, ...program_, ...global, ...semantic, ...declaration])
+
+const openedProgramOf = (program: Program): OpenedProgram => ({
+  declarationEmit: (files) =>
+    Effect.tryPromise({ try: () => program.getDeclarationEmit(files), catch: (cause) => new CompilerUnavailable({ attempt: 'emitting declarations', cause }) }),
+  diagnostics: Effect.tryPromise({ try: () => programDiagnostics(program), catch: (cause) => new CompilerUnavailable({ attempt: 'collecting diagnostics', cause }) }),
+})
+
+export const openProgram = (request: {
+  readonly fs: FileSystemCallbacks
+}): Effect.Effect<ProgramHandle, CompilerUnavailable, Scope.Scope> =>
+  Effect.gen(function* () {
+    const typescript = yield* Effect.promise(() => import('typescript/async'))
+    const api = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () => new typescript.API({ cwd: process.cwd(), fs: request.fs }),
+        catch: (cause) => new CompilerUnavailable({ attempt: 'opening the TypeScript program handle', cause }),
+      }),
+      (api) => Effect.ignoreCause(Effect.promise(() => api.close())),
+    )
+    const opened: Array<Program> = []
+    yield* Effect.addFinalizer(() => Effect.forEach(opened, (program) => Effect.promise(() => program.dispose()), { discard: true }))
+    return Definition.make({
+      parseConfigFile: (file) =>
+        Effect.tryPromise({ try: () => api.parseConfigFile(file), catch: (cause) => new CompilerUnavailable({ attempt: `parsing ${file}`, cause }) }),
+      open: (openRequest) =>
+        Effect.tryPromise({
+          try: async () => {
+            const program = await api.createProgram(openRequest.rootFiles, openRequest.options)
+            opened.push(program)
+            return openedProgramOf(program)
+          },
+          catch: (cause) => new CompilerUnavailable({ attempt: 'building the program', cause }),
+        }),
+    })
+  })

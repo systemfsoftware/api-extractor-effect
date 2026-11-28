@@ -6,7 +6,10 @@ import { declarationsOf, upstreamPairs } from './__fixtures__/upstream-messages.
 
 const Feature = makeFeature({ it })
 
-const emitters = FrontEnd.isolatedEmitterLayer.pipe(Layer.provideMerge(NodeServices.layer))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FrontEnd.declarationParserLayer)),
+)
 
 const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
@@ -555,7 +558,8 @@ Feature('Review notes for a package match the ones api-extractor derives')
         When('its declarations are derived here and api-extractor reviews the same declarations')('both', (scope) =>
           Effect.gen(function* () {
             const isolated = yield* FrontEnd.IsolatedEmitter
-            return yield* bothSides(yield* isolated.emit(scope.source))
+            const compiler = yield* FrontEnd.CompilerEmitter
+            return yield* bothSides(yield* isolated.emit(scope.source).pipe(Effect.catchTag('NotIsolated', () => compiler.emit(scope.source))))
           })),
         Then('every note matches')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
       ),

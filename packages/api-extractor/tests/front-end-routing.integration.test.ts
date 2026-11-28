@@ -6,7 +6,10 @@ import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(Layer.provideMerge(NodeServices.layer))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
 
 const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
 
@@ -105,12 +108,12 @@ Feature('A package is routed to the front-end its declarations allow')
   .live('the emitters read real package files from disk')
   .body(({ scenario }) => {
     scenario(
-      'this isolatedDeclarations-clean package takes the fast path and yields a version 2 model',
+      'this repository package is declined by isolated declarations under oxc-transform 0.160 and the compiler fallback yields the same version 2 model',
       Gherkin.Do.pipe(
         Given('a committed isolatedDeclarations-clean fixture package')('source', () =>
           Effect.flatMap(fixtureRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
         When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
-        Then('it took the fast path and the model round-trips through the version 2 schema')((scope, expect) =>
+        Then('it took the compiler fallback and the model round-trips through the version 2 schema')((scope, expect) =>
           expect({
             route: scope.analysis.route._tag,
             producer: scope.analysis.model.producer.declarations,
@@ -118,8 +121,8 @@ Feature('A package is routed to the front-end its declarations allow')
             exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
             decoded: ApiModel.decode(ApiModel.encode(scope.analysis.model)),
           }).toEqual({
-            route: 'FastPath',
-            producer: FrontEnd.OXC_TRANSFORM_PRODUCER,
+            route: 'Fallback',
+            producer: FrontEnd.TYPESCRIPT_PRODUCER,
             entryPoints: ['.'],
             exports: ['namespace:archive', 'namespace:ledger', 'namespace:shapes', 'namespace:tokens'],
             decoded: scope.analysis.model,

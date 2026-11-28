@@ -1,11 +1,12 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, Layer } from 'effect'
-import { builtOf, declarations, itemOf } from './__fixtures__/declarations.js'
+import { FrontEnd } from '@systemfsoftware/api-extractor'
+import { Effect } from 'effect'
+import { builtOf, declarations, itemOf } from './__fixtures__/declarations.ts'
 
 const Feature = makeFeature({ it })
 
 Feature('Building the namespaces of a package API model')
-  .withLayer(Layer.empty)
+  .withLayer(FrontEnd.declarationParserLayer)
   .body(({ scenario }) => {
     scenario(
       'a file re-exported under a namespace becomes a namespace item',

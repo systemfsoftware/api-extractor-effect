@@ -1,0 +1,10 @@
+{
+  "name": "computed-key-repro",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@systemfsoftware/source": "./index.ts"
+    }
+  }
+}

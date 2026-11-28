@@ -24,14 +24,15 @@ import {
   type EntryPoint,
   type EnumMember,
   type TypeAliasItem,
-} from '../model/api-model.schema.js'
-import type { Member, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.js'
-import { ENGINE } from '../version.js'
-import { literalTextOf, type Naming, type TypeContext, typeParameterNames, TypePrinting } from './canonical-type-text.js'
-import { declarationGraph, declaredOf, exportedNames, exportedSymbol, exportOrigin, grouped, namespaceSpacesOf, refuse, statementsIn, type Declaration, type Declared, type DeclarationGraph, type EntryDeclaration } from './declaration-graph.js'
-import type { Declarations } from './declarations.schema.js'
-import { UnsupportedDeclaration } from './front-end-error.schema.js'
-import { TypeExprs } from './type-expr-of.js'
+} from '../model/api-model.schema.ts'
+import type { Member, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.ts'
+import { ENGINE } from '../version.ts'
+import { literalTextOf, type Naming, type TypeContext, typeParameterNames, TypePrinting } from './canonical-type-text.ts'
+import { declarationGraph, declaredOf, exportedNames, exportedSymbol, exportOrigin, grouped, namespaceSpacesOf, refuse, statementsIn, type Declaration, type Declared, type DeclarationGraph, type EntryDeclaration } from './declaration-graph.ts'
+import { DeclarationParser } from './declaration-parser.service.ts'
+import type { Declarations } from './declarations.schema.ts'
+import { UnsupportedDeclaration } from './front-end-error.schema.ts'
+import { TypeExprs } from './type-expr-of.ts'
 
 const { withNamesInScope, withNamespaceScope } = TypePrinting
 
@@ -611,7 +612,7 @@ export type ModelOfGraphRequest = {
   readonly package: Declarations['package']
 }
 
-export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiModel, UnsupportedDeclaration> =>
+export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
   Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry)), (entryPoints) =>
     sortModel({
       schemaVersion: API_MODEL_SCHEMA_VERSION,
@@ -621,7 +622,7 @@ export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiMod
     }),
   )
 
-export const buildModel = (declarations: Declarations): Effect.Effect<ApiModel, UnsupportedDeclaration> =>
+export const buildModel = (declarations: Declarations): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
   Effect.flatMap(declarationGraph(declarations), (graph) =>
     modelOfGraph({ graph, producer: declarations.producer, package: declarations.package }),
   )
