@@ -30,7 +30,7 @@ const packageOf = (files: Record<string, string>) =>
     return root
   })
 
-const loadOf = (folder: string) => Effect.flatMap(Extractor.ExtractionInput, (input) => input.load({ folder }))
+const loadOf = (folder: string) => Effect.flatMap(Extractor.ExtractionInput, (input) => input.load({ folder, configFile: undefined }))
 
 const manifest = jsonText({
   name: '@scope/thing',

@@ -1,6 +1,6 @@
 import { Array as Arr, Option } from 'effect'
 import type { ApiItem, ApiModel } from '../model/api-model.schema.ts'
-import type { Statement } from 'oxc-parser'
+import type { Comment, Statement } from 'oxc-parser'
 
 export type RollupVariantName = 'alpha' | 'beta' | 'public'
 
@@ -14,6 +14,7 @@ export type IncompatibleReleaseTag = {
 export type TrimmingRequest = {
   readonly text: string
   readonly statements: ReadonlyArray<Statement>
+  readonly comments: ReadonlyArray<Comment>
   readonly tags: ReadonlyMap<string, TrimTag>
   readonly variant: RollupVariantName
 }
@@ -115,12 +116,27 @@ const braceRangeOf = (request: TrimmingRequest) => (statement: Statement): Optio
   return Option.filter(Option.filter(Option.some(range), (candidate) => openValid(candidate.open)), (candidate) => closeAfter(candidate.open)(candidate.close))
 }
 
+const whitespaceOnly = (text: string): boolean => /^\s*$/.test(text)
+
+const directlyPrecedingComment = (request: TrimmingRequest) => (start: number): Option.Option<Comment> =>
+  Arr.last(
+    request.comments.filter(
+      (comment) => comment.end <= start && whitespaceOnly(request.text.slice(comment.end, start)),
+    ),
+  )
+
+const annotatedSliceOf = (request: TrimmingRequest) => (statement: Statement): string =>
+  Option.getOrElse(
+    Option.map(directlyPrecedingComment(request)(statement.start), (comment) => `${request.text.slice(comment.start, comment.end)}\n${sliceOf(request.text)(statement)}`),
+    () => sliceOf(request.text)(statement),
+  )
+
 const rebuiltNamespaceOf = (request: TrimmingRequest) => (statement: Statement): Option.Option<string> =>
   Option.map(braceRangeOf(request)(statement), (range) => {
     const members = blockMembersOf(statement)
     const body = members
       .filter(namespaceMemberKept(request))
-      .map((member) => sliceOf(request.text)(member))
+      .map((member) => annotatedSliceOf(request)(member))
       .join('\n')
     return `${request.text.slice(statement.start, range.open)}{\n${body}\n}`
   })
@@ -171,7 +187,7 @@ const incompatibleWithin = (request: TrimmingRequest) => (statements: ReadonlyAr
 export const trimBundle = (request: TrimmingRequest): TrimmingResult => {
   const retained = retainedOnly(request)
   return {
-    code: retained.map((statement) => (statement.type === 'TSModuleDeclaration' ? namespaceTextOf(request)(statement) : sliceOf(request.text)(statement))).join('\n'),
+    code: `${retained.map((statement) => (statement.type === 'TSModuleDeclaration' ? namespaceTextOf(request)(statement) : annotatedSliceOf(request)(statement))).join('\n')}\n`,
     incompatible: incompatibleWithin(request)(retained),
     exportedNames: retained.flatMap(statementNames),
   }

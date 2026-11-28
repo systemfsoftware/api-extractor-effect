@@ -22,7 +22,7 @@ const buildOf = (rolldown: RolldownFn, dts: DtsFn) => (request: { readonly proje
         input: request.declarationFile,
         cwd: request.projectFolder,
         logLevel: 'silent',
-        plugins: [dts({ dtsOnly: true, cwd: request.projectFolder, tsconfig: true, resolver: 'tsc' })],
+        plugins: [dts({ dtsOnly: true, cwd: request.projectFolder, tsconfig: true })],
       }),
     catch: (error) => ({ issue: error instanceof Error ? error.message : 'the bundler rejected the declaration' }),
   })

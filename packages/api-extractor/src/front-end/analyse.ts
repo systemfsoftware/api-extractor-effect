@@ -15,6 +15,7 @@ export type Analysis = {
   readonly route: Route
   readonly model: ApiModel
   readonly messages: ReadonlyArray<AnalysisMessage>
+  readonly declarations: Declarations
 }
 
 type Routed = { readonly route: Route; readonly declarations: Declarations }
@@ -46,6 +47,7 @@ export const analyse = (
       route,
       model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package }),
       messages: yield* messagesOfGraph(graph),
+      declarations,
     }
     return analysis
   })

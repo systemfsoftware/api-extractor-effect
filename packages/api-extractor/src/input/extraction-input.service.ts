@@ -67,7 +67,7 @@ export type ExtractionSpec = {
 
 export type LoadExtractionInputRequest = {
   readonly folder: string
-  readonly configFile?: string
+  readonly configFile: string | undefined
 }
 
 export type ExtractionInputShape = {

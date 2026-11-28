@@ -45,7 +45,7 @@ const trimmedOf = (variant: FrontEnd.RollupVariantName) =>
   Effect.gen(function* () {
     const parser = yield* FrontEnd.DeclarationParser
     const parsed = yield* parser.parse('bundle.d.ts', BUNDLE)
-    return FrontEnd.trimBundle({ text: BUNDLE, statements: parsed.program.body, tags: TAGS, variant })
+    return FrontEnd.trimBundle({ text: BUNDLE, statements: parsed.program.body, comments: parsed.comments, tags: TAGS, variant })
   })
 
 const tagMapModelOf = (): ApiModel.ApiModel => ({

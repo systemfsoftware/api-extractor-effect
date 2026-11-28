@@ -36,3 +36,26 @@ export {
   layer as compilerEmitterLayer,
   TYPESCRIPT_PRODUCER,
 } from './front-end/typescript-declaration-emitter.ts'
+
+export {
+  type ExtractPackageError,
+  extractPackage,
+  type ExtractPackageServices,
+} from './pipeline/extract-package.blueprint.ts'
+export type {
+  ExtractPackageOutcome,
+  ExtractPackageRequest,
+  ExtractedSurface,
+  ReportVariantText,
+  RollupText,
+} from './pipeline/extraction-pipeline.schema.ts'
+export {
+  Changed,
+  New,
+  ReportOutcome,
+  ReportOutcomeCommand,
+  ReportRejected,
+  reportOutcomeFor,
+  Unchanged,
+} from './pipeline/report-outcome.schema.ts'
+export { reportOutcome } from './pipeline/report-outcome.workflow.ts'
