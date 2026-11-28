@@ -1,4 +1,4 @@
-import { Match, Option, Path, Predicate, Schema } from 'effect'
+import { Function as Fn, Match, Option, Path, Predicate, Schema } from 'effect'
 
 export type Json = Schema.Json
 export type JsonObject = Schema.JsonObject
@@ -68,12 +68,18 @@ const hasPlainPrototype = (value: Json): boolean => Object.getPrototypeOf(value)
 
 const isPlainObject = (value: Json): value is JsonObject => isJsonObject(value) && hasPlainPrototype(value)
 
-export const valueAt = (json: JsonObject, key: string): Option.Option<Json> => Option.fromNullishOr(json[key])
+export const valueAt: {
+  (json: JsonObject, key: string): Option.Option<Json>
+  (key: string): (json: JsonObject) => Option.Option<Json>
+} = Fn.dual(2, (json: JsonObject, key: string): Option.Option<Json> => Option.fromNullishOr(json[key]))
 
-export const objectAt = (json: JsonObject, key: string): Option.Option<JsonObject> => Option.filter(valueAt(json, key), isJsonObject)
+const objectAt = (json: JsonObject, key: string): Option.Option<JsonObject> => Option.filter(valueAt(json, key), isJsonObject)
 
-export const stringAt = (json: JsonObject, key: string): Option.Option<string> =>
-  Option.flatMap(valueAt(json, key), (value) => (typeof value === 'string' ? Option.some(value) : Option.none()))
+export const stringAt: {
+  (json: JsonObject, key: string): Option.Option<string>
+  (key: string): (json: JsonObject) => Option.Option<string>
+} = Fn.dual(2, (json: JsonObject, key: string): Option.Option<string> =>
+  Option.flatMap(valueAt(json, key), (value) => (typeof value === 'string' ? Option.some(value) : Option.none())))
 
 const mergeObjects = (base: JsonObject, override: JsonObject): JsonObject =>
   Object.fromEntries([
@@ -96,11 +102,10 @@ const mergeValue = (base: Option.Option<Json>, override: Json): Json =>
     Match.orElse((value) => value),
   )
 
-export const mergeJson = (base: Option.Option<Json>, override: Option.Option<Json>): Option.Option<Json> =>
-  Option.map(override, (value) => mergeValue(base, value))
-
-export const mergePatches = (base: JsonObject, patches: ReadonlyArray<JsonObject>): JsonObject =>
-  patches.reduce<JsonObject>((merged, patch) => mergeWithBase(Option.some(merged))(patch), base)
+export const mergeJson: {
+  (base: Option.Option<Json>, override: Option.Option<Json>): Option.Option<Json>
+  (override: Option.Option<Json>): (base: Option.Option<Json>) => Option.Option<Json>
+} = Fn.dual(2, (base: Option.Option<Json>, override: Option.Option<Json>): Option.Option<Json> => Option.map(override, (value) => mergeValue(base, value)))
 
 const nonEmpty = (value: string): boolean => value !== ''
 
@@ -122,9 +127,9 @@ const resolveEntry = (path: Path.Path, folder: string, fields: ReadonlyArray<str
 const resolveSection = (path: Path.Path, folder: string, fields: ReadonlyArray<string>) => (section: JsonObject): JsonObject =>
   Object.fromEntries(Object.entries(section).map(([key, value]) => resolveEntry(path, folder, fields)(key, value)))
 
-export type PathSection = readonly [Option.Option<string>, ReadonlyArray<string>]
+type PathSection = readonly [Option.Option<string>, ReadonlyArray<string>]
 
-export const PATH_SECTIONS: ReadonlyArray<PathSection> = [
+const PATH_SECTIONS: ReadonlyArray<PathSection> = [
   [Option.none(), ['projectFolder', 'mainEntryPointFilePath']],
   [Option.some('compiler'), ['tsconfigFilePath']],
   [Option.some('apiReport'), ['reportFolder', 'reportTempFolder']],
@@ -145,5 +150,7 @@ const resolveOne = (path: Path.Path, folder: string) => (resolved: JsonObject, [
     onSome: (key) => resolveNested(path, folder)(resolved, key, fields),
   })
 
-export const resolveConfigPaths = (path: Path.Path, folder: string) => (json: JsonObject): JsonObject =>
-  PATH_SECTIONS.reduce<JsonObject>((resolved, section) => resolveOne(path, folder)(resolved, section), json)
+export const resolveConfigPaths: {
+  (path: Path.Path, folder: string): (json: JsonObject) => JsonObject
+  (json: JsonObject, path: Path.Path, folder: string): JsonObject
+} = Fn.dual(2, (path: Path.Path, folder: string) => (json: JsonObject): JsonObject => PATH_SECTIONS.reduce<JsonObject>((resolved, section) => resolveOne(path, folder)(resolved, section), json))

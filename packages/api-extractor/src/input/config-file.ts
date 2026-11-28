@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Match, Option, Path, Schema } from 'effect'
+import { Effect, FileSystem, Function as Fn, Match, Option, Path, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { isAbsent } from '../front-end/package-file.ts'
 import { type JsonObject, isJsonObject } from './config-merge.ts'
@@ -6,7 +6,10 @@ import { ConfigRejected } from './extraction-input-error.schema.ts'
 
 export type Platform = FileSystem.FileSystem | Path.Path
 
-export const rejected = (configFile: string, issue: string): ConfigRejected => new ConfigRejected({ configFile, issue })
+export const rejected: {
+  (configFile: string, issue: string): ConfigRejected
+  (issue: string): (configFile: string) => ConfigRejected
+} = Fn.dual(2, (configFile: string, issue: string): ConfigRejected => new ConfigRejected({ configFile, issue }))
 
 const jsonTextCodec = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))
 
@@ -37,8 +40,10 @@ const nearestFrom = (path: Path.Path, name: string) => (current: string): Effect
     })
   })
 
-export const nearestWith = (path: Path.Path, start: string, name: string): Effect.Effect<string | undefined, PlatformError, Platform> =>
-  nearestFrom(path, name)(path.resolve(start))
+export const nearestWith: {
+  (start: string, name: string): (path: Path.Path) => Effect.Effect<string | undefined, PlatformError, Platform>
+  (path: Path.Path, start: string, name: string): Effect.Effect<string | undefined, PlatformError, Platform>
+} = Fn.dual(3, (path: Path.Path, start: string, name: string): Effect.Effect<string | undefined, PlatformError, Platform> => nearestFrom(path, name)(path.resolve(start)))
 
 const packageSpecifierParts = (specifier: string): { readonly name: string; readonly subpath: string } => {
   const parts = specifier.split('/')
@@ -63,9 +68,12 @@ const inNodeModules = (path: Path.Path, from: string, specifier: string): Effect
   return search(path.dirname(from))
 }
 
-export const extendsPathOf = (path: Path.Path, from: string, specifier: string): Effect.Effect<string, ConfigRejected | PlatformError, Platform> =>
+export const extendsPathOf: {
+  (from: string, specifier: string): (path: Path.Path) => Effect.Effect<string, ConfigRejected | PlatformError, Platform>
+  (path: Path.Path, from: string, specifier: string): Effect.Effect<string, ConfigRejected | PlatformError, Platform>
+} = Fn.dual(3, (path: Path.Path, from: string, specifier: string): Effect.Effect<string, ConfigRejected | PlatformError, Platform> =>
   Match.value(specifier).pipe(
     Match.when((value) => path.isAbsolute(value), (value) => Effect.succeed(value)),
     Match.when(isRelativeSpecifier, (value) => Effect.succeed(path.resolve(path.dirname(from), value))),
     Match.orElse((value) => inNodeModules(path, from, value)),
-  )
+  ))

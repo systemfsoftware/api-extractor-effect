@@ -1,7 +1,6 @@
+import { Extractor } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { ExtractionInput, type ExtractionSpec } from '../src/input/extraction-input.service.ts'
-import { layer as extractionInputLayer } from '../src/input/node-extraction-input.ts'
 import { jsonText } from './__fixtures__/json-text.ts'
 import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.ts'
 
@@ -11,7 +10,7 @@ const memory = memoryFileSystem()
 
 const services = Layer.merge(memory.layer, memoryPath)
 
-const layer = Layer.merge(services, extractionInputLayer.pipe(Layer.provide(services)))
+const layer = Layer.merge(services, Extractor.extractionInputLayer.pipe(Layer.provide(services)))
 
 const packageOf = (files: Record<string, string>) =>
   Effect.gen(function* () {
@@ -31,7 +30,7 @@ const packageOf = (files: Record<string, string>) =>
     return root
   })
 
-const loadOf = (folder: string) => Effect.flatMap(ExtractionInput, (input) => input.load({ folder }))
+const loadOf = (folder: string) => Effect.flatMap(Extractor.ExtractionInput, (input) => input.load({ folder }))
 
 const manifest = jsonText({
   name: '@scope/thing',
@@ -93,7 +92,7 @@ const withoutConfig = packageOf({
   'src/other.ts': 'export const other: number = 2\n',
 })
 
-const specFields = (spec: ExtractionSpec) => ({
+const specFields = (spec: Extractor.ExtractionSpec) => ({
   apiReport: { enabled: spec.apiReport.enabled, variants: spec.apiReport.variants },
   dtsRollup: spec.dtsRollup.enabled,
   entryPoints: spec.source.entryPoints,

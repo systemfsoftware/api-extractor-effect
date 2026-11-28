@@ -1,6 +1,6 @@
 import { TSDocConfiguration } from '@microsoft/tsdoc'
 import { TSDocConfigFile } from '@microsoft/tsdoc-config'
-import { Effect, Match, Option, type Path } from 'effect'
+import { Effect, Function as Fn, Match, Option, type Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { extendsPathOf, type Platform, readJson, rejected } from './config-file.ts'
 import { type Json, type JsonObject, isJsonArray, valueAt } from './config-merge.ts'
@@ -94,7 +94,10 @@ const applySpecifier = (configuration: TSDocConfiguration, path: Path.Path, appl
 const applyFileAt = (configuration: TSDocConfiguration, path: Path.Path, applied: ReadonlyArray<string>) => (file: string): Effect.Effect<void, ConfigRejected | PlatformError, Platform> =>
   applied.includes(file) ? Effect.void : applyUnseen(configuration, path, [...applied, file])(file)
 
-export const tsdocConfigurationOf = (path: Path.Path, tsdocFile: Option.Option<string>): Effect.Effect<TSDocConfiguration, ConfigRejected | PlatformError, Platform> =>
+export const tsdocConfigurationOf: {
+  (tsdocFile: Option.Option<string>): (path: Path.Path) => Effect.Effect<TSDocConfiguration, ConfigRejected | PlatformError, Platform>
+  (path: Path.Path, tsdocFile: Option.Option<string>): Effect.Effect<TSDocConfiguration, ConfigRejected | PlatformError, Platform>
+} = Fn.dual(2, (path: Path.Path, tsdocFile: Option.Option<string>): Effect.Effect<TSDocConfiguration, ConfigRejected | PlatformError, Platform> =>
   Effect.gen(function* () {
     const configuration = new TSDocConfiguration()
     yield* applyObject(configuration)(TSDOC_BASE_SPECIFIER)(AEDOC_BASE)
@@ -103,4 +106,4 @@ export const tsdocConfigurationOf = (path: Path.Path, tsdocFile: Option.Option<s
       onSome: (file) => applyFileAt(configuration, path, [])(file),
     })
     return configuration
-  })
+  }))
