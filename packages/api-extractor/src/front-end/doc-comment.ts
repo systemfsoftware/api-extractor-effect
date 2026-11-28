@@ -1,5 +1,6 @@
 import {
   type DocBlock,
+  type DocComment as ParsedDocComment,
   type DocNode,
   DocCodeSpan,
   DocFencedCode,
@@ -56,16 +57,23 @@ export const metaAt = (context: TypeContext) => (statementStart: number): ItemMe
     onSome: metaOfComment,
   })
 
+const laterEnd = (end: number, candidate: number): number => Math.max(end, candidate)
+
+const endWithin = (statementStart: number) => (end: number, statement: { readonly end: number }): number =>
+  statement.end <= statementStart ? laterEnd(end, statement.end) : end
+
 const precedingEndOf = (scope: FileScope, statementStart: number): number =>
-  Arr.reduce(scope.program.body, 0, (end, statement) => (statement.end <= statementStart ? Math.max(end, statement.end) : end))
+  Arr.reduce(scope.program.body, 0, endWithin(statementStart))
 
 const isBetween = (floor: number, ceiling: number) => (comment: Comment): boolean => comment.start >= floor && comment.end <= ceiling
 
 const leadingCommentOf = (scope: FileScope, statementStart: number): Option.Option<Comment> =>
   Arr.findLast(scope.comments, Predicate.and(isDocComment, isBetween(precedingEndOf(scope, statementStart), statementStart)))
 
-const linkTextOf = (tag: DocLinkTag): string =>
-  Option.getOrElse(Option.fromNullishOr(tag.linkText), () => (tag.urlDestination === undefined ? '' : tag.urlDestination))
+const urlOrEmpty = (tag: DocLinkTag): string => tag.urlDestination ?? ''
+
+const destinationOf = (tag: DocLinkTag): string =>
+  tag.codeDestination === undefined ? urlOrEmpty(tag) : tag.codeDestination.emitAsTsdoc()
 
 const linkTextOf = (tag: DocLinkTag): string => Option.getOrElse(Option.fromNullishOr(tag.linkText), () => destinationOf(tag))
 
@@ -115,4 +123,36 @@ export const parseDocComment = (comment: string): DocComment => {
     returns: paragraphsOfBlock(parsed.returnsBlock),
     deprecated: paragraphsOfBlock(parsed.deprecatedBlock),
   }
+}
+
+export type CustomBlock = { readonly tagName: string; readonly text: string }
+
+export const customBlocksOf = (comment: string): ReadonlyArray<CustomBlock> =>
+  parser
+    .parseString(docCommentText(comment))
+    .docComment.customBlocks.map((block) => ({
+      tagName: block.blockTag.tagNameWithUpperCase,
+      text: paragraphsOf(block.content).join('\n\n'),
+    }))
+
+const pushLinkOf = (node: DocNode, found: Array<string>): void => {
+  if (node instanceof DocLinkTag) found.push(linkTextOf(node))
+}
+
+const collectLinks = (node: DocNode, found: Array<string>): void => {
+  pushLinkOf(node, found)
+  node.getChildNodes().forEach((child) => collectLinks(child, found))
+}
+
+const nodesOfBlock = (block: DocBlock | undefined): ReadonlyArray<DocNode> => (block === undefined ? [] : block.content.nodes)
+
+const sectionNodesOf = (parsed: ParsedDocComment): ReadonlyArray<DocNode> => [
+  ...parsed.summarySection.nodes,
+  ...nodesOfBlock(parsed.remarksBlock),
+]
+
+export const linksOf = (comment: string): ReadonlyArray<string> => {
+  const found: Array<string> = []
+  sectionNodesOf(parser.parseString(docCommentText(comment)).docComment).forEach((node) => collectLinks(node, found))
+  return found
 }
