@@ -15,7 +15,7 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@systemfsoftware/api-extractor": "workspace:*",
-    "@systemfsoftware/oxlint-config-recommended": "^6.0.1",
+    "@systemfsoftware/oxlint-config-recommended": "^9.0.3",
     "@systemfsoftware/tsconfig": "^2.1.0",
     "@types/node": "catalog:",
     "effect": "catalog:",

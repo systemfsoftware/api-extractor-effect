@@ -305,7 +305,9 @@ const scanOf = (program: Program): ReferenceScan => {
 }
 
 const scansOf = (graph: DeclarationGraph): HashMap.HashMap<string, ReferenceScan> =>
-  HashMap.fromIterable(Arr.map(Arr.fromIterable(HashMap.values(graph.files)), (scope): readonly [string, ReferenceScan] => [scope.path, scanOf(scope.program)]))
+  HashMap.fromIterable(
+    graph.files.pipe(HashMap.values, Arr.fromIterable, Arr.map((scope): readonly [string, ReferenceScan] => [scope.path, scanOf(scope.program)])),
+  )
 
 type Resolution = {
   readonly graph: DeclarationGraph
@@ -513,7 +515,7 @@ const itemMessages = (
 
 const entryMessages = (resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => {
   const consumable = mergeByKey(itemList(resolution.graph, entry.declarationFile))
-  return Arr.flatMap(Arr.fromIterable(HashMap.values(consumable)), (item) => itemMessages(resolution, entry, consumable, item))
+  return consumable.pipe(HashMap.values, Arr.fromIterable, Arr.flatMap((item) => itemMessages(resolution, entry, consumable, item)))
 }
 
 const messageKey = (message: AnalysisMessage): string => [message.messageId, message.entryPoint, message.item, message.symbol].join('\u0000')

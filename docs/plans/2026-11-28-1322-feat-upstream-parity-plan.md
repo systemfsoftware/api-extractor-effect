@@ -45,6 +45,8 @@ This package was meant to replace upstream but implements only the model, diff, 
 
 ### Requirements
 
+- R0. If this unit fixed a defect or solved a problem whose cause no file in the diff already explains, the PR adds a `docs/solutions/` file that names that cause and where it lives by package and exported symbol (not a line number or code path, which rot); a file that only restates the PR title does not meet this.
+
 **Parity with upstream**
 
 - R1. `api-extractor run` reads an upstream `api-extractor.json`, including `extends` chains, the `<projectFolder>`, `<packageName>` and `<unscopedPackageName>` tokens and every top-level key upstream 7.60.2's schema defines, and reads `tsdoc.json` beside it. A package with no `mainEntryPointFilePath` keeps the existing exports mode, where every subpath export is an entry point.

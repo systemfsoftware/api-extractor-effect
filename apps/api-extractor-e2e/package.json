@@ -15,7 +15,7 @@
     "@effect/platform-node": "catalog:",
     "@systemfsoftware/api-extractor": "workspace:*",
     "@systemfsoftware/effect-gherkin-spec": "^8.1.4",
-    "@systemfsoftware/oxlint-config-recommended": "^6.0.1",
+    "@systemfsoftware/oxlint-config-recommended": "^9.0.3",
     "@systemfsoftware/tsconfig": "^2.1.0",
     "@systemfsoftware/vitest": "^4.1.1",
     "@systemfsoftware/vitest-config": "^0.1.3",
