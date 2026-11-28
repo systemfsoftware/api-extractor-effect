@@ -10,6 +10,8 @@ const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compiler
 
 const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
 
+const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
+
 const packageOf = (manifest: object, sources: Record<string, string>) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
@@ -105,7 +107,8 @@ Feature('A package is routed to the front-end its declarations allow')
     scenario(
       'this isolatedDeclarations-clean package takes the fast path and yields a version 2 model',
       Gherkin.Do.pipe(
-        Given('this repository package')('source', () => Effect.flatMap(packageRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
+        Given('a committed isolatedDeclarations-clean fixture package')('source', () =>
+          Effect.flatMap(fixtureRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
         When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
         Then('it took the fast path and the model round-trips through the version 2 schema')((scope, expect) =>
           expect({
@@ -118,8 +121,26 @@ Feature('A package is routed to the front-end its declarations allow')
             route: 'FastPath',
             producer: FrontEnd.OXC_TRANSFORM_PRODUCER,
             entryPoints: ['.'],
-            exports: ['namespace:ApiModel', 'namespace:FrontEnd', 'namespace:Verdict'],
+            exports: ['namespace:archive', 'namespace:ledger', 'namespace:shapes', 'namespace:tokens'],
             decoded: scope.analysis.model,
+          })
+        ),
+      ),
+    )
+
+    scenario(
+      'this repository package needs the checker for its service classes, so the engine takes the fallback',
+      Gherkin.Do.pipe(
+        Given('this repository package, whose Context.Service classes extend a factory expression')('source', () =>
+          Effect.flatMap(packageRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
+        When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
+        Then('the fast path declines it and the compiler fallback models it')((scope, expect) =>
+          expect({
+            route: scope.analysis.route._tag,
+            producer: scope.analysis.model.producer.declarations,
+          }).toEqual({
+            route: 'Fallback',
+            producer: FrontEnd.TYPESCRIPT_PRODUCER,
           })
         ),
       ),

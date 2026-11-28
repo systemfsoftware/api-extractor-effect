@@ -220,9 +220,9 @@ const refusedThrough = (source: FrontEnd.PackageSource) =>
 const writtenInto = (source: FrontEnd.PackageSource, directory: string) =>
   Effect.flatMap(Path.Path, (path) => Effect.flatMap(FileSystem.FileSystem, (fileSystem) => fileSystem.exists(path.join(source.packageRoot, directory))))
 
-const thisPackage = Effect.gen(function* () {
+const isolatedFixture = Effect.gen(function* () {
   const path = yield* Path.Path
-  const root = yield* path.fromFileUrl(new URL('../../../packages/api-extractor', import.meta.url))
+  const root = yield* path.fromFileUrl(new URL('../../../packages/api-extractor/tests/__fixtures__/isolated-package', import.meta.url))
   return yield* FrontEnd.readPackage({ packageRoot: root })
 })
 
@@ -252,7 +252,7 @@ Feature('Both front-ends reduce a package to one model')
     scenario(
       'the fast path and the compiler fallback give the same model and messages, whatever the package tsconfig says about @internal, comments, declarationDir, type roots, types or included files, wherever the package is installed, and when a source or an entry point names a hand-written declaration file',
       Gherkin.Do.pipe(
-        Given('this isolatedDeclarations-clean package')('source', () => thisPackage),
+        Given('a committed isolatedDeclarations-clean fixture package')('source', () => isolatedFixture),
         Given('a package whose tsconfig strips @internal and which exports an @internal constant')('internal', () => internalExportPackage),
         Given('a package whose tsconfig removes comments and which exports a constant tagged @public')('removeComments', () => removeCommentsPackage),
         Given('a package whose tsconfig sends declarations to `declarationDir: "types"`')('declarationDir', () => declarationDirPackage),
