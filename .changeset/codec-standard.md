@@ -2,21 +2,12 @@
 "@systemfsoftware/api-extractor": minor
 ---
 
-Every encoding now has one codec that holds both its writer and its reader, and
-no published encode or decode throws.
+Every JSON encoding is now an Effect Schema, and no published encode or decode throws.
 
-- `ApiModel.ApiModelFromJsonText` replaces `decode`, `encode` and `serialise`.
-  Decode accepts any JSON key order; encode orders items and keys canonically.
-  `ApiModel.decode`, `ApiModel.encode` and `ApiModel.serialise` are removed.
-- `Verdict.RuleCorpusFromJsonText`, `Verdict.VerdictFromJsonText`,
-  `FrontEnd.PackageManifestFromJsonText` and
-  `FrontEnd.ExportTargetFromPackageExports` replace `decodeRuleCorpus` and
-  `ExportTargetCodec`.
-- `Json` is a new namespace: `JsonFromJsonText` (the reader and canonical writer
-  of JSON text), `canonicalJson` (a `Result`) and `CanonicalJsonRejected`.
-- `FrontEnd.formatDocModel` and `FrontEnd.formatTsdocMetadata` return a
-  `Result` instead of a `string`, and `Verdict.cell` reports a schema error on
-  its write channel. Callers propagate the typed failures.
+- `ApiModel.ApiModelFromJsonText` replaces `ApiModel.decode` and `ApiModel.encode`, which are removed.
+- `Verdict.RuleCorpusFromJsonText` replaces `Verdict.decodeRuleCorpus`, which is removed. `Verdict.VerdictFromJsonText` is new.
+- `FrontEnd.PackageManifestFromJsonText`, `FrontEnd.ExportTargetFromPackageExports` and the `FrontEnd.ExportTarget` type are new.
+- `Json` is a new namespace: `canonicalJsonOf(schema)` gives a schema's canonical JSON text (keys in code-unit order, two-space indentation, a trailing newline), and `CanonicalJson` and `canonicalJson` do the same for any JSON value.
+- `FrontEnd.formatDocModel` and `FrontEnd.formatTsdocMetadata` return a `Result`, and `Verdict.cell` reports a `SchemaError` on its write channel, instead of throwing.
 
-The serialised model's bytes and `API_MODEL_SCHEMA_VERSION` are unchanged.
-Breaking for pre-1.0 consumers.
+The serialised model's bytes and `API_MODEL_SCHEMA_VERSION` are unchanged. This is breaking for pre-1.0 consumers.
