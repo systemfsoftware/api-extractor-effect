@@ -57,7 +57,7 @@ controls those options. (Until U12 the same options were command-line flags. The
 into a config file because the adapter stopped reading `tsc`'s stdout; see U12 C3 in the
 plan.)
 
-The e2e journey "Both front-ends reduce a package to one model" now also analyses a temp
+The e2e journey "Analysing a package into one model" now also analyses a temp
 package whose tsconfig sets `stripInternal: true` and which exports
 `/** @internal */ hidden`. It asserts byte equality between the routes and that `hidden` is
 present. Without `stripInternal: false` the compiled model lacks `hidden`, and the journey fails.
@@ -143,8 +143,8 @@ derived at mirror(dirname(packageTsconfig)) = { extends: packageTsconfig, files:
   equality law vacuous.
 - Pin every option that moves an emitted file, not only those that change its text. Each
   output-location option (`outDir`, `declarationDir`) points at the adapter's scoped temp
-  directory. Gate: the `wroteIntoPackage: false` assertion of the journey "Both front-ends
-  reduce a package to one model" fails when a package is written to.
+  directory. Gate: the `wroteIntoPackage: false` assertion of the journey "Analysing a
+  package into one model" fails when a package is written to.
 - A setting that resolves from the config file's directory resolves through the mirrored
   `node_modules` ancestry, and the root files are carried as `files`. Gates, in the same
   journey: the `types: ["greeting/globals"]` case refuses on the fallback when the derived
@@ -153,7 +153,7 @@ derived at mirror(dirname(packageTsconfig)) = { extends: packageTsconfig, files:
   `typeRoots: ["./types"]` case refuses when a default chain replaces the declared one, and
   the no-`include` case when `files` is not carried.
 - Pin every option that makes `tsc` refuse what the fast path routes to it. Gate: the e2e
-  scenario "an export with an inferred type routes to the compiler" analyses a package that
+  scenario "an export with an inferred type is modelled from the compiled declarations" analyses a package that
   sets `isolatedDeclarations: true` and refuses on the fallback when the option is not pinned.
 
 ## Related

@@ -4,7 +4,7 @@ export default defineConfig({
   ...sharedConfig,
   test: {
     ...sharedConfig.test,
-    include: ['tests/**/*.integration.test.ts'],
+    include: ['tests/**/*.integration.test.ts', 'tests/**/*.e2e.ts'],
     testTimeout: 120_000,
   },
 })

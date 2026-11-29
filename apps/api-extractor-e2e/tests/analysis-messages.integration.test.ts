@@ -17,7 +17,7 @@ type Row = readonly [string, string, string]
 
 const rowKey = (row: Row): string => row.join('\u0000')
 
-const sorted = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
+const oracleRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
   rows
     .filter((row, index) => COUNT_ONLY_MESSAGE_IDS.includes(row[0]) || rows.findIndex((candidate) => rowKey(candidate) === rowKey(row)) === index)
     .sort((left, right) => (rowKey(left) < rowKey(right) ? -1 : 1))
@@ -42,19 +42,16 @@ const asRows = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<Fro
 const bothSides = (declarations: FrontEnd.Declarations) =>
   Effect.map(FrontEnd.resolveMessages(declarations), (messages) => ({ declarations, messages, upstream: upstreamPairs(declarations) }))
 
-const reviewed = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<Row> =>
-  sorted(asRows(declarations, messages))
-
 const forgottenAt = (messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<FrontEnd.AnalysisMessage> =>
   messages.filter((message) => message.messageId === 'ae-forgotten-export')
 
 const entry = (lines: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<string>> => [['index.d.ts', lines.join('\n')]]
 
-const SOME_NOTE = 'the notes are derived here and api-extractor derives them from the same declarations'
+const REVIEW = 'the package is checked for release-note problems'
 
-Feature('Review notes for a package match the ones api-extractor derives')
+Feature('Release-note warnings for a package')
   .withLayer(emitters)
-  .live('it reads the package from disk and runs api-extractor over declarations written to a real temporary directory')
+  .live('it reads the package from disk and compares with the reference extractor over declarations written to a temporary directory')
   .body(({ scenario }) => {
     scenario(
       'A function returning a type the entry does not export is noted as a forgotten export',
@@ -76,10 +73,10 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['widget.d.ts', 'export interface Widget { readonly name: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the forgotten export names the type at the function name and the external type draws no note')((scope, expect) =>
-          expect({ pairs: reviewed(scope.both.declarations, scope.both.messages), forgotten: forgottenAt(scope.both.messages) }).toEqual({
-            pairs: sorted(scope.both.upstream),
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the function is reported as hiding Widget and the imported effect type draws no note')((scope, expect) =>
+          expect({ pairs: asRows(scope.both.declarations, scope.both.messages), forgotten: forgottenAt(scope.both.messages) }).toEqual({
+            pairs: oracleRows(scope.both.upstream),
             forgotten: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'makeWidget', symbol: 'Widget' }],
           })),
       ),
@@ -90,8 +87,8 @@ Feature('Review notes for a package match the ones api-extractor derives')
       Gherkin.Do.pipe(
         Given('a package exporting a value with no release tag')('declarations', () =>
           Effect.sync(() => declarationsOf({ entry: 'index.d.ts', files: entry(['export declare const value: string']) }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the exported value as untagged')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the value is reported as untagged')((scope, expect) => expect(asRows(scope.both.declarations, scope.both.messages)).toEqual(oracleRows(scope.both.upstream))),
       ),
     )
 
@@ -100,8 +97,8 @@ Feature('Review notes for a package match the ones api-extractor derives')
       Gherkin.Do.pipe(
         Given('a package exporting an internal value whose name lacks an underscore')('declarations', () =>
           Effect.sync(() => declarationsOf({ entry: 'index.d.ts', files: entry(['/** @internal */', 'export declare const secret: string']) }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the value should carry an underscore')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the value is reported as internal without an underscore')((scope, expect) => expect(asRows(scope.both.declarations, scope.both.messages)).toEqual(oracleRows(scope.both.upstream))),
       ),
     )
 
@@ -125,9 +122,9 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 'export declare function h(): void',
               ]),
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the two functions as untagged')((scope, expect) =>
-          expect({ derived: reviewed(scope.both.declarations, scope.both.messages), upstream: sorted(scope.both.upstream) }).toEqual({
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the two functions are reported as untagged')((scope, expect) =>
+          expect({ derived: asRows(scope.both.declarations, scope.both.messages), upstream: oracleRows(scope.both.upstream) }).toEqual({
             derived: [['ae-missing-release-tag', 'g', ''], ['ae-missing-release-tag', 'h', '']],
             upstream: [['ae-missing-release-tag', 'g', ''], ['ae-missing-release-tag', 'h', '']],
           })),
@@ -152,12 +149,12 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 'export declare const after: string',
               ]),
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the untagged values as untagged')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the untagged values are reported and the tagged ones are not')((scope, expect) =>
           expect({
-            notes: reviewed(scope.both.declarations, scope.both.messages),
-            shownUntaggedUpstream: sorted(scope.both.upstream).some(([id, symbol]) => id === 'ae-missing-release-tag' && symbol === 'shown'),
-          }).toEqual({ notes: sorted(scope.both.upstream), shownUntaggedUpstream: true })),
+            notes: asRows(scope.both.declarations, scope.both.messages),
+            shownUntaggedUpstream: oracleRows(scope.both.upstream).some(([id, symbol]) => id === 'ae-missing-release-tag' && symbol === 'shown'),
+          }).toEqual({ notes: oracleRows(scope.both.upstream), shownUntaggedUpstream: true })),
       ),
     )
 
@@ -170,8 +167,8 @@ Feature('Review notes for a package match the ones api-extractor derives')
               entry: 'index.d.ts',
               files: entry(['/** @beta */', 'export interface B { readonly x: string }', '/** @public */', 'export declare function f(): B']),
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the incompatible release tags')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the function is reported as incompatible with the beta type')((scope, expect) => expect(asRows(scope.both.declarations, scope.both.messages)).toEqual(oracleRows(scope.both.upstream))),
       ),
     )
 
@@ -184,8 +181,8 @@ Feature('Review notes for a package match the ones api-extractor derives')
               entry: 'index.d.ts',
               files: entry(['/** @public */', 'export declare class C { }', '/** @internal */', 'export declare namespace C { }']),
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the mixed release tags')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the class is reported as mixing public and internal release tags')((scope, expect) => expect(asRows(scope.both.declarations, scope.both.messages)).toEqual(oracleRows(scope.both.upstream))),
       ),
     )
 
@@ -209,13 +206,13 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['inner.d.ts', 'export interface A { readonly x: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the imported type as a forgotten export of the function that uses it')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the imported type is reported as a forgotten export of the function that uses it')((scope, expect) =>
           expect({
-            notes: reviewed(scope.both.declarations, scope.both.messages),
+            notes: asRows(scope.both.declarations, scope.both.messages),
             forgotten: forgottenAt(scope.both.messages),
           }).toEqual({
-            notes: sorted(scope.both.upstream),
+            notes: oracleRows(scope.both.upstream),
             forgotten: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'A' }],
           })),
       ),
@@ -245,13 +242,13 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['inner.d.ts', 'export interface K { readonly k: string }\nexport interface U { readonly u: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note K and U as forgotten exports of the function only')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('K and U are reported as forgotten exports of the function only')((scope, expect) =>
           expect({
-            notes: reviewed(scope.both.declarations, scope.both.messages),
+            notes: asRows(scope.both.declarations, scope.both.messages),
             forgotten: forgottenAt(scope.both.messages),
           }).toEqual({
-            notes: sorted(scope.both.upstream),
+            notes: oracleRows(scope.both.upstream),
             forgotten: [
               { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'K' },
               { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'U' },
@@ -281,18 +278,18 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['missing.d.ts', 'export interface Missing { readonly x: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the full list of notes is sorted and de-duplicated and matches upstream')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('each note appears once in code-unit order')((scope, expect) =>
           expect({
             notes: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
+            pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             notes: [
               { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'f', symbol: 'Missing' },
               { messageId: 'ae-internal-missing-underscore', entryPoint: '.', item: 'secret', symbol: 'secret' },
               { messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'f', symbol: 'f' },
             ],
-            pairs: sorted(scope.both.upstream),
+            pairs: oracleRows(scope.both.upstream),
           })),
       ),
     )
@@ -353,14 +350,14 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the name the namespace binds and api-extractor agrees')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('no note is reported for the name the namespace declares')((scope, expect) =>
           expect({
             messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
+            pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [],
-            pairs: sorted(scope.both.upstream),
+            pairs: oracleRows(scope.both.upstream),
           })),
       ),
     )
@@ -387,17 +384,17 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the type reference still names the forgotten export and api-extractor agrees')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the imported type is still reported as a forgotten export')((scope, expect) =>
           expect({
             messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
+            pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [
               { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' },
               { messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'N', symbol: 'N' },
             ],
-            pairs: sorted(scope.both.upstream),
+            pairs: oracleRows(scope.both.upstream),
           })),
       ),
     )
@@ -426,14 +423,14 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['a.d.ts', '/** @public */\nexport declare const A: number\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the value the namespace binds and api-extractor agrees')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('no note is reported for the value the namespace declares')((scope, expect) =>
           expect({
             messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
+            pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [],
-            pairs: sorted(scope.both.upstream),
+            pairs: oracleRows(scope.both.upstream),
           })),
       ),
     )
@@ -462,14 +459,14 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['a.d.ts', '/** @public */\nexport declare const A: number\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the query still names the forgotten export and api-extractor agrees')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('the imported value is still reported as a forgotten export')((scope, expect) =>
           expect({
             messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
+            pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' }],
-            pairs: sorted(scope.both.upstream),
+            pairs: oracleRows(scope.both.upstream),
           })),
       ),
     )
@@ -500,14 +497,14 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the name the merged namespace binds and api-extractor agrees')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('no note is reported for the name the merged namespace declares')((scope, expect) =>
           expect({
             messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
+            pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [],
-            pairs: sorted(scope.both.upstream),
+            pairs: oracleRows(scope.both.upstream),
           })),
       ),
     )
@@ -542,30 +539,30 @@ Feature('Review notes for a package match the ones api-extractor derives')
                 ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
               ],
             }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the name the merged inner namespace binds and api-extractor agrees')((scope, expect) =>
+        When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
+        Then('no note is reported for the name the merged inner namespace declares')((scope, expect) =>
           expect({
             messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
+            pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [],
-            pairs: sorted(scope.both.upstream),
+            pairs: oracleRows(scope.both.upstream),
           })),
       ),
     )
 
     scenario(
-      'Every note for a committed multi-file fixture package matches the ones api-extractor derives for it',
+      'A committed multi-file fixture package draws every expected note',
       Gherkin.Do.pipe(
         Given('the committed isolatedDeclarations-clean fixture package')('source', () =>
           Effect.flatMap(fixtureRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
-        When('its declarations are derived here and api-extractor reviews the same declarations')('both', (scope) =>
+        When('its declarations are written and checked')('both', (scope) =>
           Effect.gen(function* () {
             const isolated = yield* FrontEnd.IsolatedEmitter
             const compiler = yield* FrontEnd.CompilerEmitter
             return yield* bothSides(yield* isolated.emit(scope.source).pipe(Effect.catchTag('NotIsolated', () => compiler.emit(scope.source))))
           })),
-        Then('every note matches')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        Then('every note for the fixture package matches the reference')((scope, expect) => expect(asRows(scope.both.declarations, scope.both.messages)).toEqual(oracleRows(scope.both.upstream))),
       ),
     )
   })
