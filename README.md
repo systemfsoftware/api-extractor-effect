@@ -11,7 +11,7 @@ This repository publishes `@systemfsoftware/api-extractor`. It reads a TypeScrip
 | Package | What it is |
 | --- | --- |
 | [`@systemfsoftware/api-extractor`](packages/api-extractor) | The published library and the `api-extractor` command. Install, quick start, the verdict and the CLI are in [its README](packages/api-extractor/README.md). |
-| [`api-extractor-e2e`](apps/api-extractor-e2e) | Not published. Runs the built CLI end to end, compares its outputs with `@microsoft/api-extractor`, and checks that model bytes do not depend on locale, time zone or working directory. |
+| [`api-extractor-e2e`](apps/api-extractor-e2e) | Not published. Runs the built CLI end to end, compares its outputs with `@microsoft/api-extractor`, and checks that its declaration rollups compile for a consumer. |
 | [`api-extractor-profile`](apps/api-extractor-profile) | Not published. Records the per-phase timings behind the fast-path choice, kept in [`docs/profiles`](docs/profiles). |
 
 ## Status
