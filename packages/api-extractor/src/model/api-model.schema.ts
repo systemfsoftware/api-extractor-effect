@@ -170,8 +170,10 @@ export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({
   ).check(uniqueBy('entry points', (entry: { readonly path: string }) => entry.path)),
 })
 
-/** An item's structural identity: its JSON text, encoded as plain JSON so the item's own checks never refuse a typed item. */
-export const itemKey = (item: ApiItem): string => Result.getOrThrow(Schema.encodeResult(Schema.fromJsonString(Schema.Json))(item))
+const ApiItemText: Schema.Codec<ApiItem, string> = Schema.fromJsonString(ApiItem)
+
+/** An item's structural identity: its JSON text. */
+export const itemKey = (item: ApiItem): string => Result.getOrThrow(Schema.encodeResult(ApiItemText)(item))
 
 /** By name; items sharing a name (a value beside a type) by kind, then by content, so input order never shows. */
 const itemOrder: Order.Order<ApiItem> = Order.combineAll([
