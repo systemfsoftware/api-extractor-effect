@@ -1,11 +1,25 @@
 import { Schema } from 'effect'
 
 const ANALYSIS_MESSAGE_IDS = [
-  'ae-forgotten-export',
+  'ae-extra-release-tag',
+  'ae-undocumented',
+  'ae-different-release-tags',
   'ae-incompatible-release-tags',
+  'ae-missing-release-tag',
+  'ae-misplaced-package-tag',
+  'ae-forgotten-export',
   'ae-internal-missing-underscore',
   'ae-internal-mixed-release-tag',
-  'ae-missing-release-tag',
+  'ae-preapproved-unsupported-type',
+  'ae-preapproved-bad-release-tag',
+  'ae-unresolved-inheritdoc-reference',
+  'ae-unresolved-inheritdoc-base',
+  'ae-cyclic-inherit-doc',
+  'ae-unresolved-link',
+  'ae-setter-with-docs',
+  'ae-missing-getter',
+  'ae-unresolved-import-path',
+  'ae-wrong-input-file-type',
 ] as const
 
 export const AnalysisMessageId: Schema.Literals<typeof ANALYSIS_MESSAGE_IDS> = Schema.Literals(ANALYSIS_MESSAGE_IDS)

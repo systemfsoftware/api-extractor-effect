@@ -1,12 +1,12 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect, Layer } from 'effect'
+import { Effect } from 'effect'
 import { builtOf, declarations } from './__fixtures__/declarations.js'
 
 const Feature = makeFeature({ it })
 
 Feature('Refusing declaration text the model cannot hold')
-  .withLayer(Layer.empty)
+  .withLayer(FrontEnd.declarationParserLayer)
   .body(({ scenario }) => {
     scenario(
       'an assignment export is refused naming the declaration file',

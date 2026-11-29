@@ -10,7 +10,6 @@ import {
   type ImportDeclaration,
   type ImportDeclarationSpecifier,
   type ModuleExportName,
-  parseSync,
   type Program,
   type Statement,
   type TSEnumDeclaration,
@@ -20,10 +19,10 @@ import {
   type TSTypeAliasDeclaration,
   type VariableDeclaration,
   type VariableDeclarator,
-  Visitor,
 } from 'oxc-parser'
 import type { DeclarationFile, Declarations, SourceEntryPoint } from './declarations.schema.js'
 import { UnsupportedDeclaration } from './front-end-error.schema.js'
+import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.js'
 
 const RELATIVE_SPECIFIER = /^\.\.?(\/|$)/
 const SCRIPT_EXTENSION = /\.(?:d\.)?([mc]?)[tj]sx?$/
@@ -121,26 +120,21 @@ export const sourceCandidatesOf = (declarationFile: string): ReadonlyArray<strin
 
 type Parsed = { readonly program: Program; readonly comments: ReadonlyArray<Comment> }
 
-const parsed = (path: string, text: string): Effect.Effect<Parsed, UnsupportedDeclaration> => {
-  const result = parseSync(path, text, { lang: 'dts', sourceType: 'module' })
-  return Option.match(Arr.head(result.errors), {
-    onNone: () => Effect.succeed({ program: result.program, comments: result.comments }),
-    onSome: (error) => refuse(path, `unparseable declaration text (${error.message})`),
-  })
-}
+const parsed = (file: string, text: string): Effect.Effect<Parsed, UnsupportedDeclaration, DeclarationParser> =>
+  Effect.flatMap(DeclarationParser, (parser) => parser.parse(file, text))
 
 const moduleNameOf = (name: ModuleExportName): string => (name.type === 'Literal' ? name.value : name.name)
 
 const sourceOfExport = (node: ExportNamedDeclaration): ReadonlyArray<string> => (node.source === null ? [] : [node.source.value])
 
-const specifiersOf = (program: Program): ReadonlyArray<string> => {
+const specifiersOf = (parser: DeclarationParserShape, program: Program): ReadonlyArray<string> => {
   const found: Array<string> = []
-  new Visitor({
+  parser.visit(program, {
     ImportDeclaration: (node) => void found.push(node.source.value),
     ExportNamedDeclaration: (node) => void found.push(...sourceOfExport(node)),
     ExportAllDeclaration: (node) => void found.push(node.source.value),
     TSImportType: (node) => void found.push(node.source.value),
-  }).visit(program)
+  })
   return found
 }
 
@@ -161,14 +155,14 @@ const closeInference = (frames: Array<InferenceFrame>, collected: Array<readonly
   void frames.pop()
 }
 
-const conditionalInferencesOf = (program: Program): HashMap.HashMap<number, ReadonlyArray<string>> => {
+const conditionalInferencesOf = (parser: DeclarationParserShape, program: Program): HashMap.HashMap<number, ReadonlyArray<string>> => {
   const frames: Array<InferenceFrame> = []
   const collected: Array<readonly [number, ReadonlyArray<string>]> = []
-  new Visitor({
+  parser.visit(program, {
     TSConditionalType: (node) => void frames.push({ at: node.start, from: node.extendsType.start, to: node.extendsType.end, names: [] }),
     'TSConditionalType:exit': () => closeInference(frames, collected),
     TSInferType: (node) => recordInfer(frames, node.start, node.end, node.typeParameter.name.name),
-  }).visit(program)
+  })
   return HashMap.fromIterable(collected)
 }
 
@@ -216,8 +210,8 @@ type ClosureTask = {
 
 const entryTask = (declarationFile: string): ClosureTask => ({ candidates: [declarationFile], unresolved: Option.none() })
 
-const importTasks = (file: string, program: Program): ReadonlyArray<ClosureTask> =>
-  specifiersOf(program)
+const importTasks = (parser: DeclarationParserShape, file: string, program: Program): ReadonlyArray<ClosureTask> =>
+  specifiersOf(parser, program)
     .filter(isRelativeSpecifier)
     .map((specifier) => ({ candidates: declarationCandidates(file, specifier), unresolved: Option.some(unresolvedImport(file, specifier)) }))
 
@@ -242,17 +236,18 @@ type ClosureState = {
 const visitFound = <E, R>(file: string, text: string, queue: WorkQueue, at: number, state: ClosureState, load: Loader<E, R>) =>
   HashMap.has(state.loaded, file)
     ? visit(queue, at, state, load)
-    : Effect.flatMap(parsed(file, text), ({ program }) => {
-        Arr.forEach(importTasks(file, program), (task) => queue.push(task))
+    : Effect.flatMap(DeclarationParser, (parser) =>
+      Effect.flatMap(parser.parse(file, text), ({ program }) => {
+        Arr.forEach(importTasks(parser, file, program), (task) => queue.push(task))
         return visit(queue, at, { loaded: HashMap.set(state.loaded, file, text), unresolved: state.unresolved }, load)
-      })
+      }))
 
 const visit = <E, R>(
   queue: WorkQueue,
   at: number,
   state: ClosureState,
   load: Loader<E, R>,
-): Effect.Effect<ClosureState, E | UnsupportedDeclaration, R> =>
+): Effect.Effect<ClosureState, E | UnsupportedDeclaration, R | DeclarationParser> =>
   Option.match(queue.get(at), {
     onNone: () => Effect.succeed(state),
     onSome: (task) =>
@@ -274,7 +269,7 @@ export type ClosureRequest<E, R> = {
   readonly load: Loader<E, R>
 }
 
-export const closeDeclarations = <E, R>(request: ClosureRequest<E, R>): Effect.Effect<ClosureResult, E | UnsupportedDeclaration, R> =>
+export const closeDeclarations = <E, R>(request: ClosureRequest<E, R>): Effect.Effect<ClosureResult, E | UnsupportedDeclaration, R | DeclarationParser> =>
   Effect.map(
     Effect.suspend(() => visit(workQueue(request.entryDeclarations.map(entryTask)), 0, { loaded: HashMap.empty(), unresolved: [] }, request.load)),
     (state): ClosureResult => ({
@@ -526,18 +521,12 @@ export const grouped = <A>(entries: ReadonlyArray<readonly [string, A]>): HashMa
   Arr.reduce(entries, HashMap.empty<string, ReadonlyArray<A>>(), (groups, [key, value]) =>
     HashMap.set(groups, key, [...Option.getOrElse(HashMap.get(groups, key), (): ReadonlyArray<A> => []), value]))
 
-const declaresDefault = (node: ExportDefaultDeclaration): boolean =>
-  Match.value(node.declaration).pipe(
-    Match.when({ type: Match.is('FunctionDeclaration', 'TSDeclareFunction', 'ClassDeclaration', 'TSInterfaceDeclaration') }, () => true),
-    Match.orElse(() => false),
-  )
-
 const stopsImplicitExports = (statement: Directive | Statement): boolean =>
   Match.value(statement).pipe(
     Match.discriminators('type')({
-      ExportNamedDeclaration: (node) => node.declaration === null,
+      ExportNamedDeclaration: () => true,
       ExportAllDeclaration: () => true,
-      ExportDefaultDeclaration: (node) => !declaresDefault(node),
+      ExportDefaultDeclaration: () => true,
     }),
     Match.orElse(() => false),
   )
@@ -550,8 +539,9 @@ const implicitNames = (part: ScopeParts): ReadonlyArray<readonly [string, Export
 const implicitExports = (program: Program, parts: ReadonlyArray<ScopeParts>): ReadonlyArray<readonly [string, ExportBinding]> =>
   program.body.some(stopsImplicitExports) ? [] : parts.flatMap(implicitNames)
 
-const scopeOf = (file: DeclarationFile): Effect.Effect<FileScope, UnsupportedDeclaration> =>
+const scopeOf = (file: DeclarationFile): Effect.Effect<FileScope, UnsupportedDeclaration, DeclarationParser> =>
   Effect.gen(function* () {
+    const parser = yield* DeclarationParser
     const { program, comments } = yield* parsed(file.path, file.text)
     const parts = yield* Effect.forEach(program.body, (statement) => statementParts(statement, file.path))
     return {
@@ -559,7 +549,7 @@ const scopeOf = (file: DeclarationFile): Effect.Effect<FileScope, UnsupportedDec
       text: file.text,
       program,
       comments,
-      conditionalInferences: conditionalInferencesOf(program),
+      conditionalInferences: conditionalInferencesOf(parser, program),
       declarations: grouped(parts.flatMap((part) => part.declarations)),
       imports: HashMap.fromIterable(parts.flatMap((part) => part.imports)),
       exports: HashMap.fromIterable([...implicitExports(program, parts), ...parts.flatMap((part) => part.exports)]),
@@ -567,7 +557,7 @@ const scopeOf = (file: DeclarationFile): Effect.Effect<FileScope, UnsupportedDec
     }
   })
 
-export const declarationGraph = (declarations: Declarations): Effect.Effect<DeclarationGraph, UnsupportedDeclaration> =>
+export const declarationGraph = (declarations: Declarations): Effect.Effect<DeclarationGraph, UnsupportedDeclaration, DeclarationParser> =>
   Effect.map(Effect.forEach(declarations.files, scopeOf), (scopes) => ({
     files: HashMap.fromIterable(scopes.map((scope) => [scope.path, scope] as const)),
     entryPoints: declarations.entryPoints,

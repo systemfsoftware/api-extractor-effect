@@ -29,7 +29,7 @@ Build the rest of API Extractor: read `api-extractor.json` and `tsdoc.json`, pro
 
 ### Problem Frame
 
-Upstream API Extractor bundles TypeScript 6.0.3 and has no TypeScript 7 support, while the org builds with TypeScript 7. Its `ae-forgotten-export` fires on every `declare const Foo_base` that Effect's class factories produce and on Effect 4's string-literal `TypeId` constants used as computed keys; it exempts only `unique symbol` constants. One measured Effect package drew 144 such messages. Its rollup flattens `export * as Ns` into a value, so consumers hit TS2749 on `Ns.Type` and channels collapse to `never`.
+Upstream API Extractor bundles TypeScript 6.0.3 and has no TypeScript 7 support, while the org builds with TypeScript 7. Its `ae-forgotten-export` fires on every `declare const Foo_base` that Effect's class factories produce and on Effect 4's string-literal `TypeId` constants used as computed keys; it exempts only `unique symbol` constants. One measured Effect package drew 144 such messages. Its rollup keeps every meaning of a merged member under `export * as Ns`, but a memberless `export * as Ns` fails with TS2304; a consumer's own `export type X = Ns` line fails the same way unbundled (TS2709), so no bundler defect explains it.
 
 The monorepo works around this in many places: 7 packages disable `dtsRollup`, `effect-cell-types` publishes tsdown's declarations instead, `differential-spec` lowers `ae-forgotten-export` to `warning` and turns off `tsdoc-undefined-tag`, all 16 `tsconfig.api.json` files clear `customConditions` so TypeScript 6 does not resolve workspace sources, five extend the base preset directly for the same reason, one package keeps a second config because upstream reads one entry point, and each package hand-wires `exports.types` to the rollup path.
 
@@ -107,7 +107,7 @@ This package was meant to replace upstream but implements only the model, diff, 
 - Upstream 7.60.2 schema, CLI and message ids: `@microsoft/api-extractor@7.60.2` `lib-commonjs/schemas/api-extractor.schema.json`, `lib-commonjs/cli/RunAction.js`, `lib-dts/api/ExtractorMessageId.d.ts`; it depends on `typescript` 6.0.3 exactly.
 - Upstream exempts `unique symbol` constants from `ae-forgotten-export` (`lib-commonjs/enhancers/ValidationEnhancer.js`) and emits non-exported reached declarations in its rollup (`generators/DtsRollupGenerator.js`).
 - TypeScript 7.1.0-beta (published 2026-10-20) exports `./sync`, `./async`, `./fs`, `./path`, `./ast*`, and no `./unstable/*`; `Program` gains `getDeclarationEmit` and `getDeclarationDiagnostics`.
-- `rolldown-plugin-dts` 0.30.2 bundles declaration files, peers `rolldown` `^1.2.0` and `typescript` `~7.1.0-0`; rolldown 1.3.4 is current.
+- `@systemfsoftware/rolldown-plugin-dts` 0.30.3 bundles declaration files, peers `rolldown` `^1.2.0` and `typescript` `~7.1.0-0`; rolldown 1.3.3 is pinned.
 - Effect 4 declares string-literal type ids: `effect/dist/Schema.d.ts` `declare const TypeId = "~effect/Schema/Schema"`.
 - TS2527/TS4023 on unexported computed keys in declaration emit: microsoft/TypeScript#64812 (open).
 - The monorepo's `export * as Ns` limitation: `packages/effect-cell-types/tsdown.config.ts` in `systemfsoftware/systemfsoftware`; `customConditions` reason: `docs/solutions/build-errors/exports-types-rollup-drift.md` there.
@@ -123,7 +123,7 @@ This package was meant to replace upstream but implements only the model, diff, 
 - KTD2. **In-process declaration emit replaces the `tsc` subprocess.** The TypeScript emitter delegates to the handle's `getDeclarationDiagnostics` and `getDeclarationEmit` and is renamed `typescript-declaration-emitter.ts`. `oxc-parser` and `oxc-transform` load inside their adapters' layers, and the five front-end modules that parse take the parser from a `DeclarationParser` service. (pack: effect-architecture, adapters-load-their-driver-when-their-layer-builds.md; pack: effect-architecture, adapters-are-named-for-their-driver.md)
 - KTD3. **The beta pin passes peer checks through one named exception.** `pnpm-workspace.yaml` gets `peerDependencyRules.allowedVersions` admitting `typescript` `7.1.0-beta` for tsdown, whose `^5 || ^6 || ^7` excludes prereleases.
 - KTD4. **R6 is decided from the program, not from names.** The heritage case asks the checker for construct signatures on the declaration's type and checks every reference sits in an `extends` clause; the key case asks for a `unique symbol` or single literal type and checks every reference sits in a computed property name or its `typeof` query. `scanOf` is extended to visit computed keys and `typeof` operands on property, method and index signatures.
-- KTD5. **Rollups are bundled by rolldown, then trimmed by us.** The rollup adapter runs `rolldown` with `rolldown-plugin-dts` in `dtsOnly` mode over each entry point's declarations, in memory, with `bundledPackages` as the inline set and every other bare specifier external. That bundler already lowers `export * as Ns`, keeps reached helpers and renames collisions. Our trimmer then drops declarations and namespace members below each variant's release tag, drops helpers no retained declaration references, and reports `ae-incompatible-release-tags` instead of writing a dangling name. Rolldown's `$<n>` suffixes on unexported helpers are normalised where such a helper reaches a report through `includeForgottenExports`; exported names are never rewritten.
+- KTD5. **The org's declaration-bundler fork lowers namespaces; this repo only trims.** The rollup adapter runs `rolldown` with `@systemfsoftware/rolldown-plugin-dts` 0.30.3 in `dtsOnly` mode over each entry point's declarations, in memory, with `bundledPackages` as the inline set and every other bare specifier external. The driver stays behind the bundler adapter. The driver, not this repo, owns the lowering of `export * as Ns from './m.js'` (and the `import * as Ns from './m.js'; export { Ns }` form): it keeps every meaning of a merged member inside the namespace (`export import Member = Local`), so a class and its merged interface, or a generic function and its interface, both survive under `Ns`. This repository adds no sentinel re-exports and never rewrites the lowered namespace; it consumes the fork's output as published. `release-trimming.ts` then does one thing: trim by release tag. It drops declarations and namespace members below each variant's release tag, drops an `export import` member whose every half is trimmed, drops an emptied namespace, drops helpers no retained declaration references, and reports `ae-incompatible-release-tags` instead of writing a dangling name. Rolldown's `$<n>` suffixes on unexported helpers are normalised where such a helper reaches a report through `includeForgottenExports`; exported names are never rewritten. The merged-declaration consumer corpus in U12 is the proof for the fork's lowering. U7 is built last, and if the fork's release is not on npm when U7 is reached, the run stops before U7 and reports.
 - KTD6. **The four outputs are formatters the write phase calls.** `ApiModel` gains release tags, parsed TSDoc and canonical references, with `API_MODEL_SCHEMA_VERSION` bumped. The report, doc model and tsdoc metadata format from the model; the rollup formats from the trimmed bundle. Every JSON output goes through `canonicalJson`. (pack: cell-architecture, presentation-is-a-formatter-the-write-phase-calls.md)
 - KTD7. **Whether the report changed is decided before the write phase.** `report-outcome.workflow.ts` takes the new report text, the committed text and `--local`, and returns a tagged `Unchanged`, `Changed` or `New` outcome; the write cell acts on it with no branching of its own.
 - KTD8. **TSDoc uses `@microsoft/tsdoc` and `@microsoft/tsdoc-config`.** `tsdoc.json` beside the config is loaded, with upstream's AEDoc tags as the base.
@@ -131,7 +131,7 @@ This package was meant to replace upstream but implements only the model, diff, 
 - KTD10. **Rollup correctness is a strict consumer that re-exports everything.** For each variant, a consumer program with `strict`, `declaration` and `skipLibCheck: false` re-exports every value and type the rollup exports and reports no diagnostics. Release-tag variants nest: public ⊆ beta ⊆ alpha ⊆ untrimmed. Cross-program assignability is not used, because each `unique symbol` declaration is a distinct type.
 - KTD11. **Analysis resolves dependencies by their published types.** The handle opens the program with the package's own tsconfig, but resolves other packages without custom export conditions, so a workspace dependency's `.ts` source condition never becomes input. Packages need no `tsconfig.api.json`.
 - KTD12. **The 19 message ids are a closed literal union.** Every per-id table is exhaustive over it, so a missing id fails typecheck.
-- KTD13. **Graders change in their own PR.** The lint preset major, the `oxlint` and `oxlint-tsgolint` bumps and the `.mergify.yml` edit form PR1, per `SF-GATE-5` (`repos/constitution/CODING_STANDARDS.md`). The driver-import lint rule lives in the monorepo's family plugin (PR3), because this repository never adds local lint rules or overrides the preset.
+- KTD13. **Graders change in their own PR.** The lint preset major and the lint tool versions it peers form PR1, per `SF-GATE-5` (`repos/constitution/CODING_STANDARDS.md`). The driver-import lint rule lives in the monorepo's family plugin (PR3), because this repository never adds local lint rules or overrides the preset.
 - KTD14. **Pack enrolment keeps `ref: main`,** as `systemfsoftware/systemfsoftware` declares it.
 
 ### High-Level Technical Design
@@ -212,7 +212,7 @@ cli/main.ts
 
 ### Sequencing
 
-PR1 lands first so PR2's code is written against the new preset. In PR2, U2 runs first because its repro can stop the plan, then U3 so every later test uses the in-memory harness, then U4 through U11, then U12 and U13. PR3 can land any time; PR4 waits on 0.2.0 and PR3.
+PR1 lands first so PR2's code is written against the new preset. In PR2, U2 runs first because its repro can stop the plan, then U3 so every later test uses the in-memory harness, then U4 through U6 and U8 through U11, then U7 and the rollup half of U12 last, then the rest of U12 and U13. U7 builds on `@systemfsoftware/rolldown-plugin-dts` 0.30.3 behind the adapter and adds no workaround for the memberless `export * as Ns` case. PR3 can land any time; PR4 waits on 0.2.0 and PR3.
 
 ---
 
@@ -220,19 +220,19 @@ PR1 lands first so PR2's code is written against the new preset. In PR2, U2 runs
 
 | U-ID | Title | Files touched | Depends on |
 | --- | --- | --- | --- |
-| U15 | Grader updates | `pnpm-workspace.yaml`, `oxlint.config.ts`, `.mergify.yml` | none |
+| U15 | Grader updates | `pnpm-workspace.yaml`, source files | none |
 | U1 | TypeScript 7.1 and dependency refresh | `pnpm-workspace.yaml`, `package.json` files, `flake.lock` | U15 |
 | U2 | Program handle, in-process emit, computed-key repro | `src/front-end/*` | U1 |
 | U3 | In-memory test harness and public-name scrub | `tests/**`, `docs/**`, `README.md` | U2 |
 | U4 | Extractor input | `src/input/*` | U3 |
 | U5 | Model: release tags, TSDoc, canonical references | `src/model/api-model.schema.ts`, `src/front-end/build-model.workflow.ts` | U3 |
 | U6 | All 19 messages and the Effect exemption | `src/front-end/resolve-messages.workflow.ts`, `analysis-message.schema.ts` | U5 |
-| U7 | Rollup bundler and trimmer | `src/output/rollup-bundler.service.ts`, `rolldown-rollup-bundler.ts`, `release-trimming.ts` | U5, U6 |
+| U7 | Rollup bundler and trimmer | `src/output/rollup-bundler.service.ts`, `rolldown-rollup-bundler.ts`, `release-trimming.ts` | U5, U6; fork release |
 | U8 | Report formatter | `src/output/api-report.ts` | U5, U6 |
 | U9 | Doc model and tsdoc metadata | `src/output/doc-model.ts`, `tsdoc-metadata.ts` | U5 |
 | U10 | Cells, blueprint and writer | `src/pipeline/*`, `src/output/*writer*`, `src/mod.ts` | U4, U6, U7, U8, U9 |
 | U11 | CLI | `src/cli/main.ts`, `package.json` | U10 |
-| U12 | Differential and rollup proof | `apps/api-extractor-e2e/**` | U11 |
+| U12 | Differential and rollup proof | `apps/api-extractor-e2e/**` | U11, U7 |
 | U13 | Docs, learning and release | `README.md`, `.changeset/*`, `docs/solutions/*` | U12 |
 | U16 | Driver-import lint rule | (monorepo) `packages/oxlint-plugin/oxlint-plugin-effect-platform/**` | none |
 | U14 | Monorepo adoption and workaround removal | (monorepo) many | U13 released, U16 |
@@ -245,11 +245,11 @@ Waits on: nothing.
 
 ### U15. Grader updates
 
-- **Goal:** the lint preset, lint tools and merge gate are current and name nothing non-public.
+- **Goal:** the lint preset and the lint tools it peers are current.
 - **Requirements:** R9.
 - **Dependencies:** none.
-- **Files:** `pnpm-workspace.yaml` (`oxlint-tsgolint` 7.0.2009, `oxlint` 1.95, `@systemfsoftware/oxlint-config-recommended` 9.x), `packages/api-extractor/oxlint.config.ts` only for a config shape change, `.mergify.yml`, source files the new preset rejects.
-- **Approach:** bump `oxlint-tsgolint` before `oxlint`, which needs ≥7.0.2008. Fix code the preset rejects and never disable a rule. Replace the bot account in `.mergify.yml`'s approval condition with a condition that names no non-public account. (pack: public-repository, names-are-public-or-placeholders.md)
+- **Files:** `pnpm-workspace.yaml` (`@systemfsoftware/oxlint-config-recommended` 9.x and the `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` versions its peers declare), `packages/api-extractor/oxlint.config.ts` only for a config shape change, source files the new preset rejects.
+- **Approach:** pin the lint tools to the preset's declared peers, not to npm latest. Fix code the preset rejects and never disable a rule. `.mergify.yml` keeps the review app's approval condition: the org policy's merge authority is that approval, the review-gate check posts under another name, and the account is public on every PR it approves.
 - **Execution note:** prove the gate per `SF-GATE-5`: CI shows the new preset passing the clean tree, and the PR body shows one case it refuses.
 - **Test expectation:** none -- grader change; CI's lint job and the recorded refusal are the proof.
 - **Verification:** lint passes on CI and the merge queue still merges a reviewed PR.
@@ -267,7 +267,7 @@ Waits on: PR1, merge order only. It is separate because `SF-GATE-5` keeps grader
 - **Approach:**
   1. Pin `typescript` exactly `7.1.0-beta` and add the KTD3 exception.
   2. Bump `effect` and `@effect/platform-node` to 4.1.7, `@effect/tsgo` to 0.74.1 (keeping the override `docs/solutions/build-errors/tsgo-override-preserves-lint-preset.md` describes), `@microsoft/api-extractor` to 7.60.2, `@microsoft/tsdoc` to 0.17.1, `oxc-parser` and `oxc-transform` to 0.160.0, `tsdown` to 0.23.7, `turbo`, `vite`, `vitest`, `@types/node` and the `@systemfsoftware/*` packages.
-  3. Add `rolldown` 1.3.x, `rolldown-plugin-dts` 0.30.x, `@microsoft/tsdoc-config` and, as a dev dependency, `@microsoft/api-extractor-model`.
+  3. Add `rolldown` 1.3.x, `@microsoft/tsdoc-config` and, as a dev dependency, `@microsoft/api-extractor-model`; U7 adds `@systemfsoftware/rolldown-plugin-dts` 0.30.3.
   4. Update the family flake inputs.
 - **Execution note:** packaging; prove it with install, typecheck and lint on CI.
 - **Test expectation:** none -- dependency change; the existing suite on CI is the proof.
@@ -354,20 +354,21 @@ Waits on: PR1, merge order only. It is separate because `SF-GATE-5` keeps grader
 
 ### U7. Rollup bundler and trimmer
 
-- **Goal:** each entry point's rollup variants are self-contained declaration files a strict consumer compiles against.
+- **Goal:** each entry point's rollup variants are self-contained declaration files a strict consumer compiles against, with every merged declaration whole.
 - **Requirements:** R3, R7.
 - **Dependencies:** U5, U6.
-- **Files:** create `src/output/rollup-bundler.service.ts`, `rolldown-rollup-bundler.ts`, `release-trimming.ts`; test `tests/rollup.integration.test.ts`.
-- **Approach:** per KTD5. The adapter loads rolldown and the plugin inside its layer. `release-trimming.ts` is a pure module over the bundle's AST, with its laws in an in-source `import.meta.vitest` block. (pack: testing, tests-reach-only-the-published-surface.md)
+- **Files:** create `src/output/rollup-bundler.service.ts`, `rolldown-rollup-bundler.ts`, `release-trimming.ts`; change `packages/api-extractor/package.json` from `rolldown-plugin-dts` to `@systemfsoftware/rolldown-plugin-dts`; test `tests/rollup.integration.test.ts`.
+- **Approach:** per KTD5. The adapter loads rolldown and `@systemfsoftware/rolldown-plugin-dts` inside its layer and hands it each entry point's declarations; the driver stays behind the bundler service. This repository adds no sentinel re-exports and rewrites no lowered namespace: the fork lowers `export * as Ns` so every meaning of a merged member survives as `export import Member = Local` inside the namespace. `release-trimming.ts` is a pure module over the bundle's AST that only trims by release tag: it drops declarations and namespace members below the variant's tag, drops an `export import` member whose every half is trimmed, drops an emptied namespace, drops helpers no retained declaration references, and reports `ae-incompatible-release-tags` instead of a dangling name; its laws live in an in-source `import.meta.vitest` block. (pack: testing, tests-reach-only-the-published-surface.md)
 - **Test scenarios:**
   - Covers AE1. `Foo_base` is declared before `Foo` in every variant.
   - Covers AE4. `Workflow.Workflow<C, D, E>` resolves in a consumer of every variant.
+  - The adapter imports the fork and not `rolldown-plugin-dts`.
   - Two modules' `Foo_base` and `TypeId` become distinct bindings, each class extending its own.
-  - A `@beta` namespace member is absent from the public variant's namespace and present in beta.
+  - A `@beta` namespace member is absent from the public variant's namespace and present in beta; a merged member whose every half is trimmed leaves no `export import` and no emptied namespace.
   - Covers AE6. A `@public` export naming an `@internal` type yields `ae-incompatible-release-tags`.
   - A `bundledPackages` dependency is inlined and other dependencies stay imports.
   - In-source law: for generated release-tag assignments, public ⊆ beta ⊆ alpha ⊆ untrimmed by exported names.
-- **Verification:** KTD10's consumer compile passes for every fixture in U12.
+- **Verification:** KTD10's consumer compile passes for every fixture in U12, including every `export * as` shape listed there. U7 is built last; if the fork's release is not on npm, the run stops before this unit and reports.
 
 ### U8. Report formatter
 
@@ -429,14 +430,17 @@ Waits on: PR1, merge order only. It is separate because `SF-GATE-5` keeps grader
 
 - **Goal:** parity and rollup correctness are shown against upstream and against consumers.
 - **Requirements:** R2, R3, R4, R7.
-- **Dependencies:** U11.
-- **Files:** `apps/api-extractor-e2e/tests/upstream-parity.e2e.ts`, `apps/api-extractor-e2e/tests/rollup-consumer.e2e.ts`, fixtures under `apps/api-extractor-e2e/tests/__fixtures__/` (non-Effect corpus, Effect helpers, `export * as Ns`, namespace trimming, collisions, `bundledPackages`), the upstream oracle moved from the package.
-- **Approach:** per KTD9 and KTD10, running upstream 7.60.2 through `Extractor.invoke`.
+- **Dependencies:** U11, U7. The rollup half runs with U7 last.
+- **Files:** `apps/api-extractor-e2e/tests/upstream-parity.e2e.ts`, `apps/api-extractor-e2e/tests/rollup-consumer.e2e.ts`, fixtures under `apps/api-extractor-e2e/tests/__fixtures__/` (non-Effect corpus, Effect helpers, namespace trimming, collisions, `bundledPackages`), and the `export * as` corpus: interface+function with generics, defaults and overloads; type+const whose const type does not mention the type; class+namespace and enum+namespace; two modules each defining a merged `Config`; a namespaced barrel using `export *` and the `import * as X; export { X }` form; a half-`@public`/half-`@internal` merged pair and a fully-`@internal` pair; plus the computed-key repro's `Workflow` case; the upstream oracle moved from the package.
+- **Approach:** per KTD9 and KTD10, running upstream 7.60.2 through `Extractor.invoke`; each rollup fixture's consumer is compiled with `strict`, `declaration` and `skipLibCheck: false` and re-exports every binding.
 - **Test scenarios:**
   - Tier 1: every non-Effect fixture yields equal `.api.md`, equal message ids and symbols, and equal normalised `.api.json`.
   - Tier 2: on Effect fixtures, the only message deltas are R6 exemptions.
   - Each rollup variant of each fixture passes KTD10's consumer compile.
   - Covers AE4. The `export * as Ns` fixture passes the consumer compile with `Ns.Type` references.
+  - Every `export * as` fixture uses its namespace in both type and value position: generics, defaults and overloads resolve; type+const keeps both meanings; class/namespace and enum/namespace members resolve from both sides; the two `Config` names stay distinct; the namespaced barrel resolves through both forms.
+  - The public variant keeps a half-`@public` member's type half, drops its `@internal` value half, drops the fully-`@internal` pair, and has no TS2304 inside the rollup.
+  - The computed-key repro's `Workflow` case passes the same consumer.
 - **Verification:** both e2e features pass on CI.
 
 ### U13. Docs, learning and release
@@ -445,7 +449,7 @@ Waits on: PR1, merge order only. It is separate because `SF-GATE-5` keeps grader
 - **Requirements:** R1–R10.
 - **Dependencies:** U12.
 - **Files:** `README.md`, `.changeset/<new>.md`, `docs/solutions/logic-errors/effect-helpers-are-not-forgotten-exports.md`.
-- **Approach:** the README status table marks every output released and documents `run`, `init` and the R6 exemption. The changeset declares a `minor`. The learning records why upstream reports Effect helpers, the shape test that replaces it, and U2's computed-key finding.
+- **Approach:** the README status table marks every output released and documents `run`, `init` and the R6 exemption. The changeset declares a `minor`. The learning records why upstream reports Effect helpers, the shape test that replaces it, and U2's computed-key finding; it records that U7 ships on `@systemfsoftware/rolldown-plugin-dts` 0.30.3, and that the merged-declaration consumer corpus is the proof.
 - **Test expectation:** none -- documentation and release metadata.
 - **Verification:** the Release workflow publishes 0.2.0 to npm after merge.
 
@@ -460,7 +464,7 @@ Waits on: nothing. It is separate because it changes another repository and is a
 - **Dependencies:** none.
 - **Files (monorepo):** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/**` (a rule enforcing `effect-architecture/adapters-load-their-driver-when-their-layer-builds`), its tests, the recommended preset, a changeset.
 - **Approach:** the rule matches a module that provides a layer for a service and value-imports a package the package declares as a runtime dependency other than `effect`; type-only imports pass. Follow `repos/constitution/GRADERS.md` and the check-hygiene pack. (pack: check-hygiene, a-lint-rule-enforces-a-decision-it-never-makes-one.md)
-- **Execution note:** written adversarial review in the PR before the Gemini ask, per the repository's gate rules.
+- **Execution note:** written adversarial review in the PR before the independent review ask, per the repository's gate rules.
 - **Test scenarios:**
   - An adapter value-importing `oxc-parser` at top level is reported.
   - The same adapter importing it inside its layer's constructor passes.

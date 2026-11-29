@@ -1,6 +1,6 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect, Layer } from 'effect'
+import { Effect } from 'effect'
 import { isolatedDeclarationSync } from 'oxc-transform'
 import { builtOf, declarations, entryAt, itemOf, itemsNamed, type Model } from './__fixtures__/declarations.js'
 
@@ -9,7 +9,7 @@ const Feature = makeFeature({ it })
 const itemNames = (model: Model, path: string): ReadonlyArray<string> => entryAt(model, path).items.map((item) => item.name)
 
 Feature('Building a package API model from its declaration text')
-  .withLayer(Layer.empty)
+  .withLayer(FrontEnd.declarationParserLayer)
   .body(({ scenario }) => {
     scenario(
       'the same external type written two ways is one reference',
@@ -243,7 +243,7 @@ Feature('Building a package API model from its declaration text')
     )
 
     scenario(
-      'a built model decodes as schema version two',
+      'a built model decodes as schema version four',
       Gherkin.Do.pipe(
         Given('an entry with literals, an enum and a namespace')('declarations', () =>
           Effect.succeed(
@@ -260,7 +260,7 @@ Feature('Building a package API model from its declaration text')
           )),
         When('the model is built and encoded')('roundTrip', (scope) =>
           Effect.map(FrontEnd.buildModel(scope.declarations), (model) => ({ model, decoded: ApiModel.decode(ApiModel.encode(model)) }))),
-        Then('decoding the bytes restores schema version two')((scope, expect) =>
+        Then('decoding the bytes restores schema version four')((scope, expect) =>
           expect({
             built: scope.roundTrip.model.schemaVersion,
             decoded: scope.roundTrip.decoded.schemaVersion,
@@ -270,11 +270,11 @@ Feature('Building a package API model from its declaration text')
             version: itemOf(scope.roundTrip.decoded, '.', 'version', 'variable'),
             mode: itemOf(scope.roundTrip.decoded, '.', 'Mode', 'enum'),
           }).toMatchObject({
-            built: 2,
-            decoded: 2,
+            built: 4,
+            decoded: 4,
             namespaces: ['ns'],
             version: { constant: true, type: { kind: 'literal', text: '"1.0.0"' } },
-            mode: { kind: 'enum', const: true, members: [{ name: 'On', value: '"on"' }, { name: 'Off', value: '"off"' }] },
+            mode: { kind: 'enum', const: true, members: [{ name: 'Off', value: '"off"' }, { name: 'On', value: '"on"' }] },
           })),
       ),
     )
@@ -420,7 +420,6 @@ Feature('Building a package API model from its declaration text')
               { kind: 'reference', name: 'Marker', args: [] },
             ],
             members: [
-              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
               { kind: 'method', name: 'count', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'number' } }] },
               {
                 kind: 'method',
@@ -434,6 +433,7 @@ Feature('Building a package API model from its declaration text')
                   },
                 ],
               },
+              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
             ],
           })),
       ),
@@ -469,7 +469,6 @@ Feature('Building a package API model from its declaration text')
             extends: [{ kind: 'reference', name: 'Base', args: [{ kind: 'reference', name: 'A', args: [] }] }],
             implements: [{ kind: 'reference', name: 'Marker', args: [] }],
             members: [
-              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
               {
                 kind: 'method',
                 name: 'constructor',
@@ -482,7 +481,6 @@ Feature('Building a package API model from its declaration text')
                   },
                 ],
               },
-              { kind: 'property', name: 'first', optional: false, readonly: true, type: { kind: 'reference', name: 'A', args: [] } },
               {
                 kind: 'method',
                 name: 'create',
@@ -495,6 +493,8 @@ Feature('Building a package API model from its declaration text')
                   },
                 ],
               },
+              { kind: 'property', name: 'first', optional: false, readonly: true, type: { kind: 'reference', name: 'A', args: [] } },
+              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
             ],
           })),
       ),
@@ -520,19 +520,75 @@ Feature('Building a package API model from its declaration text')
             ]),
           )),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
-        Then('the class carries the static field, the auto-accessor and the accessor pair, in source order, and no member for the private field or the static block')((scope, expect) =>
+        Then('the class carries the static field, the auto-accessor and the accessor pair in alphabetical order, and no member for the private field or the static block')((scope, expect) =>
           expect(itemOf(scope.model, '.', 'C', 'class')).toEqual({
             kind: 'class',
             name: 'C',
             abstract: false,
+            releaseTag: 'none',
+            canonicalReference: 'fixture!C:class',
             typeParameters: [],
             extends: [],
             implements: [],
             members: [
-              { kind: 'property', name: 'static s', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'property', name: 'a', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'property', name: 'g', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
+              { kind: 'property', name: 'a', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!C#a:member' },
+              { kind: 'property', name: 'g', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!C#g:member' },
+              { kind: 'property', name: 'static s', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!C#static s:member' },
             ],
+          })),
+      ),
+    )
+
+    scenario(
+      'a release tag, a TSDoc comment and a canonical reference are carried into the model',
+      Gherkin.Do.pipe(
+        Given('an entry with a beta-tagged documented class and an untagged export')('declarations', () =>
+          Effect.succeed(
+            declarations([
+              [
+                'index.d.ts',
+                '/**\n' +
+                  ' * A documented widget.\n' +
+                  ' * @remarks Built for testing.\n' +
+                  ' * @beta\n' +
+                  ' */\n' +
+                  'export declare class Widget {\n' +
+                  '  /**\n' +
+                  '   * Adds a value.\n' +
+                  '   * @param amount - how much to add\n' +
+                  '   * @returns the new total\n' +
+                  '   */\n' +
+                  '  add(amount: number): number\n' +
+                  '}\n' +
+                  'export declare const plain: string\n',
+              ],
+            ]),
+          )),
+        When('the model is built')('model', (scope) => builtOf(scope.declarations)),
+        Then('the class carries its tag, comment and upstream canonical reference, its parameter carries the @param text, and the untagged export carries none')((scope, expect) =>
+          expect({
+            widget: itemOf(scope.model, '.', 'Widget', 'class'),
+            plain: itemOf(scope.model, '.', 'plain', 'variable'),
+          }).toMatchObject({
+            widget: {
+              releaseTag: 'beta',
+              canonicalReference: 'fixture!Widget:class',
+              docs: { summary: ['A documented widget.'], remarks: ['Built for testing.'] },
+              members: [
+                {
+                  kind: 'method',
+                  name: 'add',
+                  canonicalReference: 'fixture!Widget#add:member',
+                  signatures: [
+                    {
+                      parameters: [{ name: 'amount', description: 'how much to add' }],
+                      returns: { kind: 'keyword', name: 'number' },
+                    },
+                  ],
+                },
+              ],
+            },
+            plain: { releaseTag: 'none', canonicalReference: 'fixture!plain:var' },
           })),
       ),
     )
@@ -656,7 +712,14 @@ Feature('Building a package API model from its declaration text')
             default: itemOf(scope.model, '.', 'default', 'variable'),
           }).toEqual({
             names: ['default'],
-            default: { kind: 'variable', name: 'default', constant: true, type: { kind: 'keyword', name: 'number' } },
+            default: {
+              kind: 'variable',
+              name: 'default',
+              constant: true,
+              type: { kind: 'keyword', name: 'number' },
+              releaseTag: 'none',
+              canonicalReference: 'fixture!default:var',
+            },
           })),
       ),
     )
@@ -691,7 +754,7 @@ Feature('Building a package API model from its declaration text')
     )
 
     scenario(
-      'a module that exports by declaring keeps the declarations it does not export',
+      'a module that exports declarations offers only the declarations it exports',
       Gherkin.Do.pipe(
         Given('an entry declaring a default class beside an unexported class and an entry exporting one declaration beside another')('declarations', () =>
           Effect.succeed(
@@ -711,7 +774,7 @@ Feature('Building a package API model from its declaration text')
           expect({
             declared: itemNames(scope.model, '.'),
             exported: itemNames(scope.model, './declared'),
-          }).toEqual({ declared: ['Hidden', 'default'], exported: ['y', 'z'] })),
+          }).toEqual({ declared: ['default'], exported: ['y'] })),
       ),
     )
 
@@ -733,7 +796,6 @@ Feature('Building a package API model from its declaration text')
             kind: 'interface',
             name: 'Callable',
             members: [
-              { kind: 'property', name: '[key: string]', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
               {
                 kind: 'call',
                 signature: {
@@ -742,6 +804,7 @@ Feature('Building a package API model from its declaration text')
                   returns: { kind: 'reference', name: 'A', args: [] },
                 },
               },
+              { kind: 'property', name: '[key: string]', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
               {
                 kind: 'method',
                 name: 'new',
@@ -909,8 +972,8 @@ Feature('Building a package API model from its declaration text')
             b: itemOf(scope.model, '.', 'b', 'variable'),
           }).toEqual({
             names: ['a', 'b'],
-            a: { kind: 'variable', name: 'a', constant: true, type: { kind: 'keyword', name: 'string' } },
-            b: { kind: 'variable', name: 'b', constant: true, type: { kind: 'keyword', name: 'number' } },
+            a: { kind: 'variable', name: 'a', constant: true, type: { kind: 'keyword', name: 'string' }, releaseTag: 'none', canonicalReference: 'fixture!a:var' },
+            b: { kind: 'variable', name: 'b', constant: true, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!b:var' },
           })),
       ),
     )
@@ -956,6 +1019,7 @@ Feature('Building a package API model from its declaration text')
             {
               kind: 'typeAlias',
               name: 'T',
+              releaseTag: 'none',
               typeParameters: [],
               type: { kind: 'object', members: [{ kind: 'property', name: 'a', optional: false, readonly: true, type: { kind: 'keyword', name: 'string' } }] },
             },
@@ -1028,20 +1092,20 @@ Feature('Building a package API model from its declaration text')
         Given('an entry declaring `protected p`, `protected static q`, `abstract m`, `protected abstract get n`, `abstract x`, `abstract accessor a`, a public `get w` with a `protected set w`, `private static z`, `public r` and `protected constructor` in one class')('declarations', () =>
           Effect.succeed(declarations([['index.d.ts', 'export declare abstract class C {\n  protected p: string\n  protected static q: number\n  abstract m(): void\n  protected abstract get n(): number\n  abstract x: string\n  abstract accessor a: number\n  get w(): number\n  protected set w(v: number)\n  private static z: number\n  public r: string\n  protected constructor()\n}\n']]))),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
-        Then('every restricted member is named with its modifiers in written order, `public r` as the plain name, and `w` reads publicly while only a subclass writes it')((scope, expect) =>
-          expect(itemOf(scope.model, '.', 'C', 'class')).toEqual({
+        Then('every restricted member is named with its modifiers and sorted alphabetically, `public r` as the plain name, and `w` reads publicly while only a subclass writes it')((scope, expect) =>
+          expect(itemOf(scope.model, '.', 'C', 'class')).toMatchObject({
             kind: 'class', name: 'C', abstract: true, typeParameters: [], extends: [], implements: [],
             members: [
+              { kind: 'property', name: 'abstract a', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
+              { kind: 'method', name: 'abstract m', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'void' } }] },
+              { kind: 'property', name: 'abstract x', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
+              { kind: 'property', name: 'protected abstract n', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
+              { kind: 'method', name: 'protected constructor', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'any' } }] },
               { kind: 'property', name: 'protected p', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
               { kind: 'property', name: 'protected static q', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'method', name: 'abstract m', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'void' } }] },
-              { kind: 'property', name: 'protected abstract n', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'property', name: 'abstract x', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
-              { kind: 'property', name: 'abstract a', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'property', name: 'w', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
               { kind: 'property', name: 'protected w', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
               { kind: 'property', name: 'r', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
-              { kind: 'method', name: 'protected constructor', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'any' } }] },
+              { kind: 'property', name: 'w', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
             ],
           })),
       ),

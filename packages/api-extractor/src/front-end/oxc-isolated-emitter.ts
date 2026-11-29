@@ -1,9 +1,9 @@
 import { Array as Arr, Effect, FileSystem, HashMap, HashSet, Layer, Match, Option, Order, Path, Ref, Result } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import { isolatedDeclarationSync } from 'oxc-transform'
 import oxcTransformManifest from 'oxc-transform/package.json' with { type: 'json' }
 import { closeDeclarations, declarationPathOf, entryPointDeclarations, missingEntryDeclarations, sharedDeclarations, sourceCandidatesOf, type ClosureResult, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.js'
 import { type DeclarationEmitter, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
+import type { DeclarationParser } from './declaration-parser.service.js'
 import type { DeclarationFile, Declarations, Diagnostic, PackageSource } from './declarations.schema.js'
 import { NotIsolated, type UnsupportedDeclaration } from './front-end-error.schema.js'
 import { isDeclarationFile, readPackageFile } from './package-file.js'
@@ -31,15 +31,18 @@ const diagnosticOrder: Order.Order<Diagnostic> = Order.combineAll([
   Order.mapInput(Order.String, (diagnostic: Diagnostic) => diagnostic.message),
 ])
 
+type IsolatedDeclarationSync = typeof import('oxc-transform')['isolatedDeclarationSync']
+
 type Emission = {
   readonly source: PackageSource
   readonly realRoot: string
   readonly diagnostics: Ref.Ref<ReadonlyArray<Diagnostic>>
+  readonly transform: IsolatedDeclarationSync
 }
 
 const declare = (emission: Emission, sourceFile: string, text: string) =>
   Effect.gen(function* () {
-    const result = isolatedDeclarationSync(sourceFile, text, { stripInternal: false, sourcemap: false })
+    const result = emission.transform(sourceFile, text, { stripInternal: false, sourcemap: false })
     yield* Ref.update(emission.diagnostics, (known) => [...known, ...result.errors.map((error) => diagnosticOf(sourceFile, error.message))])
     return result.code
   })
@@ -105,11 +108,12 @@ const recordedSourceFirst = (recorded: HashMap.HashMap<string, string>) => (decl
     onSome: (sourceFile) => [sourceFile],
   })
 
-const emit = (source: PackageSource) =>
+const emit = (transform: IsolatedDeclarationSync) =>
+(source: PackageSource) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const realRoot = yield* fileSystem.realPath(source.packageRoot)
-    const emission: Emission = { source, realRoot, diagnostics: yield* Ref.make<ReadonlyArray<Diagnostic>>([]) }
+    const emission: Emission = { source, realRoot, diagnostics: yield* Ref.make<ReadonlyArray<Diagnostic>>([]), transform }
     const entryPoints = entryPointDeclarations(source.entryPoints)
     const entryDeclarations = entryPoints.map((entry) => entry.declarationFile)
     yield* Arr.match(sharedDeclarations(entryPoints).map(sharedDeclarationDiagnostic), {
@@ -132,11 +136,12 @@ const emit = (source: PackageSource) =>
     return declarations
   })
 
-export const layer: Layer.Layer<IsolatedEmitterId, never, FileSystem.FileSystem | Path.Path> = Layer.effect(
+export const layer: Layer.Layer<IsolatedEmitterId, never, FileSystem.FileSystem | Path.Path | DeclarationParser> = Layer.effect(
   IsolatedEmitter,
   Effect.gen(function* () {
-    const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>()
-    const emitter: DeclarationEmitter<NotIsolated> = { emit: (source) => Effect.provideContext(emit(source), services) }
+    const transform = (yield* Effect.promise(() => import('oxc-transform'))).isolatedDeclarationSync
+    const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | DeclarationParser>()
+    const emitter: DeclarationEmitter<NotIsolated> = { emit: (source) => Effect.provideContext(emit(transform)(source), services) }
     return emitter
   }),
 )

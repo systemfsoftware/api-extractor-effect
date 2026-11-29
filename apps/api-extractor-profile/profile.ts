@@ -153,6 +153,38 @@ const tsconfigOf = (root: string) =>
     return (yield* fileSystem.exists(build)) ? build : path.join(root, 'tsconfig.json')
   })
 
+const writeDerivedConfig = (tsconfig: string, workspaceRoot: string, outDir: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path
+    const fileSystem = yield* FileSystem.FileSystem
+    const readConfigFile = (fileName: string): string | undefined => ts59.sys.readFile(fileName)
+    const parsed = ts59.parseJsonConfigFileContent(ts59.readConfigFile(tsconfig, readConfigFile).config, ts59.sys, path.dirname(tsconfig), undefined, tsconfig)
+    const derived = path.join(outDir, 'tsconfig.json')
+    yield* fileSystem.writeFileString(
+      derived,
+      JSON.stringify({
+        extends: tsconfig,
+        compilerOptions: {
+          noEmit: false,
+          declaration: true,
+          emitDeclarationOnly: true,
+          declarationMap: false,
+          sourceMap: false,
+          stripInternal: false,
+          isolatedDeclarations: false,
+          removeComments: false,
+          incremental: false,
+          composite: false,
+          rootDir: workspaceRoot,
+          outDir,
+          declarationDir: outDir,
+        },
+        files: parsed.fileNames,
+      }),
+    )
+    return derived
+  })
+
 interface CompileRun {
   readonly exitCode: number
   readonly diagnostics: ReadonlyArray<string>
@@ -165,7 +197,7 @@ const compile = (tsc: string, subject: Subject, extra: ReadonlyArray<string>) =>
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const outDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'front-end-profile-' })
     const tsconfig = yield* tsconfigOf(subject.root)
-    const derived = yield* FrontEnd.writeDerivedTsconfig({ tsconfigPath: tsconfig, packageRoot: subject.root, workspaceRoot: subject.workspaceRoot, outDir })
+    const derived = yield* writeDerivedConfig(tsconfig, subject.workspaceRoot, outDir)
     const args = [tsc, '-p', derived, '--pretty', 'false', ...extra]
     const handle = yield* spawner.spawn(ChildProcess.make(process.execPath, args, { cwd: subject.root }))
     const [stdout] = yield* Effect.all([Stream.decodeText(handle.stdout).pipe(Stream.mkString), Stream.decodeText(handle.stderr).pipe(Stream.mkString)], { concurrency: 2 })
@@ -293,7 +325,7 @@ const frontEndProfile = (subject: Subject) =>
 
 const tscBin = (packageName: string, path: Path.Path): string => path.join(path.dirname(require.resolve(`${packageName}/package.json`)), 'bin', 'tsc')
 
-const profilePackage = (subject: Subject): Effect.Effect<PackageProfile, ProfileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Emitters> =>
+const profilePackage = (subject: Subject): Effect.Effect<PackageProfile, ProfileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Emitters | FrontEnd.DeclarationParserId> =>
   Effect.scoped(Effect.gen(function* () {
     const path = yield* Path.Path
     const discovery = yield* measure(discover(subject))
@@ -440,6 +472,9 @@ const program = Effect.gen(function* () {
   yield* fileSystem.writeFileString(`${outputArgument}.md`, markdownOf(report))
 })
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(Layer.provideMerge(NodeServices.layer))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
 
 NodeRuntime.runMain(program.pipe(Effect.scoped, Effect.provide(emitters)))

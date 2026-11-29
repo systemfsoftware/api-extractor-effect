@@ -40,6 +40,8 @@ import {
   type TypeContext,
 } from './canonical-type-text.js'
 import { refuse } from './declaration-graph.js'
+import { type ItemMeta, metaAt } from './doc-comment.js'
+import type { DocComment, ReleaseTag } from '../model/doc-comment.schema.js'
 import { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 const { bindingName, canonicalTypeText, inValueSpace, referenceTargetFor, withNamesInScope } = TypePrinting
@@ -189,14 +191,19 @@ const superClassOf = (
   typeArguments: TSTypeParameterInstantiation | null | undefined,
 ): Effect.Effect<TypeExpr, UnsupportedDeclaration> => referenceToExpression(context, inValueSpace(context), expression, typeArguments)
 
-type DraftMethod = {
+type DraftDocs = {
+  readonly docs?: DocComment
+  readonly releaseTag?: ReleaseTag
+}
+
+type DraftMethod = DraftDocs & {
   readonly kind: 'method'
   readonly name: string
   readonly optional: boolean
   readonly signatures: ReadonlyArray<Signature>
 }
 
-type DraftAccessor = {
+type DraftAccessor = DraftDocs & {
   readonly kind: 'accessor'
   readonly name: string
   readonly get: Option.Option<Signature>
@@ -256,17 +263,26 @@ const accessorType = (draft: DraftAccessor): TypeExpr =>
       }),
   })
 
+const draftDocsOf = (draft: DraftDocs): DraftDocs =>
+  Object.assign(
+    {},
+    Option.match(Option.fromNullishOr(draft.docs), { onNone: () => ({}), onSome: (docs): DraftDocs => ({ docs }) }),
+    Option.match(Option.fromNullishOr(draft.releaseTag), { onNone: () => ({}), onSome: (releaseTag): DraftDocs => ({ releaseTag }) }),
+  )
+
 const finalise = (draft: Draft): Member =>
   Match.value(draft).pipe(
     Match.when({ kind: 'member' }, (member) => member.member),
-    Match.when({ kind: 'method' }, (method) => ({ kind: 'method' as const, name: method.name, optional: method.optional, signatures: method.signatures })),
-    Match.when({ kind: 'accessor' }, (accessor) => ({
-      kind: 'property' as const,
-      name: accessor.name,
-      optional: false,
-      readonly: Option.isNone(accessor.set),
-      type: accessorType(accessor),
-    })),
+    Match.when({ kind: 'method' }, (method) =>
+      Object.assign({}, draftDocsOf(method), { kind: 'method' as const, name: method.name, optional: method.optional, signatures: method.signatures })),
+    Match.when({ kind: 'accessor' }, (accessor) =>
+      Object.assign({}, draftDocsOf(accessor), {
+        kind: 'property' as const,
+        name: accessor.name,
+        optional: false,
+        readonly: Option.isNone(accessor.set),
+        type: accessorType(accessor),
+      })),
     Match.exhaustive,
   )
 
@@ -280,25 +296,29 @@ const memberPropertyOf = (context: TypeContext, member: TSPropertySignature): Ef
   Option.match(propertyKeyNameOf(member.key, member.computed), {
     onNone: () => refuse(context.file, memberNameRefusal(member.key.type, member.computed, 'member')),
     onSome: (name) =>
-      Effect.map(annotationTypeOrDefault(context, member.typeAnnotation, 'any'), (type): Member => ({
-        kind: 'property',
-        name,
-        optional: member.optional,
-        readonly: member.readonly,
-        type,
-      })),
+      Effect.map(annotationTypeOrDefault(context, member.typeAnnotation, 'any'), (type): Member =>
+        Object.assign({}, metaAt(context)(member.start), {
+          kind: 'property' as const,
+          name,
+          optional: member.optional,
+          readonly: member.readonly,
+          type,
+        }),
+      ),
   })
 
 const memberMethodDraftOf = (context: TypeContext, member: TSMethodSignature): Effect.Effect<Draft, UnsupportedDeclaration> =>
   Option.match(propertyKeyNameOf(member.key, member.computed), {
     onNone: () => refuse(context.file, memberNameRefusal(member.key.type, member.computed, 'method')),
     onSome: (name) =>
-      Effect.map(signatureOf(context, member.typeParameters, member.params, member.returnType), (signature): Draft =>
-        Match.value(member.kind).pipe(
+      Effect.map(signatureOf(context, member.typeParameters, member.params, member.returnType), (signature): Draft => {
+        const draft = Match.value(member.kind).pipe(
           Match.when('get', () => ({ kind: 'accessor' as const, name, get: Option.some(signature), set: Option.none() })),
           Match.when('set', () => ({ kind: 'accessor' as const, name, get: Option.none(), set: Option.some(signature) })),
           Match.orElse(() => ({ kind: 'method' as const, name, optional: member.optional, signatures: [signature] })),
-        )),
+        )
+        return Object.assign({}, metaAt(context)(member.start), draft)
+      }),
   })
 
 const indexSignatureMemberOf = (context: TypeContext, member: TSIndexSignature): Effect.Effect<Member, UnsupportedDeclaration> =>
@@ -313,15 +333,19 @@ const indexSignatureMemberOf = (context: TypeContext, member: TSIndexSignature):
   })
 
 const callSignatureOf = (context: TypeContext, member: TSCallSignatureDeclaration): Effect.Effect<Member, UnsupportedDeclaration> =>
-  Effect.map(signatureOf(context, member.typeParameters, member.params, member.returnType), (signature): Member => ({ kind: 'call', signature }))
+  Effect.map(signatureOf(context, member.typeParameters, member.params, member.returnType), (signature): Member =>
+    Object.assign({}, metaAt(context)(member.start), { kind: 'call' as const, signature }),
+  )
 
 const constructSignatureOf = (context: TypeContext, member: TSConstructSignatureDeclaration): Effect.Effect<Member, UnsupportedDeclaration> =>
-  Effect.map(signatureOf(context, member.typeParameters, member.params, member.returnType), (signature): Member => ({
-    kind: 'method',
-    name: 'new',
-    optional: false,
-    signatures: [signature],
-  }))
+  Effect.map(signatureOf(context, member.typeParameters, member.params, member.returnType), (signature): Member =>
+    Object.assign({}, metaAt(context)(member.start), {
+      kind: 'method' as const,
+      name: 'new',
+      optional: false,
+      signatures: [signature],
+    }),
+  )
 
 const memberDraftOf = (context: TypeContext, member: TSSignature): Effect.Effect<Draft, UnsupportedDeclaration> =>
   Match.value(member).pipe(
@@ -399,34 +423,36 @@ const classMethodDraftOf = (context: TypeContext, method: MethodDefinition): Eff
   Option.match(classMethodName(method), {
     onNone: () => Effect.succeedNone,
     onSome: (name) =>
-      Effect.asSome(Effect.map(signatureOf(context, method.value.typeParameters, method.value.params, method.value.returnType), (signature): Draft =>
-        Match.value(method.kind).pipe(
+      Effect.asSome(Effect.map(signatureOf(context, method.value.typeParameters, method.value.params, method.value.returnType), (signature): Draft => {
+        const draft = Match.value(method.kind).pipe(
           Match.when('constructor', () => ({ kind: 'method' as const, name, optional: false, signatures: [signature] })),
           Match.when('method', () => ({ kind: 'method' as const, name, optional: method.optional ?? false, signatures: [signature] })),
           Match.when('get', () => ({ kind: 'accessor' as const, name, get: Option.some(signature), set: Option.none() })),
           Match.orElse(() => ({ kind: 'accessor' as const, name, get: Option.none(), set: Option.some(signature) })),
-        ))),
+        )
+        return Object.assign({}, metaAt(context)(method.start), draft)
+      })),
   })
 
 const optionalFlag = (optional: boolean | undefined): boolean => optional ?? false
 const readonlyFlag = (readonly: boolean | undefined): boolean => readonly ?? false
 
-const propertyDraft = (name: string, property: PropertyDefinition, type: TypeExpr): Draft => ({
+const propertyDraft = (name: string, property: PropertyDefinition, type: TypeExpr, meta: ItemMeta): Draft => ({
   kind: 'member',
-  member: {
-    kind: 'property',
+  member: Object.assign({}, meta, {
+    kind: 'property' as const,
     name,
     optional: optionalFlag(property.optional),
     readonly: readonlyFlag(property.readonly),
     type,
-  },
+  }),
 })
 
 const classPropertyDraftOf = (context: TypeContext, property: PropertyDefinition): Effect.Effect<Option.Option<Draft>, UnsupportedDeclaration> =>
   Option.match(accessibleName(property.key, property.accessibility, property.static, isAbstractElement(property.type), property.computed), {
     onNone: () => Effect.succeedNone,
     onSome: (name) =>
-      Effect.asSome(Effect.map(annotationTypeOrDefault(context, property.typeAnnotation, 'any'), (type) => propertyDraft(name, property, type))),
+      Effect.asSome(Effect.map(annotationTypeOrDefault(context, property.typeAnnotation, 'any'), (type) => propertyDraft(name, property, type, metaAt(context)(property.start)))),
   })
 
 const classAccessorDraftOf = (context: TypeContext, accessor: AccessorProperty): Effect.Effect<Option.Option<Draft>, UnsupportedDeclaration> =>
@@ -435,7 +461,7 @@ const classAccessorDraftOf = (context: TypeContext, accessor: AccessorProperty):
     onSome: (name) =>
       Effect.asSome(Effect.map(annotationTypeOrDefault(context, accessor.typeAnnotation, 'any'), (type): Draft => ({
         kind: 'member',
-        member: { kind: 'property', name, optional: false, readonly: false, type },
+        member: Object.assign({}, metaAt(context)(accessor.start), { kind: 'property' as const, name, optional: false, readonly: false, type }),
       }))),
   })
 
@@ -495,9 +521,17 @@ const objectMemberIsPlain = (member: TSSignature): boolean =>
     Match.orElse(() => false),
   )
 
+const plainMember = (member: Member): Member => {
+  const { canonicalReference, docs, releaseTag, ...rest } = member
+  void canonicalReference
+  void docs
+  void releaseTag
+  return rest
+}
+
 const objectExpr = (context: TypeContext, literal: TSTypeLiteral): Effect.Effect<TypeExpr, UnsupportedDeclaration> =>
   Arr.every(literal.members, objectMemberIsPlain)
-    ? Effect.map(membersOf(context, literal.members), (members): TypeExpr => normaliseType({ kind: 'object', members }))
+    ? Effect.map(membersOf(context, literal.members), (members): TypeExpr => normaliseType({ kind: 'object', members: members.map(plainMember) }))
     : textExpr(context, literal)
 
 const unionExpr = (

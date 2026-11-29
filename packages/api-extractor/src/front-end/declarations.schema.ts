@@ -12,6 +12,13 @@ export type PackageSource = {
   readonly workspaceRoot: string
   readonly tsconfigPath: string
   readonly entryPoints: ReadonlyArray<SourceEntryPoint>
+  readonly compilerOverride?: CompilerOverride
+}
+
+export type CompilerOverride = {
+  readonly tsconfig: Schema.JsonObject
+  readonly configDirectory: string
+  readonly rootFiles: ReadonlyArray<string>
 }
 
 export type DeclarationFile = {

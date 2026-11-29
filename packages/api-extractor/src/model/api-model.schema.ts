@@ -1,34 +1,48 @@
 import { Array as Arr, Cause, Exit, Order, Schema } from 'effect'
 import { canonicalKey, type Json } from '../canonical-json.schema.js'
+import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
 import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
 /** The model's wire version. Any change to the model schema bumps it. */
-export const ModelVersion: Schema.Literal<2> = Schema.Literal(2)
+export const ModelVersion: Schema.Literal<4> = Schema.Literal(4)
 export type ModelVersion = typeof ModelVersion.Type
 
-export const API_MODEL_SCHEMA_VERSION: ModelVersion = 2
+export const API_MODEL_SCHEMA_VERSION: ModelVersion = 4
 
-export type FunctionItem = {
+/** Fields every exported item carries: its release tag, parsed TSDoc and upstream-style canonical reference. */
+export type ItemDocs = {
+  readonly releaseTag?: ReleaseTag
+  readonly canonicalReference?: string
+  readonly docs?: DocComment
+}
+
+const itemDocs = {
+  releaseTag: Schema.optionalKey(ReleaseTag),
+  canonicalReference: Schema.optionalKey(Schema.String),
+  docs: Schema.optionalKey(DocCommentCodec),
+}
+
+export type FunctionItem = ItemDocs & {
   readonly kind: 'function'
   readonly name: string
   readonly signatures: ReadonlyArray<Signature>
 }
 
-export type VariableItem = {
+export type VariableItem = ItemDocs & {
   readonly kind: 'variable'
   readonly name: string
   readonly constant: boolean
   readonly type: TypeExpr
 }
 
-export type TypeAliasItem = {
+export type TypeAliasItem = ItemDocs & {
   readonly kind: 'typeAlias'
   readonly name: string
   readonly typeParameters: ReadonlyArray<TypeParameter>
   readonly type: TypeExpr
 }
 
-export type InterfaceItem = {
+export type InterfaceItem = ItemDocs & {
   readonly kind: 'interface'
   readonly name: string
   readonly typeParameters: ReadonlyArray<TypeParameter>
@@ -36,7 +50,7 @@ export type InterfaceItem = {
   readonly members: ReadonlyArray<Member>
 }
 
-export type ClassItem = {
+export type ClassItem = ItemDocs & {
   readonly kind: 'class'
   readonly name: string
   readonly abstract: boolean
@@ -46,19 +60,19 @@ export type ClassItem = {
   readonly members: ReadonlyArray<Member>
 }
 
-export type EnumMember = {
+export type EnumMember = ItemDocs & {
   readonly name: string
   readonly value?: string
 }
 
-export type EnumItem = {
+export type EnumItem = ItemDocs & {
   readonly kind: 'enum'
   readonly name: string
   readonly const: boolean
   readonly members: ReadonlyArray<EnumMember>
 }
 
-export type NamespaceItem = {
+export type NamespaceItem = ItemDocs & {
   readonly kind: 'namespace'
   readonly name: string
   readonly items: ReadonlyArray<ApiItem>
@@ -104,6 +118,7 @@ const uniqueBy = <A>(what: string, key: (value: A) => string) =>
 const typeParameters = Schema.Array(TypeParameter)
 
 export const TypeAliasItem: Schema.Codec<TypeAliasItem> = Schema.Struct({
+  ...itemDocs,
   kind: Schema.Literal('typeAlias'),
   name: Schema.String,
   typeParameters,
@@ -114,10 +129,11 @@ const apiItem = Schema.suspend((): Schema.Codec<ApiItem> => ApiItem)
 
 /** The recursion point of the item tree (namespaces nest items); generation stays within the declared budget. */
 export const ApiItem: Schema.Codec<ApiItem> = Schema.suspend((): Schema.Codec<ApiItem> => Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('function'), name: Schema.String, signatures: Schema.Array(Signature) }),
-  Schema.Struct({ kind: Schema.Literal('variable'), name: Schema.String, constant: Schema.Boolean, type: TypeExpr }),
+  Schema.Struct({ ...itemDocs, kind: Schema.Literal('function'), name: Schema.String, signatures: Schema.Array(Signature) }),
+  Schema.Struct({ ...itemDocs, kind: Schema.Literal('variable'), name: Schema.String, constant: Schema.Boolean, type: TypeExpr }),
   TypeAliasItem,
   Schema.Struct({
+    ...itemDocs,
     kind: Schema.Literal('interface'),
     name: Schema.String,
     typeParameters,
@@ -125,6 +141,7 @@ export const ApiItem: Schema.Codec<ApiItem> = Schema.suspend((): Schema.Codec<Ap
     members: Schema.Array(Member),
   }),
   Schema.Struct({
+    ...itemDocs,
     kind: Schema.Literal('class'),
     name: Schema.String,
     abstract: Schema.Boolean,
@@ -134,14 +151,15 @@ export const ApiItem: Schema.Codec<ApiItem> = Schema.suspend((): Schema.Codec<Ap
     members: Schema.Array(Member),
   }),
   Schema.Struct({
+    ...itemDocs,
     kind: Schema.Literal('enum'),
     name: Schema.String,
     const: Schema.Boolean,
-    members: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.optionalKey(Schema.String) })).check(
+    members: Schema.Array(Schema.Struct({ ...itemDocs, name: Schema.String, value: Schema.optionalKey(Schema.String) })).check(
       uniqueBy('enum members', (member: { readonly name: string }) => member.name),
     ),
   }),
-  Schema.Struct({ kind: Schema.Literal('namespace'), name: Schema.String, items: Schema.Array(apiItem) }),
+  Schema.Struct({ ...itemDocs, kind: Schema.Literal('namespace'), name: Schema.String, items: Schema.Array(apiItem) }),
 ])).annotate({ recursionBudget: { maxDepth: 8, depthSize: 'small' } })
 
 export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({

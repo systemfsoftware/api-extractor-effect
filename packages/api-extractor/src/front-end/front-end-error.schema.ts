@@ -67,3 +67,14 @@ export class UnsupportedDeclaration extends UnsupportedDeclarationBase {
     return `${this.file}: ${this.construct} is not supported`
   }
 }
+
+type CompilerUnavailableFields = { readonly attempt: Schema.String; readonly cause: Schema.Unknown }
+
+const CompilerUnavailableBase: Schema.Class<CompilerUnavailable, Schema.TaggedStruct<'CompilerUnavailable', CompilerUnavailableFields>, Cause.YieldableError> =
+  Schema.TaggedError<CompilerUnavailable>()('CompilerUnavailable', { attempt: Schema.String, cause: Schema.Unknown })
+
+export class CompilerUnavailable extends CompilerUnavailableBase {
+  override get message(): string {
+    return `the TypeScript program handle failed while ${this.attempt}; the carried cause names the failure`
+  }
+}

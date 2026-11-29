@@ -1,4 +1,5 @@
 import { Array as Arr, Order, Schema } from 'effect'
+import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
 import { canonicalKey, type Json } from '../canonical-json.schema.js'
 
 const KEYWORD_NAMES = [
@@ -100,6 +101,7 @@ export type Parameter = {
   readonly type: TypeExpr
   readonly optional: boolean
   readonly rest: boolean
+  readonly description?: string
 }
 
 export type Signature = {
@@ -108,7 +110,7 @@ export type Signature = {
   readonly returns: TypeExpr
 }
 
-export type PropertyMember = {
+export type PropertyMember = MemberDocs & {
   readonly kind: 'property'
   readonly name: string
   readonly optional: boolean
@@ -116,7 +118,7 @@ export type PropertyMember = {
   readonly type: TypeExpr
 }
 
-export type MethodMember = {
+export type MethodMember = MemberDocs & {
   readonly kind: 'method'
   readonly name: string
   readonly optional: boolean
@@ -124,9 +126,15 @@ export type MethodMember = {
 }
 
 /** A call signature of an object type; an Effect dual API is a set of these. */
-export type CallMember = {
+export type CallMember = MemberDocs & {
   readonly kind: 'call'
   readonly signature: Signature
+}
+
+export type MemberDocs = {
+  readonly canonicalReference?: string
+  readonly docs?: DocComment
+  readonly releaseTag?: ReleaseTag
 }
 
 export type Member = PropertyMember | MethodMember | CallMember
@@ -145,6 +153,7 @@ export const Parameter: Schema.Codec<Parameter> = Schema.Struct({
   type: typeExpr,
   optional: Schema.Boolean,
   rest: Schema.Boolean,
+  description: Schema.optionalKey(Schema.String),
 })
 
 export const Signature: Schema.Codec<Signature> = Schema.Struct({
@@ -161,14 +170,26 @@ export const Member: Schema.Codec<Member> = Schema.suspend((): Schema.Codec<Memb
     optional: Schema.Boolean,
     readonly: Schema.Boolean,
     type: typeExpr,
+    canonicalReference: Schema.optionalKey(Schema.String),
+    docs: Schema.optionalKey(DocCommentCodec),
+    releaseTag: Schema.optionalKey(ReleaseTag),
   }),
   Schema.Struct({
     kind: Schema.Literal('method'),
     name: Schema.String,
     optional: Schema.Boolean,
     signatures: Schema.Array(signature),
+    canonicalReference: Schema.optionalKey(Schema.String),
+    docs: Schema.optionalKey(DocCommentCodec),
+    releaseTag: Schema.optionalKey(ReleaseTag),
   }),
-  Schema.Struct({ kind: Schema.Literal('call'), signature }),
+  Schema.Struct({
+    kind: Schema.Literal('call'),
+    signature,
+    canonicalReference: Schema.optionalKey(Schema.String),
+    docs: Schema.optionalKey(DocCommentCodec),
+    releaseTag: Schema.optionalKey(ReleaseTag),
+  }),
 ])).annotate({ recursionBudget: { maxDepth: 6, depthSize: 'small' } })
 
 /** The recursion point of the type AST; generation stays within the declared budget. */

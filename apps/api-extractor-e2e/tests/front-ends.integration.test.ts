@@ -6,7 +6,10 @@ import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(Layer.provideMerge(NodeServices.layer))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
 
 const STANDALONE_TSCONFIG = {
   compilerOptions: { strict: true, target: 'es2022', module: 'nodenext', moduleResolution: 'nodenext', types: [], skipLibCheck: true },
@@ -58,6 +61,16 @@ const internalExportPackage = packageWith(
   'internal-export',
   'export const shown: number = 1\n/** @internal */\nexport const hidden: number = 2\n',
   { stripInternal: true },
+)
+
+const multiFileFallbackPackage = fallingBackPackage(
+  'multi-file-fallback',
+  { '.': './src/mod.ts' },
+  {
+    'src/mod.ts': "export { inferred } from './inferred.js'\n",
+    'src/inferred.ts': 'export const inferred = [1, 2].map(String)\n',
+  },
+  STANDALONE_TSCONFIG,
 )
 
 const declarationDirPackage = packageWith('declaration-dir', 'export const placed: number = 1\n', { declarationDir: 'types' })
@@ -245,9 +258,13 @@ const throughBothRoutes = (source: FrontEnd.PackageSource) =>
     compiled: analysedThrough(FrontEnd.CompilerEmitter, source),
   })
 
+const repositoryPackage = Effect.flatMap(Path.Path, (path) =>
+  Effect.map(path.fromFileUrl(new URL('../../../packages/api-extractor', import.meta.url)), (root) => path.resolve(root)),
+)
+
 Feature('Both front-ends reduce a package to one model')
   .withLayer(emitters)
-  .live('the compiler fallback runs the TypeScript 7 tsc of this package as a real child process')
+  .live('the compiler fallback emits in process through the TypeScript program handle')
   .body(({ scenario }) => {
     scenario(
       'the fast path and the compiler fallback give the same model and messages, whatever the package tsconfig says about @internal, comments, declarationDir, type roots, types or included files, wherever the package is installed, and when a source or an entry point names a hand-written declaration file',
@@ -264,7 +281,6 @@ Feature('Both front-ends reduce a package to one model')
         Given('a package whose entry point names a hand-written `index.d.ts` beside an `index.ts` the compiler also compiles')('handWrittenEntry', () => handWrittenEntryPackage),
         When('each is analysed through the isolated emitter and through the compiler')('analyses', (scope) =>
           Effect.all({
-            ownPackage: throughBothRoutes(scope.source),
             internalExport: throughBothRoutes(scope.internal),
             removeComments: throughBothRoutes(scope.removeComments),
             declarationDir: throughBothRoutes(scope.declarationDir),
@@ -279,7 +295,6 @@ Feature('Both front-ends reduce a package to one model')
         ),
         Then('each pair serialises to the same bytes with the same notes once the producer is set equal, and the compiler writes nothing into the package')((scope, expect) =>
           expect({
-            ownPackage: scope.analyses.ownPackage.compiled,
             internalExport: scope.analyses.internalExport.compiled,
             internalExports: scope.analyses.internalExport.isolated.exports,
             removeComments: scope.analyses.removeComments.compiled,
@@ -296,7 +311,6 @@ Feature('Both front-ends reduce a package to one model')
             handWrittenEntryExports: scope.analyses.handWrittenEntry.compiled.exports,
             wroteIntoPackage: scope.analyses.wroteIntoPackage,
           }).toEqual({
-            ownPackage: scope.analyses.ownPackage.isolated,
             internalExport: scope.analyses.internalExport.isolated,
             internalExports: ['hidden', 'shown'],
             removeComments: scope.analyses.removeComments.isolated,
@@ -332,6 +346,24 @@ Feature('Both front-ends reduce a package to one model')
             declaresIsolated: STRING_ARRAY_FALLBACK,
           })
         ),
+      ),
+    )
+
+    scenario(
+      'a multi-file package whose second file exports an unannotated value stays on the compiler fallback',
+      Gherkin.Do.pipe(
+        Given('a package whose entry re-exports `inferred` from a second file as `const inferred = [1, 2].map(String)`')('source', () => multiFileFallbackPackage),
+        When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
+        Then('the compiler fallback models the inferred array')((scope, expect) =>
+          expect({
+            route: scope.analysis.route._tag,
+            producer: scope.analysis.model.producer.declarations,
+            exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
+          }).toEqual({
+            route: 'Fallback',
+            producer: FrontEnd.TYPESCRIPT_PRODUCER,
+            exports: ['variable:inferred'],
+          })),
       ),
     )
 
@@ -420,6 +452,29 @@ Feature('Both front-ends reduce a package to one model')
             missing: { _tag: 'CompilerRejected', diagnostics: [{ _tag: 'Note', file: 'src/mod.ts', message: expect.stringContaining('does not exist') }] },
             files: { longName: [undefined] },
             codes: { excludedEntry: [undefined], longName: [undefined], escaping: [undefined], shared: [undefined], missing: [undefined] },
+          })
+        ),
+      ),
+    )
+
+    scenario(
+      'this repository package is declined by isolated declarations and modelled from its real files through the compiler fallback',
+      Gherkin.Do.pipe(
+        Given('this repository package')('source', () => Effect.flatMap(repositoryPackage, (packageRoot) => FrontEnd.readPackage({ packageRoot }))),
+        When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
+        Then('it took the compiler fallback and the model round-trips through the version 2 schema')((scope, expect) =>
+          expect({
+            route: scope.analysis.route._tag,
+            producer: scope.analysis.model.producer.declarations,
+            entryPoints: scope.analysis.model.entryPoints.map((entry) => entry.path),
+            exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
+            decoded: ApiModel.decode(ApiModel.encode(scope.analysis.model)),
+          }).toEqual({
+            route: 'Fallback',
+            producer: FrontEnd.TYPESCRIPT_PRODUCER,
+            entryPoints: ['.'],
+            exports: ['namespace:ApiModel', 'namespace:Extractor', 'namespace:FrontEnd', 'namespace:Verdict'],
+            decoded: scope.analysis.model,
           })
         ),
       ),

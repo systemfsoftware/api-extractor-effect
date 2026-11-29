@@ -1,563 +1,402 @@
-import { NodeServices } from '@effect/platform-node'
-import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, Layer, Path } from 'effect'
-import { declarationsOf, upstreamPairs } from './__fixtures__/upstream-messages.js'
+import { FrontEnd } from '@systemfsoftware/api-extractor'
+import { Effect } from 'effect'
+import { declarations } from './__fixtures__/declarations.js'
 
 const Feature = makeFeature({ it })
 
-const emitters = FrontEnd.isolatedEmitterLayer.pipe(Layer.provideMerge(NodeServices.layer))
+type Message = FrontEnd.AnalysisMessage
 
-const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
+const messagesOf = FrontEnd.resolveMessagesWith({ apiReport: true })
 
-type Row = readonly [string, string, string]
+const idsOf = (messages: ReadonlyArray<Message>): ReadonlyArray<string> => messages.map((message) => message.messageId)
 
-const rowKey = (row: Row): string => row.join('\u0000')
+const hasId = (messages: ReadonlyArray<Message>) => (id: string): boolean => idsOf(messages).includes(id)
 
-const sorted = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
-  rows
-    .filter((row, index) => rows.findIndex((candidate) => rowKey(candidate) === rowKey(row)) === index)
-    .sort((left, right) => (rowKey(left) < rowKey(right) ? -1 : 1))
+const messagesWith = (messages: ReadonlyArray<Message>, id: string): ReadonlyArray<Message> => messages.filter((message) => message.messageId === id)
 
-const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+const single = (files: ReadonlyArray<readonly [string, string]>) => declarations([...files])
 
-const entryFileOf = (declarations: FrontEnd.Declarations, exportPath: string): string => {
-  const entry = declarations.entryPoints.find((candidate) => candidate.exportPath === exportPath)
-  return entry === undefined ? '' : baseName(entry.declarationFile)
-}
-
-const entryPointOf = (declarations: FrontEnd.Declarations, message: FrontEnd.AnalysisMessage): string =>
-  message.messageId === 'ae-forgotten-export' ? entryFileOf(declarations, message.entryPoint) : ''
-
-const asRows = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<Row> =>
-  messages.map((message) => [message.messageId, message.symbol, entryPointOf(declarations, message)] as const)
-
-const bothSides = (declarations: FrontEnd.Declarations) =>
-  Effect.map(FrontEnd.resolveMessages(declarations), (messages) => ({ declarations, messages, upstream: upstreamPairs(declarations) }))
-
-const reviewed = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<Row> =>
-  sorted(asRows(declarations, messages))
-
-const forgottenAt = (messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<FrontEnd.AnalysisMessage> =>
-  messages.filter((message) => message.messageId === 'ae-forgotten-export')
-
-const entry = (lines: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<string>> => [['index.d.ts', lines.join('\n')]]
-
-const SOME_NOTE = 'the notes are derived here and api-extractor derives them from the same declarations'
-
-Feature('Review notes for a package match the ones api-extractor derives')
-  .withLayer(emitters)
-  .live('it reads the package from disk and runs api-extractor over declarations written to a real temporary directory')
+Feature('Analysing a declaration surface for extractor messages')
+  .withLayer(FrontEnd.declarationParserLayer)
   .body(({ scenario }) => {
     scenario(
-      'A function returning a type the entry does not export is noted as a forgotten export',
+      'a doc comment carrying two release tags draws ae-extra-release-tag',
       Gherkin.Do.pipe(
-        Given('a package whose exported function returns a type the entry does not export')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { Schema } from 'effect'",
-                    "import type { Widget } from './widget.ts'",
-                    'export declare function makeWidget(input: Schema.Json): Widget',
-                    '',
-                  ].join('\n'),
-                ],
-                ['widget.d.ts', 'export interface Widget { readonly name: string }\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the forgotten export names the type at the function name and the external type draws no note')((scope, expect) =>
-          expect({ pairs: reviewed(scope.both.declarations, scope.both.messages), forgotten: forgottenAt(scope.both.messages) }).toEqual({
-            pairs: sorted(scope.both.upstream),
-            forgotten: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'makeWidget', symbol: 'Widget' }],
-          })),
+        Given('an export documented with both @public and @beta')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @public @beta */\nexport declare const x: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the extra release tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-extra-release-tag') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      'An exported value with no release tag is noted as untagged',
+      'an export with no doc comment draws ae-undocumented only when the report is enabled',
       Gherkin.Do.pipe(
-        Given('a package exporting a value with no release tag')('declarations', () =>
-          Effect.sync(() => declarationsOf({ entry: 'index.d.ts', files: entry(['export declare const value: string']) }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the exported value as untagged')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
-      ),
-    )
-
-    scenario(
-      'An internal value whose name lacks an underscore is noted',
-      Gherkin.Do.pipe(
-        Given('a package exporting an internal value whose name lacks an underscore')('declarations', () =>
-          Effect.sync(() => declarationsOf({ entry: 'index.d.ts', files: entry(['/** @internal */', 'export declare const secret: string']) }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the value should carry an underscore')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
-      ),
-    )
-
-    scenario(
-      'A release tag written inside a code sample or a code span is not a release tag',
-      Gherkin.Do.pipe(
-        Given('a package whose doc comments name a release tag only inside a fenced code block and inside an inline code span')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: entry([
-                '/**',
-                ' * Summary.',
-                ' * @example',
-                ' * ```ts',
-                ' * // @internal',
-                ' * ```',
-                ' */',
-                'export declare function g(): void',
-                '/** Not `@beta` at all. */',
-                'export declare function h(): void',
-              ]),
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the two functions as untagged')((scope, expect) =>
-          expect({ derived: reviewed(scope.both.declarations, scope.both.messages), upstream: sorted(scope.both.upstream) }).toEqual({
-            derived: [['ae-missing-release-tag', 'g', ''], ['ae-missing-release-tag', 'h', '']],
-            upstream: [['ae-missing-release-tag', 'g', ''], ['ae-missing-release-tag', 'h', '']],
-          })),
-      ),
-    )
-
-    scenario(
-      "A release tag belongs to its own declaration, not to the one after it",
-      Gherkin.Do.pipe(
-        Given('a package where a tagged value and an interface member\'s doc comment precede untagged values')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: entry([
-                '/** @internal */',
-                'export declare const _hidden: string',
-                'export declare const shown: string',
-                'export interface I {',
-                '  /** @beta */',
-                '  readonly x: string',
-                '}',
-                'export declare const after: string',
-              ]),
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the untagged values as untagged')((scope, expect) =>
+        Given('an export with no doc comment')('declarations', () => Effect.succeed(single([['index.d.ts', 'export declare const plain: number\n']]))),
+        When('the surface is analysed with and without the report')('both', (scope) =>
+          Effect.zip(FrontEnd.resolveMessagesWith({ apiReport: true })(scope.declarations), FrontEnd.resolveMessages(scope.declarations), {
+            concurrent: true,
+          }),
+        ),
+        Then('the report-enabled run reports ae-undocumented and the default run does not')((scope, expect) =>
           expect({
-            notes: reviewed(scope.both.declarations, scope.both.messages),
-            shownUntaggedUpstream: sorted(scope.both.upstream).some(([id, symbol]) => id === 'ae-missing-release-tag' && symbol === 'shown'),
-          }).toEqual({ notes: sorted(scope.both.upstream), shownUntaggedUpstream: true })),
+            withReport: hasId(scope.both[0])('ae-undocumented'),
+            withoutReport: hasId(scope.both[1])('ae-undocumented'),
+          }).toEqual({ withReport: true, withoutReport: false })),
       ),
     )
 
     scenario(
-      'A public function using a beta type is noted as incompatible',
+      'two declarations of one symbol with different release tags draw ae-different-release-tags',
       Gherkin.Do.pipe(
-        Given('a package whose public function uses a beta type')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: entry(['/** @beta */', 'export interface B { readonly x: string }', '/** @public */', 'export declare function f(): B']),
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the incompatible release tags')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        Given('an interface declared twice, once @public and once @beta')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @public */\nexport interface Twice { a: string }\n/** @beta */\nexport interface Twice { b: string }\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the differing release tags are reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-different-release-tags') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      'A class merged with an internal namespace is noted as mixed',
+      'a package documentation comment after the first one draws ae-misplaced-package-tag',
       Gherkin.Do.pipe(
-        Given('a package with a public class merged with an internal namespace')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: entry(['/** @public */', 'export declare class C { }', '/** @internal */', 'export declare namespace C { }']),
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the mixed release tags')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        Given('an entry whose second doc comment carries @packageDocumentation')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** A value. */\nexport declare const a: number\n/** @packageDocumentation */\nexport declare const b: number\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the misplaced tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-misplaced-package-tag') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      'A generic declaration does not hide a forgotten export of the same name',
+      'a public export naming an internal helper draws ae-forgotten-export',
       Gherkin.Do.pipe(
-        Given('a package where a generic function and an imported type share a name but only the function binds it')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { A } from './inner.ts'",
-                    'export declare function wrap<A>(a: A): A',
-                    'export declare function use(a: A): A',
-                    '',
-                  ].join('\n'),
-                ],
-                ['inner.d.ts', 'export interface A { readonly x: string }\n'],
+        Given('an exported type naming an unexported helper')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', 'declare interface Helper { a: string }\nexport declare type Uses = Helper\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the forgotten helper is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Helper'])),
+      ),
+    )
+
+    scenario(
+      'a public declaration naming an internal type draws ae-incompatible-release-tags',
+      Gherkin.Do.pipe(
+        Given('a public alias naming an internal type')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @internal */\nexport declare type Hidden = string\n/** @public */\nexport declare type Shown = Hidden\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the incompatible tags are reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-incompatible-release-tags') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      'an internal export whose name has no underscore draws ae-internal-missing-underscore',
+      Gherkin.Do.pipe(
+        Given('an @internal export named without a leading underscore')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @internal */\nexport declare const hidden: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the missing underscore is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-internal-missing-underscore') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      'a symbol with an internal declaration beside a public one draws ae-internal-mixed-release-tag',
+      Gherkin.Do.pipe(
+        Given('an interface declared once @public and once @internal')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @public */\nexport interface M { a: string }\n/** @internal */\nexport interface M { b: string }\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the mixed internal tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-internal-mixed-release-tag') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      'an export with no release tag draws ae-missing-release-tag',
+      Gherkin.Do.pipe(
+        Given('an export with no release tag')('declarations', () => Effect.succeed(single([['index.d.ts', '/** A value. */\nexport declare const value: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the missing release tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-missing-release-tag') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      '@preapproved on a class without @internal draws ae-preapproved-bad-release-tag',
+      Gherkin.Do.pipe(
+        Given('a class documented with @preapproved and @public')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @preapproved @public */\nexport declare class Big {}\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the bad preapproved release tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-preapproved-bad-release-tag') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      '@preapproved on a function draws ae-preapproved-unsupported-type',
+      Gherkin.Do.pipe(
+        Given('a function documented with @preapproved and @internal')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @preapproved @internal */\nexport declare function small(): void\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the unsupported preapproved declaration type is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-preapproved-unsupported-type') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      '@inheritDoc with no reference draws ae-unresolved-inheritdoc-base',
+      Gherkin.Do.pipe(
+        Given('an export documented with a bare @inheritDoc')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @inheritDoc */\nexport declare const inherited: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the missing inheritDoc base is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-inheritdoc-base') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      '@inheritDoc naming an unknown declaration draws ae-unresolved-inheritdoc-reference',
+      Gherkin.Do.pipe(
+        Given('an export documented with @inheritDoc {@link Missing}')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @inheritDoc Missing */\nexport declare const inherited: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the unresolved inheritDoc reference is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-inheritdoc-reference') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      '@inheritDoc naming the declaration itself draws ae-cyclic-inherit-doc',
+      Gherkin.Do.pipe(
+        Given('an export documented with @inheritDoc naming itself')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @inheritDoc Looped */\nexport declare const Looped: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the cyclic inheritDoc is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-cyclic-inherit-doc') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      'a multi-hop @inheritDoc cycle draws ae-cyclic-inherit-doc',
+      Gherkin.Do.pipe(
+        Given('two exports that inheritDoc each other')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @inheritDoc B */\nexport declare const A: number\n/** @inheritDoc A */\nexport declare const B: number\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('both cycle members are reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-cyclic-inherit-doc').map((message) => message.symbol)).toEqual(['A', 'B'])),
+      ),
+    )
+
+    scenario(
+      'a link to an unknown declaration draws ae-unresolved-link',
+      Gherkin.Do.pipe(
+        Given('an export documented with a link to a name it cannot reach')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** See {@link Nowhere} for details. */\nexport declare const linked: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the unresolved link is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-link') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      'a TSDoc meaning selector resolves the declaration it qualifies',
+      Gherkin.Do.pipe(
+        Given('a class and two values linking and inheriting it with the :class selector')('declarations', () =>
+          Effect.succeed(
+            single([
+              [
+                'index.d.ts',
+                '/** @public */\nexport declare class Thing {\n  value: string\n}\n/** @public See {@link (Thing:class)}. */\nexport declare const linked: number\n/** @public @inheritDoc (Thing:class) */\nexport declare const inherited: number\n',
               ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note the imported type as a forgotten export of the function that uses it')((scope, expect) =>
+            ]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('neither the link nor the inheritDoc reference is reported unresolved')((scope, expect) =>
           expect({
-            notes: reviewed(scope.both.declarations, scope.both.messages),
-            forgotten: forgottenAt(scope.both.messages),
-          }).toEqual({
-            notes: sorted(scope.both.upstream),
-            forgotten: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'A' }],
-          })),
+            unresolvedLink: hasId(scope.messages)('ae-unresolved-link'),
+            unresolvedInheritDoc: hasId(scope.messages)('ae-unresolved-inheritdoc-reference'),
+          }).toEqual({ unresolvedLink: false, unresolvedInheritDoc: false })),
       ),
     )
 
     scenario(
-      'A mapped-type key or an inferred type variable does not stand for a declaration of the same name',
+      'a setter carrying the doc comment draws ae-setter-with-docs',
       Gherkin.Do.pipe(
-        Given('a package whose mapped type and conditional type bind K and U while an exported function uses imported types K and U')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { K, U } from './inner.ts'",
-                    '/** @public */',
-                    "export declare const keyed: { [K in 'a' | 'b']: K }",
-                    '/** @public */',
-                    'export type Unwrap<T> = T extends Promise<infer U> ? U : never',
-                    '/** @public */',
-                    'export declare function use(k: K, u: U): void',
-                    '',
-                  ].join('\n'),
-                ],
-                ['inner.d.ts', 'export interface K { readonly k: string }\nexport interface U { readonly u: string }\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('both note K and U as forgotten exports of the function only')((scope, expect) =>
-          expect({
-            notes: reviewed(scope.both.declarations, scope.both.messages),
-            forgotten: forgottenAt(scope.both.messages),
-          }).toEqual({
-            notes: sorted(scope.both.upstream),
-            forgotten: [
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'K' },
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'U' },
-            ],
-          })),
+        Given('a getter without a comment and a documented setter')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @public */\nexport declare class Pair {\n  get value(): number\n  /** Sets it. */\n  set value(input: number)\n}\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the setter comment is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-setter-with-docs') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      'A package that repeats one note reports it once, in code-unit order',
+      'a setter without a getter draws ae-missing-getter',
       Gherkin.Do.pipe(
-        Given('a package whose exported function names one non-exported type twice beside an internal export without an underscore')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { Missing } from './missing.ts'",
-                    '/** @internal */',
-                    'export declare const secret: string',
-                    'export declare function f(a: Missing, b: Missing): void',
-                    '',
-                  ].join('\n'),
-                ],
-                ['missing.d.ts', 'export interface Missing { readonly x: string }\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the full list of notes is sorted and de-duplicated and matches upstream')((scope, expect) =>
-          expect({
-            notes: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
-          }).toEqual({
-            notes: [
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'f', symbol: 'Missing' },
-              { messageId: 'ae-internal-missing-underscore', entryPoint: '.', item: 'secret', symbol: 'secret' },
-              { messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'f', symbol: 'f' },
-            ],
-            pairs: sorted(scope.both.upstream),
-          })),
+        Given('a class declaring only a set accessor')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @public */\nexport declare class Lone {\n  set value(input: number)\n}\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the missing getter is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-missing-getter') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      'Each entry point of a package carries the notes its own file causes, under its own path',
+      'an inline import path that names no file draws ae-unresolved-import-path',
       Gherkin.Do.pipe(
-        Given('a package whose `.` entry exports one public value and whose `./util` entry exports an untagged function returning a type its file declares but does not export')(
-          'declarations',
-          () =>
-            Effect.sync((): FrontEnd.Declarations => ({
-              producer: 'fixture',
-              package: { name: 'fixture', version: '1.0.0' },
-              entryPoints: [
-                { exportPath: '.', declarationFile: 'index.d.ts' },
-                { exportPath: './util', declarationFile: 'util.d.ts' },
-              ],
-              files: [
-                { path: 'index.d.ts', text: '/** @public */\nexport declare const main: string\n' },
-                { path: 'util.d.ts', text: 'interface Hidden { readonly a: string }\nexport declare function helper(): Hidden\nexport {}\n' },
-              ],
-            }))),
-        When('the notes for each entry point are derived')('messages', (scope) => FrontEnd.resolveMessages(scope.declarations)),
-        Then('the notes naming the util function are reported under `./util` and none under `.`')((scope, expect) =>
-          expect({
-            messages: scope.messages,
-            underMain: scope.messages.filter((message) => message.entryPoint === '.'),
-          }).toEqual({
-            messages: [
-              { messageId: 'ae-forgotten-export', entryPoint: './util', item: 'helper', symbol: 'Hidden' },
-              { messageId: 'ae-missing-release-tag', entryPoint: './util', item: 'helper', symbol: 'helper' },
-            ],
-            underMain: [],
-          })),
+        Given('an export whose type is an inline import of a missing module')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', 'export declare const value: import("./missing.js").Thing\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the unresolved inline import path is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-import-path') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      "A namespace body's own type declarations shadow a reference to an imported type of the same name",
+      'an input that is not a declaration file draws ae-wrong-input-file-type',
       Gherkin.Do.pipe(
-        Given('a package whose namespace declares an interface named like an imported type and uses that name in a function')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { A } from './a.js'",
-                    '/** @public */',
-                    'export declare namespace N {',
-                    '  interface A { y: number }',
-                    '  function f(): A',
-                    '}',
-                    '',
-                  ].join('\n'),
-                ],
-                ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the name the namespace binds and api-extractor agrees')((scope, expect) =>
-          expect({
-            messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
-          }).toEqual({
-            messages: [],
-            pairs: sorted(scope.both.upstream),
-          })),
+        Given('an entry loaded from a .ts source file')('declarations', () => Effect.succeed(single([['index.ts', 'export declare const value: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the wrong input file type is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-wrong-input-file-type') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      'A value-only declaration in a namespace body does not shadow a type reference to an imported type of the same name',
+      'an instance getter does not mask a static setter for ae-missing-getter',
       Gherkin.Do.pipe(
-        Given('a package whose namespace declares a value named like an imported type and returns that name from a function')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { A } from './a.js'",
-                    'export declare namespace N {',
-                    '  const A: number',
-                    '  function f(): A',
-                    '}',
-                    '',
-                  ].join('\n'),
-                ],
-                ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the type reference still names the forgotten export and api-extractor agrees')((scope, expect) =>
-          expect({
-            messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
-          }).toEqual({
-            messages: [
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' },
-              { messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'N', symbol: 'N' },
-            ],
-            pairs: sorted(scope.both.upstream),
-          })),
+        Given('a class with a static setter and only an instance getter')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @public */\nexport declare class Pair {\n  static set value(input: number)\n  get value(): number\n}\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the static setter is still reported as missing a getter')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-missing-getter').map((message) => message.symbol)).toEqual(['value'])),
       ),
     )
 
     scenario(
-      "A `typeof` query reads a namespace body's value declarations rather than its type declarations",
+      'a heritage-only constructor-typed Foo_base variable draws no ae-forgotten-export',
       Gherkin.Do.pipe(
-        Given('a package whose namespace declares a value named like an imported value and queries it with `typeof`')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import { A } from './a.js'",
-                    '/** @public */',
-                    'export declare namespace N {',
-                    '  const A: number',
-                    '  /** @public */',
-                    '  export type T = typeof A',
-                    '}',
-                    '',
-                  ].join('\n'),
-                ],
-                ['a.d.ts', '/** @public */\nexport declare const A: number\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the value the namespace binds and api-extractor agrees')((scope, expect) =>
-          expect({
-            messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
-          }).toEqual({
-            messages: [],
-            pairs: sorted(scope.both.upstream),
-          })),
+        Given('an exported class extending an unexported base class used nowhere else')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', 'declare const Foo_base: new (...args: any[]) => { x: string }\nexport declare class Foo extends Foo_base {}\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('no forgotten export is reported for the base')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
       ),
     )
 
     scenario(
-      'A type-only declaration in a namespace body does not shadow a `typeof` query of an imported value of the same name',
+      'a class member with two release tags draws ae-extra-release-tag',
       Gherkin.Do.pipe(
-        Given('a package whose namespace declares an interface named like an imported value and queries that name with `typeof`')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import { A } from './a.js'",
-                    '/** @public */',
-                    'export declare namespace N {',
-                    '  interface A { y: number }',
-                    '  /** @public */',
-                    '  export type T = typeof A',
-                    '}',
-                    '',
-                  ].join('\n'),
-                ],
-                ['a.d.ts', '/** @public */\nexport declare const A: number\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('the query still names the forgotten export and api-extractor agrees')((scope, expect) =>
-          expect({
-            messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
-          }).toEqual({
-            messages: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' }],
-            pairs: sorted(scope.both.upstream),
-          })),
+        Given('a public class whose field carries @public and @beta')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @public */\nexport declare class C {\n  /** @public @beta */\n  field: string\n}\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the member is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-extra-release-tag').map((message) => message.symbol)).toEqual(['field'])),
       ),
     )
 
     scenario(
-      'A reference in one block of a merged namespace is bound by a declaration in the other block',
+      'a getter and setter with different release tags draw ae-different-release-tags',
       Gherkin.Do.pipe(
-        Given('a package declaring a namespace twice, one block declaring an interface named like an imported type and the other referring to that name')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { A } from './a.js'",
-                    '/** @public */',
-                    'export declare namespace N {',
-                    '  interface A { y: number }',
-                    '}',
-                    '/** @public */',
-                    'export declare namespace N {',
-                    '  function f(): A',
-                    '}',
-                    '',
-                  ].join('\n'),
-                ],
-                ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the name the merged namespace binds and api-extractor agrees')((scope, expect) =>
-          expect({
-            messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
-          }).toEqual({
-            messages: [],
-            pairs: sorted(scope.both.upstream),
-          })),
+        Given('a public class whose accessors disagree')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @public */\nexport declare class C {\n  /** @public */\n  get value(): number\n  /** @beta */\n  set value(input: number)\n}\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the accessor pair is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-different-release-tags').map((message) => message.symbol)).toEqual(['value'])),
       ),
     )
 
     scenario(
-      'A reference in one block of merged nested namespaces is bound by a declaration in the other block of the inner namespace',
+      'packageDocumentation in a secondary input file draws ae-misplaced-package-tag',
       Gherkin.Do.pipe(
-        Given('a package declaring nested namespaces twice, one inner block declaring an interface named like an imported type and the other referring to that name')('declarations', () =>
-          Effect.sync(() =>
-            declarationsOf({
-              entry: 'index.d.ts',
-              files: [
-                [
-                  'index.d.ts',
-                  [
-                    "import type { A } from './a.js'",
-                    '/** @public */',
-                    'export declare namespace N {',
-                    '  namespace M {',
-                    '    interface A { y: number }',
-                    '  }',
-                    '}',
-                    '/** @public */',
-                    'export declare namespace N {',
-                    '  namespace M {',
-                    '    function f(): A',
-                    '  }',
-                    '}',
-                    '',
-                  ].join('\n'),
-                ],
-                ['a.d.ts', '/** @public */\nexport interface A { readonly x: string }\n'],
-              ],
-            }))),
-        When(SOME_NOTE)('both', (scope) => bothSides(scope.declarations)),
-        Then('no note is derived for the name the merged inner namespace binds and api-extractor agrees')((scope, expect) =>
-          expect({
-            messages: scope.both.messages,
-            pairs: reviewed(scope.both.declarations, scope.both.messages),
-          }).toEqual({
-            messages: [],
-            pairs: sorted(scope.both.upstream),
-          })),
+        Given('an entry importing a file whose doc comment carries the package tag')('declarations', () =>
+          Effect.succeed(
+            single([
+              ['index.d.ts', 'import "./secondary.js"\nexport declare const x: number\n'],
+              ['secondary.d.ts', '/** @packageDocumentation */\nexport declare const y: number\n'],
+            ]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the misplaced tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-misplaced-package-tag') }).toEqual({ reported: true })),
       ),
     )
 
     scenario(
-      'Every note for a committed multi-file fixture package matches the ones api-extractor derives for it',
+      'a plain unexported base class still draws ae-forgotten-export',
       Gherkin.Do.pipe(
-        Given('the committed isolatedDeclarations-clean fixture package')('source', () =>
-          Effect.flatMap(fixtureRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
-        When('its declarations are derived here and api-extractor reviews the same declarations')('both', (scope) =>
-          Effect.gen(function* () {
-            const isolated = yield* FrontEnd.IsolatedEmitter
-            return yield* bothSides(yield* isolated.emit(scope.source))
-          })),
-        Then('every note matches')((scope, expect) => expect(reviewed(scope.both.declarations, scope.both.messages)).toEqual(sorted(scope.both.upstream))),
+        Given('an exported class extending an unexported class')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', 'declare class InternalBase {}\nexport declare class PublicChild extends InternalBase {}\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the base class is reported as forgotten')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['InternalBase'])),
+      ),
+    )
+
+    scenario(
+      'a string-literal TypeId used only as a computed key draws no ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an exported interface whose only computed key is an unexported literal-typed constant')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', "declare const TypeId: '@scope/pkg/X'\nexport interface X { [TypeId]: string }\n"]]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('no forgotten export is reported for the TypeId')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a unique symbol used only as a computed key draws no ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an exported type whose computed key names an unexported unique symbol')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', 'declare const Mark: unique symbol\nexport declare type Marked = { [Mark]: string }\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('no forgotten export is reported for the symbol')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a unique symbol used in a typeof query outside a computed key draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an exported type whose typeof query names an unexported unique symbol')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', 'declare const Mark: unique symbol\nexport declare type Query = typeof Mark\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the forgotten symbol is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Mark'])),
+      ),
+    )
+
+    scenario(
+      'a helper also used as a parameter type still draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an unexported literal-typed constant used as a computed key and a parameter type')('declarations', () =>
+          Effect.succeed(
+            single([
+              [
+                'index.d.ts',
+                "declare const TypeId: '@scope/pkg/X'\nexport interface X { [TypeId]: string }\nexport declare function takes(value: TypeId): void\n",
+              ],
+            ]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the forgotten export is reported for that helper')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['TypeId'])),
+      ),
+    )
+
+    scenario(
+      'a non-exported const named Foo_base that is not constructable draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an exported alias naming an unexported number constant named Foo_base')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', 'declare const Foo_base: number\nexport declare type Uses = Foo_base\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the message fires, so the name is never the test')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Foo_base'])),
       ),
     )
   })

@@ -13,17 +13,33 @@ const withTypes = (exports: Record<string, ExportEntry>): Record<string, ExportE
   return { ...exports, '.': { ...conditions, types, ...(defaultEntry === undefined ? {} : { default: defaultEntry }) } }
 }
 
-export default defineConfig({
-  ...quietBuild,
-  entry: { mod: './src/mod.ts' },
-  format: 'esm',
-  dts: true,
-  tsconfig: './tsconfig.build.json',
-  outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
-  deps: { onlyBundle: false },
-  define: { 'import.meta.vitest': 'undefined' },
-  exports: {
-    devExports: '@systemfsoftware/source',
-    customExports: withTypes,
+const bundled = ['@microsoft/tsdoc', '@microsoft/tsdoc-config', '@microsoft/tsdoc/lib/beta/DeclarationReference.js']
+
+export default defineConfig([
+  {
+    ...quietBuild,
+    entry: { mod: './src/mod.ts' },
+    format: 'esm',
+    dts: true,
+    tsconfig: './tsconfig.build.json',
+    outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
+    deps: { onlyBundle: false, alwaysBundle: bundled },
+    define: { 'import.meta.vitest': 'undefined' },
+    exports: {
+      devExports: '@systemfsoftware/source',
+      customExports: withTypes,
+      inlinedDependencies: false,
+    },
   },
-})
+  {
+    ...quietBuild,
+    entry: { cli: './src/cli.ts' },
+    format: 'esm',
+    dts: false,
+    tsconfig: './tsconfig.json',
+    outExtensions: () => ({ js: '.mjs' }),
+    deps: { onlyBundle: false, alwaysBundle: bundled },
+    define: { 'import.meta.vitest': 'undefined' },
+    exports: false,
+  },
+])

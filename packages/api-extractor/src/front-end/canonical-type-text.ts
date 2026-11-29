@@ -60,12 +60,16 @@ export type Naming = {
   readonly localNameOf: (file: string, localName: string, declarations: ReadonlyArray<Declaration>) => Effect.Effect<string>
 }
 
+import type { TSDocConfiguration } from '@microsoft/tsdoc'
+
 export type TypeContext = {
   readonly graph: DeclarationGraph
   readonly file: string
   readonly naming: Naming
   readonly namesInScope: HashSet.HashSet<string>
   readonly valuesInScope: HashSet.HashSet<string>
+  readonly tsdocConfiguration: TSDocConfiguration | undefined
+  readonly enumMemberOrder: 'by-name' | 'preserve'
 }
 
 const withNamesInScope = (context: TypeContext, names: ReadonlyArray<string>): TypeContext => ({
