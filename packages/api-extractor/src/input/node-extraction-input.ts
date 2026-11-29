@@ -325,7 +325,7 @@ const typesVersionsPathOf = (typesVersions: Schema.Json | undefined): Option.Opt
 const TSDOC_METADATA_HINTS: ReadonlyArray<(manifest: JsonObject) => Option.Option<string>> = [
   (manifest) => stringAt(manifest, 'tsdocMetadata'),
   (manifest) => Option.flatMap(valueAt(manifest, 'exports'), exportsTypesPath),
-  (manifest) => typesVersionsPathOf(Option.getOrUndefined(valueAt(manifest, 'typesVersions'))),
+  (manifest) => valueAt(manifest, 'typesVersions').pipe(Option.getOrUndefined, typesVersionsPathOf),
   (manifest) => Option.orElse(stringAt(manifest, 'types'), () => stringAt(manifest, 'typings')),
   (manifest) => stringAt(manifest, 'main'),
 ]

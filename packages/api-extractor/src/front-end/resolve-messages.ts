@@ -1010,7 +1010,7 @@ const PACKAGE_TAG_PATTERN = /@packageDocumentation(?![\w-])/i
 const firstLineOf = (value: string): string => value.trim().split('\n')[0] ?? ''
 
 const misplacedPackageTagMessages = (graph: DeclarationGraph, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
-  Arr.fromIterable(HashMap.values(graph.files)).flatMap((fileScope) => {
+  graph.files.pipe(HashMap.values, Arr.fromIterable).flatMap((fileScope) => {
     const docComments = fileScope.comments.filter(isDocComment)
     const allowedFirst = fileScope.path === entry.declarationFile ? 1 : 0
     return docComments
@@ -1036,7 +1036,7 @@ const configuredWrongInputMessages = (entry: EntryDeclaration) => (configured: s
   hasDeclarationSuffix(configured) ? [] : [messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, configured)]
 
 const graphWrongInputMessages = (graph: DeclarationGraph, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
-  Arr.fromIterable(HashMap.keys(graph.files))
+  graph.files.pipe(HashMap.keys, Arr.fromIterable)
     .filter((file) => !hasDeclarationSuffix(file))
     .map((file) => messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, file))
 
