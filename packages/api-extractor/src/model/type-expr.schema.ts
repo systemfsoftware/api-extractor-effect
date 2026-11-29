@@ -1,5 +1,5 @@
 import { Array as Arr, Order, Schema } from 'effect'
-import { canonicalKey, type Json } from '../canonical-json.schema.ts'
+import { canonicalKey, type Json } from '../canonical-json.schema.js'
 
 const KEYWORD_NAMES = [
   'any',

@@ -3,9 +3,9 @@ import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Arbitrary, Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { Models, ProbeReport, type ProbeResult } from '../models.schema.ts'
-import { outputsOf } from '../outputs.ts'
-import { jsonText } from './__fixtures__/json-text.ts'
+import { Models, ProbeReport, type ProbeResult } from '../models.schema.js'
+import { outputsOf } from '../outputs.js'
+import { jsonText } from './__fixtures__/json-text.js'
 
 interface Environment {
   readonly LC_ALL: string
@@ -35,14 +35,18 @@ const environmentsFor = (elsewhere: string): ReadonlyArray<Environment> => [
   { LC_ALL: 'de_DE.UTF-8', TZ: 'America/Los_Angeles', cwd: elsewhere, expectLocale: 'de' },
 ]
 
-const runProbe = (environment: Environment, input: string, probePath: string) =>
+const runProbe = (environment: Environment, input: string, probePath: string, resolverPath: string) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const command = ChildProcess.make(process.execPath, ['--conditions=@systemfsoftware/source', probePath], {
-      cwd: environment.cwd,
-      env: { ...inheritedEnv, LC_ALL: environment.LC_ALL, TZ: environment.TZ },
-      stdin: Stream.encodeText(Stream.make(input)),
-    })
+    const command = ChildProcess.make(
+      process.execPath,
+      ['--import', resolverPath, '--conditions=@systemfsoftware/source', probePath],
+      {
+        cwd: environment.cwd,
+        env: { ...inheritedEnv, LC_ALL: environment.LC_ALL, TZ: environment.TZ },
+        stdin: Stream.encodeText(Stream.make(input)),
+      },
+    )
     const handle = yield* spawner.spawn(command)
     const stdout = yield* Stream.decodeText(handle.stdout).pipe(Stream.mkString)
     const exitCode = yield* handle.exitCode
@@ -87,13 +91,14 @@ Feature('Locale-independent API model bytes')
             const path = yield* Path.Path
             const elsewhere = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'api-extractor-locale-' })
             const probePath = yield* path.fromFileUrl(new URL('../probe.ts', import.meta.url))
+            const resolverPath = yield* path.fromFileUrl(new URL('../register-ts-source-imports.ts', import.meta.url))
             const environments = environmentsFor(elsewhere)
             const runs = yield* Effect.forEach(scope.sample, (models) => {
               const input = jsonText(models.map(ApiModel.encode))
               const expected = outputsOf(models)
               return Effect.forEach(
                 environments,
-                (environment) => Effect.map(runProbe(environment, input, probePath), (result) => ({ environment, expected, result })),
+                (environment) => Effect.map(runProbe(environment, input, probePath, resolverPath), (result) => ({ environment, expected, result })),
                 { concurrency: ENVIRONMENT_COUNT },
               )
             })

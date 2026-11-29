@@ -1,5 +1,5 @@
 import { Function, Schema } from 'effect'
-import { TypeExpr } from '../model/type-expr.schema.ts'
+import { TypeExpr } from '../model/type-expr.schema.js'
 
 /** Where a type sits relative to the consumer: produced (`out`), consumed (`in`), or both. */
 export const Position: Schema.Literals<readonly ['in', 'out', 'both']> = Schema.Literals(['in', 'out', 'both'])

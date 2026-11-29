@@ -1,6 +1,6 @@
 import { Array as Arr, Cause, Exit, Order, Schema } from 'effect'
-import { canonicalKey, type Json } from '../canonical-json.schema.ts'
-import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.ts'
+import { canonicalKey, type Json } from '../canonical-json.schema.js'
+import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
 /** The model's wire version. Any change to the model schema bumps it. */
 export const ModelVersion: Schema.Literal<2> = Schema.Literal(2)

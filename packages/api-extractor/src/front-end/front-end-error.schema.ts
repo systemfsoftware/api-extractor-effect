@@ -1,5 +1,5 @@
 import { type Cause, Match, Schema } from 'effect'
-import { Diagnostic, type Note, type Reported } from './declarations.schema.ts'
+import { Diagnostic, type Note, type Reported } from './declarations.schema.js'
 
 type DiagnosticsFields = { readonly diagnostics: Schema.$Array<typeof Diagnostic> }
 

@@ -26,7 +26,7 @@ import type {
   TSTypeParameterDeclaration,
   TSTypeParameterInstantiation,
 } from 'oxc-parser'
-import { normaliseType, type KeywordName, type Member, type Parameter, type Signature, type TypeExpr, type TypeParameter } from '../model/type-expr.schema.ts'
+import { normaliseType, type KeywordName, type Member, type Parameter, type Signature, type TypeExpr, type TypeParameter } from '../model/type-expr.schema.js'
 import {
   expressionPath,
   importSegments,
@@ -38,9 +38,9 @@ import {
   typeParameterNames,
   TypePrinting,
   type TypeContext,
-} from './canonical-type-text.ts'
-import { refuse } from './declaration-graph.ts'
-import { UnsupportedDeclaration } from './front-end-error.schema.ts'
+} from './canonical-type-text.js'
+import { refuse } from './declaration-graph.js'
+import { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 const { bindingName, canonicalTypeText, inValueSpace, referenceTargetFor, withNamesInScope } = TypePrinting
 

@@ -38,8 +38,8 @@ import type {
   TSTypeReference,
   TemplateElement,
 } from 'oxc-parser'
-import { jsonText } from '../canonical-json.schema.ts'
-import { KeywordName } from '../model/type-expr.schema.ts'
+import { jsonText } from '../canonical-json.schema.js'
+import { KeywordName } from '../model/type-expr.schema.js'
 import {
   type Declaration,
   type DeclarationGraph,
@@ -48,8 +48,8 @@ import {
   refuse,
   resolveFile,
   resolveName,
-} from './declaration-graph.ts'
-import { UnsupportedDeclaration } from './front-end-error.schema.ts'
+} from './declaration-graph.js'
+import { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 export type ReferenceTarget = {
   readonly name: string

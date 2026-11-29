@@ -1,6 +1,6 @@
 import { Function, Match, Schema } from 'effect'
-import { canonicalKey } from '../canonical-json.schema.ts'
-import type { KeywordName, TypeExpr } from '../model/type-expr.schema.ts'
+import { canonicalKey } from '../canonical-json.schema.js'
+import type { KeywordName, TypeExpr } from '../model/type-expr.schema.js'
 
 /** How a type moved: it admits more values, fewer, or neither. */
 export const Direction: Schema.Literals<readonly ['widened', 'narrowed', 'changed']> = Schema.Literals(['widened', 'narrowed', 'changed'])

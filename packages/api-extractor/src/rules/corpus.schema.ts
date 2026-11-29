@@ -1,8 +1,8 @@
 import { Array as Arr, Cause, Exit, Function, Option, Order, Schema } from 'effect'
-import type { Json } from '../canonical-json.schema.ts'
-import { type Change, ChangeKind } from '../diff/change.schema.ts'
-import { Direction } from '../diff/direction.schema.ts'
-import { ChannelType, Position } from '../diff/position.schema.ts'
+import type { Json } from '../canonical-json.schema.js'
+import { type Change, ChangeKind } from '../diff/change.schema.js'
+import { Direction } from '../diff/direction.schema.js'
+import { ChannelType, Position } from '../diff/position.schema.js'
 
 export const Bump: Schema.Literals<readonly ['none', 'patch', 'minor', 'major']> = Schema.Literals(['none', 'patch', 'minor', 'major'])
 export type Bump = typeof Bump.Type

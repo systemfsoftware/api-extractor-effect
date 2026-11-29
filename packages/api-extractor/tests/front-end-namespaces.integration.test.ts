@@ -1,6 +1,6 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, Layer } from 'effect'
-import { builtOf, declarations, itemOf } from './__fixtures__/declarations.ts'
+import { builtOf, declarations, itemOf } from './__fixtures__/declarations.js'
 
 const Feature = makeFeature({ it })
 

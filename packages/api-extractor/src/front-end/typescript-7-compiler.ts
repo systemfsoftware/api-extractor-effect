@@ -3,12 +3,12 @@ import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { API, DiagnosticCategory, type Diagnostic as ApiDiagnostic, type Program } from 'typescript/unstable/async'
 import typescriptManifest from 'typescript/package.json' with { type: 'json' }
-import { canonicalJson } from '../canonical-json.schema.ts'
-import { closeDeclarations, entryPointDeclarations, missingEntryDeclarations, relativeWithin, sharedDeclarations, type EntryDeclaration, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.ts'
-import { CompilerEmitter, type CompilerEmitterId, type DeclarationEmitter } from './declaration-emitter.service.ts'
-import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.ts'
-import { CompilerRejected, UnsupportedDeclaration } from './front-end-error.schema.ts'
-import { isDeclarationFile, readPackageFile } from './package-file.ts'
+import { canonicalJson } from '../canonical-json.schema.js'
+import { closeDeclarations, entryPointDeclarations, missingEntryDeclarations, relativeWithin, sharedDeclarations, type EntryDeclaration, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.js'
+import { CompilerEmitter, type CompilerEmitterId, type DeclarationEmitter } from './declaration-emitter.service.js'
+import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.js'
+import { CompilerRejected, UnsupportedDeclaration } from './front-end-error.schema.js'
+import { isDeclarationFile, readPackageFile } from './package-file.js'
 
 export const TYPESCRIPT_PRODUCER: string = `typescript@${typescriptManifest.version}`
 

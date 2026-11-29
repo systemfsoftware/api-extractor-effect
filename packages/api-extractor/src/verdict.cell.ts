@@ -1,12 +1,12 @@
 import { Sandwich } from '@systemfsoftware/effect-cell-types'
 import { Effect } from 'effect'
-import { canonicalJson } from './canonical-json.schema.ts'
-import { judgeSurfaces } from './judge-surfaces.workflow.ts'
-import type { ApiModel } from './model/api-model.schema.ts'
-import type { RuleCorpus } from './rules/corpus.schema.ts'
-import { defaultCorpus } from './rules/default-corpus.ts'
-import { RuleCorpusRejected, SurfaceRejected, type Verdict } from './verdict.schema.ts'
-import { ENGINE } from './version.ts'
+import { canonicalJson } from './canonical-json.schema.js'
+import { judgeSurfaces } from './judge-surfaces.workflow.js'
+import type { ApiModel } from './model/api-model.schema.js'
+import type { RuleCorpus } from './rules/corpus.schema.js'
+import { defaultCorpus } from './rules/default-corpus.js'
+import { RuleCorpusRejected, SurfaceRejected, type Verdict } from './verdict.schema.js'
+import { ENGINE } from './version.js'
 
 /** Two encoded surfaces of one package, and the corpus to judge them by (the shipped one when absent). */
 export type VerdictInput = {

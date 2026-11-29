@@ -1,7 +1,7 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { ApiModel, Verdict } from '@systemfsoftware/api-extractor'
 import { Array as Arr, Effect, Layer, Option, Result } from 'effect'
-import { decodeVerdict, effect, empty, functionItem, ref, rootedWith, signature, union, withEntryPoints, withExport } from './__fixtures__/surfaces.ts'
+import { decodeVerdict, effect, empty, functionItem, ref, rootedWith, signature, union, withEntryPoints, withExport } from './__fixtures__/surfaces.js'
 
 type Model = ApiModel.ApiModel
 type Item = ApiModel.ApiItem

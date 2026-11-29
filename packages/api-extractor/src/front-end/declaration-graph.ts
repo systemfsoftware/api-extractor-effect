@@ -22,8 +22,8 @@ import {
   type VariableDeclarator,
   Visitor,
 } from 'oxc-parser'
-import type { DeclarationFile, Declarations, SourceEntryPoint } from './declarations.schema.ts'
-import { UnsupportedDeclaration } from './front-end-error.schema.ts'
+import type { DeclarationFile, Declarations, SourceEntryPoint } from './declarations.schema.js'
+import { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 const RELATIVE_SPECIFIER = /^\.\.?(\/|$)/
 const SCRIPT_EXTENSION = /\.(?:d\.)?([mc]?)[tj]sx?$/

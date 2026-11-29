@@ -9,8 +9,8 @@
   },
   "scripts": {
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
-    "typecheck": "tsc --noEmit",
-    "profile": "node --conditions=@systemfsoftware/source profile.ts"
+    "typecheck": "tsc -b",
+    "profile": "node --import ./register-ts-source-imports.ts --conditions=@systemfsoftware/source profile.ts"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
