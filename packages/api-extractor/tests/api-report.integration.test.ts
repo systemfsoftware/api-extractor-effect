@@ -63,6 +63,50 @@ const modelOf = (): ApiModel.ApiModel => ({
   ],
 })
 
+const membersModelOf = (): ApiModel.ApiModel => ({
+  schemaVersion: 3,
+  producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
+  package: { name: 'fixture', version: '1.0.0' },
+  entryPoints: [
+    {
+      path: '.',
+      items: [
+        {
+          kind: 'class',
+          name: 'Ordered',
+          abstract: false,
+          releaseTag: 'public',
+          canonicalReference: 'fixture!Ordered:class',
+          typeParameters: [],
+          extends: [],
+          implements: [],
+          members: [
+            { kind: 'property', name: 'zeta', optional: false, readonly: false, releaseTag: 'public', type: { kind: 'keyword', name: 'string' } },
+            { kind: 'property', name: '_private', optional: false, readonly: false, releaseTag: 'public', type: { kind: 'keyword', name: 'number' } },
+            { kind: 'property', name: 'Alpha', optional: false, readonly: false, releaseTag: 'public', type: { kind: 'keyword', name: 'boolean' } },
+          ],
+        },
+        {
+          kind: 'interface',
+          name: 'Members',
+          releaseTag: 'public',
+          canonicalReference: 'fixture!Members:interface',
+          typeParameters: [],
+          extends: [],
+          members: [
+            { kind: 'property', name: 'zeta', optional: false, readonly: false, releaseTag: 'public', type: { kind: 'keyword', name: 'string' } },
+            { kind: 'property', name: '_private', optional: false, readonly: false, releaseTag: 'public', type: { kind: 'keyword', name: 'number' } },
+            { kind: 'property', name: 'Alpha', optional: false, readonly: false, releaseTag: 'public', type: { kind: 'keyword', name: 'boolean' } },
+          ],
+        },
+      ],
+      locals: [],
+    },
+  ],
+})
+
+const membersReportOf = (): string => FrontEnd.formatApiReport({ model: membersModelOf(), variant: 'complete' })
+
 const reportOf = (variant: FrontEnd.ReportVariant, extra: { readonly includeForgottenExports?: boolean; readonly warnings?: ReadonlyArray<{ readonly item: string; readonly text: string }> } = {}) =>
   FrontEnd.formatApiReport({ model: modelOf(), variant, ...extra })
 
@@ -139,6 +183,23 @@ Feature('Formatting the API report')
             warningPresent: scope.report.includes('    // Warning: The method is deprecated.'),
             warningBeforeMethod: scope.report.indexOf('// Warning: The method is deprecated.') < scope.report.indexOf('m(): void;'),
           }).toEqual({ warningPresent: true, warningBeforeMethod: true })),
+      ),
+    )
+
+    scenario(
+      'class and interface members are sorted by name ignoring a leading underscore',
+      Gherkin.Do.pipe(
+        Given('a class and an interface whose members are zeta, _private and Alpha')('nothing', () => Effect.void),
+        When('the report is formatted')('report', () => Effect.sync(membersReportOf)),
+        Then('both containers list Alpha, _private, zeta')((scope, expect) => {
+          const positions = ['Alpha', '_private', 'zeta'].map((name) => scope.report.indexOf(`    ${name}:`))
+          const counts = ['Alpha', '_private', 'zeta'].map((name) => scope.report.split(`    ${name}:`).length - 1)
+          const [alpha, privateMember, zeta] = positions
+          return expect({
+            ordered: (alpha ?? -1) < (privateMember ?? -1) && (privateMember ?? -1) < (zeta ?? -1),
+            twice: counts.every((count) => count === 2),
+          }).toEqual({ ordered: true, twice: true })
+        }),
       ),
     )
 
