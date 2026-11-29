@@ -116,3 +116,6 @@ export type TagPair = typeof tagPair.Type
 
 export const tagDraw = Schema.Tuple([Relation, Schema.Array(Schema.String), Schema.Array(Schema.String), Placement])
 export type TagDraw = typeof tagDraw.Type
+
+export const swapDirection = Schema.Literals(['removed', 'added'])
+export type SwapDirection = typeof swapDirection.Type

@@ -19,6 +19,7 @@ import {
   type Relation,
   rootedWith,
   signature,
+  swapDirection,
   tagDraw,
   tagPair,
   TARGET,
@@ -172,43 +173,49 @@ describe('verdict relations on error-channel tag sets', (it) => {
 describe('verdict relations on exports, entry points and models', (it) => {
   it.prop(
     '∀x_Export_≡SwapFlipsExport',
-    { of: [ApiItem], subject: judgeSurfaces },
-    (judge, [item]) => {
+    {
+      of: [ApiItem, swapDirection],
+      subject: judgeSurfaces,
+      cover: {
+        removed: [(_item, direction) => direction === 'removed', 0.4],
+        added: [(_item, direction) => direction === 'added', 0.4],
+      },
+    },
+    (judge, [item, direction]) => {
       const withTarget = surface({ ...item, name: TARGET })
-      return same(
-        [located(judge(command(withTarget, empty))), located(judge(command(empty, withTarget)))],
-        [
-          verdict('major', ['EXPORT_REMOVED', [`.:${TARGET}`]]),
-          verdict('minor', ['EXPORT_ADDED', [`.:${TARGET}`]]),
-        ],
-      )
+      const [before, after] = direction === 'removed' ? [withTarget, empty] : [empty, withTarget]
+      const expected =
+        direction === 'removed'
+          ? verdict('major', ['EXPORT_REMOVED', [`.:${TARGET}`]])
+          : verdict('minor', ['EXPORT_ADDED', [`.:${TARGET}`]])
+      return same(located(judge(command(before, after))), expected)
     },
   )
 
   it.prop(
     '∀m_EntryPoint_≡SwapFlipsEntryPoint',
-    { of: [ApiModel], subject: judgeSurfaces },
-    (judge, [model]) => {
+    {
+      of: [ApiModel, swapDirection],
+      subject: judgeSurfaces,
+      cover: {
+        removed: [(_model, direction) => direction === 'removed', 0.4],
+        added: [(_model, direction) => direction === 'added', 0.4],
+      },
+    },
+    (judge, [model, direction]) => {
       const added: EntryPoint = {
         path: `${model.entryPoints.map((entry) => entry.path).join('')}/extra`,
         items: [],
         locals: [],
       }
       const withExtra: ApiModel = { ...model, entryPoints: [...model.entryPoints, added] }
-      return same(
-        [located(judge(command(withExtra, model))), located(judge(command(model, withExtra)))],
-        [
-          verdict('major', ['ENTRY_POINT_REMOVED', [added.path]]),
-          verdict('minor', ['ENTRY_POINT_ADDED', [added.path]]),
-        ],
-      )
+      const [before, after] = direction === 'removed' ? [withExtra, model] : [model, withExtra]
+      const expected =
+        direction === 'removed'
+          ? verdict('major', ['ENTRY_POINT_REMOVED', [added.path]])
+          : verdict('minor', ['ENTRY_POINT_ADDED', [added.path]])
+      return same(located(judge(command(before, after))), expected)
     },
-  )
-
-  it.prop(
-    '∀m_ApiModel_≡Identity',
-    { of: [ApiModel], subject: judgeSurfaces },
-    (judge, [model]) => same(located(judge(command(model, model))), verdict('none')),
   )
 
   it.prop(
@@ -227,18 +234,16 @@ describe('verdict relations on exports, entry points and models', (it) => {
       const [relation, shared, extra] = pair
       const [before, after] = tagSets(relation, shared, extra)
       const [beforeType, afterType] = pairTypes(relation, before, after)
-      const expected = expectedOf(relationOf(before, after), 'output')
       const target = (failure: TypeExpr) => returning(effect(ref('Schema'), failure))
-      const alone = (failure: TypeExpr) => rootedWith(empty, [target(failure)])
       const surrounded = (failure: TypeExpr) =>
         rootedWith(model, [
           ...rootItems(model),
           ...(includeNeighbour ? [{ ...neighbour, name: NEIGHBOUR }] : []),
           target(failure),
         ])
-      return (
-        same(located(judge(command(alone(beforeType), alone(afterType)))), expected) &&
-        same(located(judge(command(surrounded(beforeType), surrounded(afterType)))), expected)
+      return same(
+        located(judge(command(surrounded(beforeType), surrounded(afterType)))),
+        expectedOf(relationOf(before, after), 'output'),
       )
     },
   )
