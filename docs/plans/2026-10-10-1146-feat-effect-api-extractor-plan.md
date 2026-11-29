@@ -233,7 +233,7 @@ Each requirement names the Done item it serves.
   - `timeout-minutes: 10`, `max-seconds: 600`, `plan-timeout-minutes: 10`;
   - no `dry-run`, so every package is planned.
 
-  The caller grants `contents: read` and `actions: read`, the record listing needs both. The `sfs-deps`, `host-bytes` and `host-compare` jobs stay caller jobs (KTD12). The planned test jobs replace PR1's `Product tests` job. `ci.yml` also accepts `workflow_dispatch`, which `release.yml` needs. Governs R6, R22.
+  The caller grants `contents: read` and `actions: read`, the record listing needs both. The `sfs-deps` job stays a caller job (KTD12); the `host-bytes` and `host-compare` jobs were deleted with R6. The planned test jobs replace PR1's `Product tests` job. `ci.yml` also accepts `workflow_dispatch`, which `release.yml` needs. Governs R6, R22.
 - KTD19. **Releases go through thin callers of pnpm-release-management at `b9b4a1d48c`.** Both callers pin a SHA, never `@main`.
   - `release.yml` runs on push to `main` with `ci-workflow: ci.yml`. It grants `actions`, `contents` and `pull-requests` write. It calls `release.yml@b9b4a1d48c`.
   - `changeset-check.yml` runs on pull requests with `devshell: true`, because the lockfile names `file:.sfs-deps` tarballs. It grants `contents: read` and `pull-requests: read`, as pnpm-release-management's own `changeset.yml` caller does.
@@ -440,7 +440,6 @@ PR1 and PR2 units are implementation-ready; PR3-PR6 are scoped here and refined 
 |---|---|---|
 | Flake | `nix build .#checks.x86_64-linux.consumer-store` and `nix build .#sfs-deps`, in CI | R3, KTD2 |
 | Product tests | `pnpm test` (Node 24) on the PR head, in CI, installed from the flake's `.sfs-deps` | R5, R6, R7, R10-R13 |
-| Host bytes | `host-compare`: `cmp` of the x86_64 and arm64 `apps/api-extractor-e2e/host-digest.ts` outputs, in CI | R5, R6 |
 | Typecheck (local until O1) | `pnpm typecheck` | R7, R10 (schema and stamp types) |
 | Immutable core | review of the diff: no `let`, no mutation of shared values in `src`; the only classes are Effect Schema tagged classes and errors (immutable values the cell contract requires) | R19 |
 | Packs | CE pack resolver: 4 roots, 0 errors | R4 |
