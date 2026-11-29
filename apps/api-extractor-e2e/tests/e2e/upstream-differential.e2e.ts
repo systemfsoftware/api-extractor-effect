@@ -411,7 +411,7 @@ Feature('Extracting the API surface of a package')
       Gherkin.Do.pipe(
         Given('a package whose source compiles to declarations')('root', () => fixture('upstream-differential-')),
         When('the extractor writes the report and the public declarations')('outputs', (scope) => outputsOf(scope.root)),
-        Then('the report matches the reference report and the public names are the seven public declarations')((scope, expect) =>
+        Then('the report matches the reference report and the public names are the nine public declarations')((scope, expect) =>
           expect({
             upstreamSucceeded: scope.outputs.upstreamSucceeded,
             reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,

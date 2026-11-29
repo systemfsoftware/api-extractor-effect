@@ -33,7 +33,7 @@ const ProbeResult: Schema.Codec<ProbeResult> = Schema.Struct({
 const ProbeReport = Schema.fromJsonString(ProbeResult)
 
 const LocaleFixture = Schema.Struct({
-  samples: Schema.Array(
+  samples: Schema.NonEmptyArray(
     Schema.Struct({
       input: Schema.Unknown,
       expected: Schema.Array(Schema.String),
@@ -59,7 +59,7 @@ const runProbe = (environment: Environment, input: string, probePath: string, re
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const command = ChildProcess.make(
       process.execPath,
-      ['--import', resolverPath, '--conditions=@systemfsoftware/source', probePath],
+      ['--import', resolverPath, probePath],
       {
         cwd: environment.cwd,
         env: { ...inheritedEnv, LC_ALL: environment.LC_ALL, TZ: environment.TZ },
