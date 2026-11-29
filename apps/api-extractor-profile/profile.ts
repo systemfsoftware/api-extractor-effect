@@ -1,5 +1,5 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node'
-import { type ApiModel, FrontEnd, Json } from '@systemfsoftware/api-extractor'
+import { type ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Array as Arr, Duration, Effect, FileSystem, Layer, Option, Order, Path, Result, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -8,6 +8,10 @@ import os from 'node:os'
 import { parseSync } from 'oxc-parser'
 import { isolatedDeclarationSync } from 'oxc-transform'
 import ts59 from 'typescript-5.9'
+
+const JsonText: Schema.Codec<Schema.Json, string> = Schema.fromJsonString(Schema.Json, { space: 2 })
+
+const jsonText = (value: Schema.Json): Result.Result<string, Schema.SchemaError> => Schema.encodeResult(JsonText)(value)
 
 const WARM_RUNS = 5
 const require = createRequire(import.meta.url)
@@ -81,7 +85,7 @@ const readManifest = (root: string) =>
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const text = yield* fileSystem.readFileString(path.join(root, 'package.json'))
-    const json = yield* Schema.decodeUnknownEffect(Json.CanonicalJson)(text)
+    const json = yield* Schema.decodeUnknownEffect(JsonText)(text)
     return yield* Schema.decodeUnknownEffect(Manifest)(json)
   })
 
@@ -161,7 +165,7 @@ const writeDerivedConfig = (tsconfig: string, workspaceRoot: string, outDir: str
     const readConfigFile = (fileName: string): string | undefined => ts59.sys.readFile(fileName)
     const parsed = ts59.parseJsonConfigFileContent(ts59.readConfigFile(tsconfig, readConfigFile).config, ts59.sys, path.dirname(tsconfig), undefined, tsconfig)
     const derived = path.join(outDir, 'tsconfig.json')
-    const text = yield* Effect.fromResult(Json.canonicalJson({
+    const text = yield* Effect.fromResult(jsonText({
       extends: tsconfig,
       compilerOptions: {
         noEmit: false,
@@ -427,7 +431,7 @@ const markdownOf = (report: Report): Result.Result<string, Schema.SchemaError> =
     `| ${item.name} | ${item.origin} | ${item.sourceFiles} | ${item.clean['oxc-transform'].diagnostics} | ${item.clean.transpileDeclaration.diagnostics} | ${item.clean['tsc --isolatedDeclarations'].diagnostics} | ${PHASES.map((phase) => item.phases[phase].warmMedianMs).join(' | ')} | ${item.divergence.differing}/${item.divergence.compared} | ${item.divergence.missing} | ${item.frontEnd.route} | ${item.frontEnd.outcome} |`
   )
   const totals = `| **total** | | ${report.packages.reduce((sum, item) => sum + item.sourceFiles, 0)} | | | | ${PHASES.map((phase) => report.totals[phase]).join(' | ')} | ${report.packages.reduce((sum, item) => sum + item.divergence.differing, 0)}/${report.packages.reduce((sum, item) => sum + item.divergence.compared, 0)} | ${report.packages.reduce((sum, item) => sum + item.divergence.missing, 0)} | | |`
-  return Result.map(Json.canonicalJson(Object.fromEntries(Object.entries(report).filter(([key]) => key !== 'packages'))), (summary) =>
+  return Result.map(jsonText(Object.fromEntries(Object.entries(report).filter(([key]) => key !== 'packages'))), (summary) =>
     [
       '# Front-end phase profile',
       '',
@@ -469,7 +473,7 @@ const program = Effect.gen(function* () {
     totals: Object.fromEntries(PHASES.map((phase) => [phase, total(packages, phase, 'warmMedianMs')])),
     packages,
   }
-  yield* fileSystem.writeFileString(`${outputArgument}.json`, yield* Effect.fromResult(Json.canonicalJson(report)))
+  yield* fileSystem.writeFileString(`${outputArgument}.json`, yield* Effect.fromResult(jsonText(report)))
   yield* fileSystem.writeFileString(`${outputArgument}.md`, yield* Effect.fromResult(markdownOf(report)))
 })
 

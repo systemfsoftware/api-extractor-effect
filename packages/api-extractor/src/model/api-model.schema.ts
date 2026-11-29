@@ -1,5 +1,4 @@
-import { Array as Arr, Order, Schema } from 'effect'
-import { canonicalJsonOf, canonicalKey } from '../canonical-json.schema.js'
+import { Array as Arr, Order, Result, Schema } from 'effect'
 import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
 import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
@@ -171,11 +170,16 @@ export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({
   ).check(uniqueBy('entry points', (entry: { readonly path: string }) => entry.path)),
 })
 
+const ApiItemText: Schema.Codec<ApiItem, string> = Schema.fromJsonString(ApiItem)
+
+/** An item's structural identity: its JSON text. */
+export const itemKey = (item: ApiItem): string => Result.getOrThrow(Schema.encodeResult(ApiItemText)(item))
+
 /** By name; items sharing a name (a value beside a type) by kind, then by content, so input order never shows. */
 const itemOrder: Order.Order<ApiItem> = Order.combineAll([
   Order.mapInput(Order.String, (item: ApiItem) => item.name),
   Order.mapInput(Order.String, (item: ApiItem) => item.kind),
-  Order.mapInput(Order.String, canonicalKey),
+  Order.mapInput(Order.String, (item: ApiItem) => itemKey(item)),
 ])
 
 const byName = <A extends ApiItem>(values: ReadonlyArray<A>): ReadonlyArray<A> => Arr.sort(values, itemOrder)
@@ -206,4 +210,4 @@ export const sortModel = (model: ApiModel): ApiModel => ({
  */
 export type ApiModelFromJsonText = Schema.Codec<ApiModel, string>
 
-export const ApiModelFromJsonText: ApiModelFromJsonText = canonicalJsonOf(ApiModel)
+export const ApiModelFromJsonText: ApiModelFromJsonText = Schema.fromJsonString(ApiModel, { space: 2 })

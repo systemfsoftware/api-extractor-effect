@@ -1,6 +1,5 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { Cause, Schema } from 'effect'
-import { canonicalJsonOf } from './canonical-json.schema.js'
 import { ApiModel } from './model/api-model.schema.js'
 import { Bump, RuleCorpus } from './rules/corpus.schema.js'
 import { Findings } from './rules/finding.schema.js'
@@ -45,7 +44,7 @@ Object.defineProperty(Verdict.prototype, VerdictTypeId, { value: VerdictTypeId }
 export type VerdictFromJsonText = Schema.Codec<Verdict, string>
 
 /** The verdict document's canonical JSON-text encoding: the one writer and reader of the emitted bytes. */
-export const VerdictFromJsonText: VerdictFromJsonText = canonicalJsonOf(Verdict)
+export const VerdictFromJsonText: VerdictFromJsonText = Schema.fromJsonString(Verdict, { space: 2 })
 
 type CorpusAmbiguityFields = {
   readonly corpusVersion: Schema.String

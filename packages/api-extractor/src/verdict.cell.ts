@@ -4,7 +4,7 @@ import { judgeSurfaces } from './judge-surfaces.workflow.js'
 import type { ApiModel } from './model/api-model.schema.js'
 import type { RuleCorpus } from './rules/corpus.schema.js'
 import { defaultCorpus } from './rules/default-corpus.js'
-import { RuleCorpusRejected, SurfaceRejected, Verdict, VerdictFromJsonText } from './verdict.schema.js'
+import { RuleCorpusRejected, SurfaceRejected, Verdict } from './verdict.schema.js'
 import { ENGINE } from './version.js'
 
 /** Two encoded surfaces of one package, and the corpus to judge them by (the shipped one when absent). */
@@ -34,7 +34,7 @@ export const verdictCell: Sandwich.WrittenCell<VerdictInput, never, never, typeo
 )
   .decide(judgeSurfaces)
   .write({
-    Verdict: (verdict) => Schema.encodeUnknownEffect(VerdictFromJsonText)(verdict),
+    Verdict: (verdict) => Schema.encodeEffect(Schema.fromJsonString(Schema.toEncoded(Verdict), { space: 2 }))(verdict),
     AmbiguousRuleCorpus: ({ corpusVersion, ambiguities }) => Effect.fail(new RuleCorpusRejected({ corpusVersion, ambiguities })),
     CommandRejected: ({ issue }) => Effect.fail(new SurfaceRejected({ issue })),
   })

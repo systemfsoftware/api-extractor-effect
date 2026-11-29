@@ -1,5 +1,8 @@
-import { Match, Option, Result, type Schema } from 'effect'
-import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import { Match, Option, Result, Schema } from 'effect'
+
+type Json = Schema.Json
+
+const canonicalJson = (value: Json): Result.Result<string, Schema.SchemaError> => Schema.encodeResult(Schema.fromJsonString(Schema.Json, { space: 2 }))(value)
 import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.js'
 import type { Member, Parameter, Signature, TypeParameter } from '../model/type-expr.schema.js'
 import { sortByKey, sortByName } from '../model/member-order.js'

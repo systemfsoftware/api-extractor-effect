@@ -1,7 +1,6 @@
-import { Effect, FileSystem, Layer, Option, Path, Predicate, type Schema } from 'effect'
+import { Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { NodeServices, NodeRuntime } from '@effect/platform-node'
-import { canonicalJson } from './canonical-json.schema.js'
 import { layer as declarationParserLayer } from './front-end/oxc-declaration-parser.js'
 import { layer as isolatedEmitterLayer } from './front-end/oxc-isolated-emitter.js'
 import { layer as compilerEmitterLayer } from './front-end/typescript-declaration-emitter.js'
@@ -95,7 +94,7 @@ const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, Pl
         process.exitCode = 1
       })
     }
-    const text = yield* Effect.fromResult(canonicalJson(DEFAULT_CONFIG))
+    const text = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Json, { space: 2 }))(DEFAULT_CONFIG)
     yield* fileSystem.writeFileString(file, text)
     yield* Effect.sync(() => process.stdout.write(`Writing configuration file: ${file}\n`))
   })

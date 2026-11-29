@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, HashMap, HashSet, Match, Option } from 'effect'
+import { Array as Arr, Effect, HashMap, HashSet, Match, Option, Result, Schema } from 'effect'
 import type {
   BindingPattern,
   Expression,
@@ -38,7 +38,6 @@ import type {
   TSTypeReference,
   TemplateElement,
 } from 'oxc-parser'
-import { canonicalKey } from '../canonical-json.schema.js'
 import { KeywordName } from '../model/type-expr.schema.js'
 import {
   type Declaration,
@@ -52,7 +51,7 @@ import {
 import { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 /** The JSON text of one string: the quoted literal with its escapes. */
-const jsonText = (value: string): string => canonicalKey(value)
+const jsonText = (value: string): string => Result.getOrThrow(Schema.encodeResult(Schema.fromJsonString(Schema.String))(value))
 
 export type ReferenceTarget = {
   readonly name: string

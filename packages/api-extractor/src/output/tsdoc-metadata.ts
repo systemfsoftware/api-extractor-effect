@@ -1,5 +1,8 @@
-import type { Result, Schema } from 'effect'
-import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import { Result, Schema } from 'effect'
+
+type Json = Schema.Json
+
+const canonicalJson = (value: Json): Result.Result<string, Schema.SchemaError> => Schema.encodeResult(Schema.fromJsonString(Schema.Json, { space: 2 }))(value)
 import { ENGINE } from '../version.js'
 
 const TSDOC_VERSION = '0.12'
