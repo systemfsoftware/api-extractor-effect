@@ -1,4 +1,4 @@
-import { Array as Arr, Match, Option } from 'effect'
+import { Match, Option } from 'effect'
 import { canonicalJson, type Json } from '../canonical-json.schema.ts'
 import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.ts'
 import type { Member, Parameter, Signature, TypeParameter } from '../model/type-expr.schema.ts'
@@ -10,6 +10,7 @@ export type DocModelRequest = {
   readonly releaseTagsToTrim?: ReadonlyArray<string>
   readonly projectFolderUrl?: string
   readonly tsdocConfig?: Json
+  readonly enumMemberOrder?: 'by-name' | 'preserve'
 }
 
 type JsonRecord = { [key: string]: Json }
@@ -19,11 +20,6 @@ const OLDEST_FORWARDS_COMPATIBLE = 1001
 const TOOL_PACKAGE = '@systemfsoftware/api-extractor'
 
 const RELEASE_TAG_NAMES: Readonly<Record<string, string>> = { none: 'None', internal: 'Internal', alpha: 'Alpha', beta: 'Beta', public: 'Public' }
-
-const TRIMMED_RANK: Readonly<Record<string, number>> = { '@internal': 1, '@alpha': 2, '@beta': 3, '@public': 4 }
-
-const PUBLIC_RANK = 4
-const NO_TRIM = 5
 
 const definedEntry = ([key, value]: readonly [string, Json | undefined]): JsonRecord =>
   Option.getOrElse(Option.map(Option.fromNullishOr(value), (present) => ({ [key]: present })), () => ({}))
@@ -130,45 +126,44 @@ const parameterFieldsOf = (first: Signature | undefined): JsonRecord => (first =
 const callableExcerptOf = (member: Member & { readonly kind: 'method' | 'call' }, first: Signature | undefined): ReadonlyArray<Json> =>
   first === undefined ? tokenOf(memberNameOfCallable(member)) : tokenOf(signatureTextOf(first, memberNameOfCallable(member)))
 
-const callableMemberJson = (member: Member & { readonly kind: 'method' | 'call' }, container: 'class' | 'interface'): Json => {
-  const first = Arr.head(signaturesOf(member))
-  return jsonObject({
+const callableMemberJson = (member: Member & { readonly kind: 'method' | 'call' }, container: 'class' | 'interface') => (signature: Signature, index: number): Json =>
+  jsonObject({
     ...memberBaseJson(member, container),
     ...nameFieldOf(member),
-    overloadIndex: 1,
-    ...parameterFieldsOf(Option.getOrUndefined(first)),
+    overloadIndex: index + 1,
+    ...parameterFieldsOf(signature),
     returnTypeTokenRange: tokenRangeOf(),
-    excerptTokens: callableExcerptOf(member, Option.getOrUndefined(first)),
+    excerptTokens: callableExcerptOf(member, signature),
   })
-}
 
-const memberJson = (member: Member, container: 'class' | 'interface'): Json =>
+const callableMemberJsons = (member: Member & { readonly kind: 'method' | 'call' }, container: 'class' | 'interface'): ReadonlyArray<Json> =>
+  signaturesOf(member).map((signature, index) => callableMemberJson(member, container)(signature, index))
+
+const memberJsons = (member: Member, container: 'class' | 'interface'): ReadonlyArray<Json> =>
   Match.value(member).pipe(
-    Match.when({ kind: 'property' }, (property) => propertyMemberJson(property, container)),
+    Match.when({ kind: 'property' }, (property) => [propertyMemberJson(property, container)]),
     Match.discriminators('kind')({
-      method: (method) => callableMemberJson(method, container),
-      call: (call) => callableMemberJson(call, container),
+      method: (method) => callableMemberJsons(method, container),
+      call: (call) => callableMemberJsons(call, container),
     }),
     Match.exhaustive,
   )
 
 const enumMemberJson = (member: { readonly name: string }): Json => jsonObject({ kind: 'EnumMember', name: member.name, canonicalReference: '' })
 
-const classMembersJson = (item: ApiItem & { readonly kind: 'class' }): Json[] => item.members.map((member) => memberJson(member, 'class'))
+const classMembersJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'class' }): Json[] =>
+  item.members.filter(visibleMember(request)).flatMap((member) => memberJsons(member, 'class'))
 
-const interfaceMembersJson = (item: ApiItem & { readonly kind: 'interface' }): Json[] =>
-  item.members.map((member) => memberJson(member, 'interface'))
-
-const enumMembersJson = (item: ApiItem & { readonly kind: 'enum' }): Json[] => item.members.map(enumMemberJson)
+const interfaceMembersJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'interface' }): Json[] =>
+  item.members.filter(visibleMember(request)).flatMap((member) => memberJsons(member, 'interface'))
 
 const baseOfFunction = (item: ApiItem & { readonly kind: 'function' }) => (signature: Signature, index: number): Json =>
   jsonObject({ ...itemBaseJson(item, 'Function'), ...signatureFieldsOf(signature, index + 1, item.name) })
 
-const functionJson = (item: ApiItem & { readonly kind: 'function' }): Json =>
-  Option.match(Arr.head(item.signatures), {
-    onNone: () => jsonObject({ ...itemBaseJson(item, 'Function'), name: item.name }),
-    onSome: (signature) => baseOfFunction(item)(signature, 0),
-  })
+const functionJsons = (item: ApiItem & { readonly kind: 'function' }): ReadonlyArray<Json> =>
+  item.signatures.length === 0
+    ? [jsonObject({ ...itemBaseJson(item, 'Function'), name: item.name })]
+    : item.signatures.map((signature, index) => baseOfFunction(item)(signature, index))
 
 const variableJson = (item: ApiItem & { readonly kind: 'variable' }): Json =>
   jsonObject({
@@ -190,20 +185,20 @@ const typeAliasJson = (item: ApiItem & { readonly kind: 'typeAlias' }): Json =>
 
 const typeParametersJson = (parameters: ReadonlyArray<TypeParameter>): Json[] => parameters.map(typeParameterJson)
 
-const interfaceJson = (item: ApiItem & { readonly kind: 'interface' }): Json =>
+const interfaceJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'interface' }): Json =>
   jsonObject({
     ...itemBaseJson(item, 'Interface'),
     name: item.name,
     typeParameters: typeParametersJson(item.typeParameters),
     extendsTokenRanges: item.extends.map(() => tokenRangeOf()),
-    members: interfaceMembersJson(item),
+    members: interfaceMembersJson(request)(item),
     excerptTokens: tokenOf(`interface ${item.name}`),
   })
 
 const classExtendsRange = (item: ApiItem & { readonly kind: 'class' }): JsonRecord =>
   item.extends.length === 0 ? {} : { extendsTokenRange: tokenRangeOf() }
 
-const classJson = (item: ApiItem & { readonly kind: 'class' }): Json =>
+const classJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'class' }): Json =>
   jsonObject({
     ...itemBaseJson(item, 'Class'),
     name: item.name,
@@ -211,54 +206,66 @@ const classJson = (item: ApiItem & { readonly kind: 'class' }): Json =>
     typeParameters: typeParametersJson(item.typeParameters),
     ...classExtendsRange(item),
     implementsTokenRanges: item.implements.map(() => tokenRangeOf()),
-    members: classMembersJson(item),
+    members: classMembersJson(request)(item),
     excerptTokens: tokenOf(`class ${item.name}`),
   })
 
-const enumJson = (item: ApiItem & { readonly kind: 'enum' }): Json =>
+const ORDER_BY_LESS: Readonly<Record<string, number>> = { true: -1, false: 1 }
+
+const orderOf = (less: boolean): number => Option.getOrElse(Option.fromNullishOr(ORDER_BY_LESS[String(less)]), () => 0)
+
+const compareNames = (left: { readonly name: string }, right: { readonly name: string }): number =>
+  left.name === right.name ? 0 : orderOf(left.name < right.name)
+
+const sortedMembers = (members: ReadonlyArray<{ readonly name: string }>) => [...members].sort(compareNames)
+
+const orderedEnumMembers = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'enum' }) =>
+  request.enumMemberOrder === 'by-name' ? sortedMembers(item.members) : item.members
+
+const enumJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'enum' }): Json =>
   jsonObject({
     ...itemBaseJson(item, 'Enum'),
     name: item.name,
     excerptTokens: tokenOf(`enum ${item.name}`),
-    preserveMemberOrder: true,
-    members: enumMembersJson(item),
+    preserveMemberOrder: request.enumMemberOrder !== 'by-name',
+    members: orderedEnumMembers(request)(item).map(enumMemberJson),
   })
 
-const namespaceJson = (item: ApiItem & { readonly kind: 'namespace' }): Json =>
+const itemJsons = (request: DocModelRequest) => (item: ApiItem): ReadonlyArray<Json> =>
+  Match.value(item).pipe(
+    Match.when({ kind: 'function' }, functionJsons),
+    Match.when({ kind: 'variable' }, (present) => [variableJson(present)]),
+    Match.when({ kind: 'typeAlias' }, (present) => [typeAliasJson(present)]),
+    Match.when({ kind: 'interface' }, (present) => [interfaceJson(request)(present)]),
+    Match.when({ kind: 'class' }, (present) => [classJson(request)(present)]),
+    Match.when({ kind: 'enum' }, (present) => [enumJson(request)(present)]),
+    Match.when({ kind: 'namespace' }, (present) => [namespaceJson(request)(present)]),
+    Match.exhaustive,
+  )
+
+const namespaceJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'namespace' }): Json =>
   jsonObject({
     ...itemBaseJson(item, 'Namespace'),
     name: item.name,
     excerptTokens: tokenOf(`namespace ${item.name}`),
-    members: item.items.map(itemJson),
+    members: item.items.filter(visibleItem(request)).flatMap(itemJsons(request)),
   })
 
-const itemJson = (item: ApiItem): Json =>
-  Match.value(item).pipe(
-    Match.when({ kind: 'function' }, functionJson),
-    Match.when({ kind: 'variable' }, variableJson),
-    Match.when({ kind: 'typeAlias' }, typeAliasJson),
-    Match.when({ kind: 'interface' }, interfaceJson),
-    Match.when({ kind: 'class' }, classJson),
-    Match.when({ kind: 'enum' }, enumJson),
-    Match.when({ kind: 'namespace' }, namespaceJson),
-    Match.exhaustive,
-  )
+const tagIsListed = (request: DocModelRequest) => (tag: string): boolean => (request.releaseTagsToTrim ?? []).includes(tag)
 
-const releaseRankOf = (item: ApiItem): number => Option.getOrElse(Option.fromNullishOr(TRIMMED_RANK[`@${item.releaseTag ?? 'public'}`]), () => PUBLIC_RANK)
+const trimmedTag = (request: DocModelRequest) => (tag?: string): boolean =>
+  Option.getOrElse(Option.map(Option.fromNullishOr(tag), (present) => tagIsListed(request)(`@${present}`)), () => false)
 
-const trimRankOf = (request: DocModelRequest): number =>
-  Arr.reduce(request.releaseTagsToTrim ?? [], NO_TRIM, (lowest, tag) =>
-    Math.min(lowest, Option.getOrElse(Option.fromNullishOr(TRIMMED_RANK[tag]), () => NO_TRIM)),
-  )
+const visibleItem = (request: DocModelRequest) => (item: ApiItem): boolean => !trimmedTag(request)(item.releaseTag)
 
-const visibleItem = (request: DocModelRequest) => (item: ApiItem): boolean => trimRankOf(request) === NO_TRIM || releaseRankOf(item) > trimRankOf(request)
+const visibleMember = (request: DocModelRequest) => (member: { readonly releaseTag?: string }): boolean => !trimmedTag(request)(member.releaseTag)
 
 const entryPointJson = (request: DocModelRequest) => (entry: EntryPoint): Json =>
   jsonObject({
     kind: 'EntryPoint',
     canonicalReference: `${request.model.package.name}!`,
     name: '',
-    members: entry.items.filter(visibleItem(request)).map(itemJson),
+    members: entry.items.filter(visibleItem(request)).flatMap(itemJsons(request)),
   })
 
 const toolVersionOfEngine = (): string => ENGINE.replace(`${TOOL_PACKAGE}@`, '')

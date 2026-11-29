@@ -13,6 +13,7 @@ export type ExtractPackageRequest = {
 export type ReportVariantText = {
   readonly kind: string
   readonly file: string
+  readonly tempFile: string
   readonly text: string
   readonly outcome: ReportOutcome
 }
@@ -26,6 +27,7 @@ export type RollupText = {
 
 export type ExtractedSurface = {
   readonly spec: ExtractionSpec
+  readonly local: boolean
   readonly model: ApiModel
   readonly messages: ReadonlyArray<AnalysisMessage>
   readonly reports: ReadonlyArray<ReportVariantText>
@@ -37,7 +39,11 @@ export type ExtractedSurface = {
 export type ExtractPackageOutcome = {
   readonly packageName: string
   readonly packageVersion: string
+  readonly local: boolean
+  readonly reportChanged: boolean
   readonly written: ReadonlyArray<string>
   readonly reports: ReadonlyArray<{ readonly file: string; readonly outcome: ReportOutcome }>
   readonly messages: ReadonlyArray<AnalysisMessage>
+  readonly errors: number
+  readonly warnings: number
 }

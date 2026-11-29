@@ -10,6 +10,7 @@ import type { CompilerUnavailable } from './front-end/front-end-error.schema.ts'
 import { layer as extractionInputLayer } from './input/node-extraction-input.ts'
 import { extractPackage } from './pipeline/extract-package.blueprint.ts'
 import type { ExtractPackageError } from './pipeline/extract-package.blueprint.ts'
+import type { ExtractPackageOutcome } from './pipeline/extraction-pipeline.schema.ts'
 import { layer as rollupBundlerLayer } from './output/rolldown-rollup-bundler.ts'
 
 const CONFIG_FILE_NAME = 'api-extractor.json'
@@ -98,13 +99,30 @@ const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, Pl
     yield* Effect.sync(() => process.stdout.write(`Writing configuration file: ${file}\n`))
   })
 
+const reportBlocks = (outcome: ExtractPackageOutcome): boolean => outcome.reportChanged && !outcome.local
+
+const messagesBlock = (outcome: ExtractPackageOutcome): boolean => (outcome.local ? outcome.errors > 0 : outcome.errors + outcome.warnings > 0)
+
+const failureOf = (outcome: ExtractPackageOutcome): boolean => reportBlocks(outcome) || messagesBlock(outcome)
+
+const reportNoticeOf = (outcome: ExtractPackageOutcome): string =>
+  reportBlocks(outcome) ? 'api-extractor: the API report changed; run with --local to update it\n' : ''
+
+const currentExitCode = (): number => (typeof process.exitCode === 'number' ? process.exitCode : 0)
+
+const exitCodeFor = (outcome: ExtractPackageOutcome): number => (failureOf(outcome) ? 1 : currentExitCode())
+
+const reportOutcomeOf = (outcome: ExtractPackageOutcome): void => {
+  outcome.messages.forEach((message) => process.stderr.write(`${message.messageId}: ${message.item}\n`))
+  process.stderr.write(reportNoticeOf(outcome))
+  process.exitCode = exitCodeFor(outcome)
+  process.stdout.write(`${outcome.packageName} ${outcome.packageVersion}: wrote ${outcome.written.length} artifact(s)\n`)
+}
+
 const runExtraction = (request: { readonly folder: string; readonly configFile: string | undefined; readonly local: boolean }) =>
   Effect.gen(function* () {
     const outcome = yield* extractPackage(request)
-    yield* Effect.sync(() => {
-      outcome.messages.forEach((message) => process.stderr.write(`${message.messageId}: ${message.item}\n`))
-      process.stdout.write(`${outcome.packageName} ${outcome.packageVersion}: wrote ${outcome.written.length} artifact(s)\n`)
-    })
+    yield* Effect.sync(() => reportOutcomeOf(outcome))
   })
 
 const issueTextOf = (error: ExtractPackageError): Option.Option<string> => Option.fromNullishOr('issue' in error ? error.issue : undefined)

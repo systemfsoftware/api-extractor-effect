@@ -1,6 +1,7 @@
 import { Effect, FileSystem, Match, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ExtractPackageOutcome, ExtractedSurface } from './extraction-pipeline.schema.ts'
+import { messageCounts, messageRoutingOf, reportedMessages } from '../front-end/message-reporting.ts'
 import { type ReportOutcome } from './report-outcome.schema.ts'
 
 const writeFile = (path: Path.Path) => (written: { readonly file: string; readonly text: string }): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
@@ -10,20 +11,26 @@ const writeFile = (path: Path.Path) => (written: { readonly file: string; readon
     yield* fileSystem.writeFileString(written.file, written.text)
   })
 
-const reportWritten = (outcome: ReportOutcome): boolean =>
+const reportChanged = (outcome: ReportOutcome): boolean =>
   Match.value(outcome).pipe(
     Match.tag('Unchanged', () => false),
     Match.orElse(() => true),
   )
 
-const reportWritesOf = (surface: ExtractedSurface): ReadonlyArray<{ readonly file: string; readonly text: string }> =>
-  surface.reports.filter((report) => reportWritten(report.outcome)).map((report) => ({ file: report.file, text: report.text }))
+const reportTargetWrites = (surface: ExtractedSurface): ReadonlyArray<{ readonly file: string; readonly text: string }> =>
+  surface.local
+    ? surface.reports.filter((report) => reportChanged(report.outcome)).map((report) => ({ file: report.file, text: report.text }))
+    : []
+
+const reportTempWrites = (surface: ExtractedSurface): ReadonlyArray<{ readonly file: string; readonly text: string }> =>
+  surface.reports.map((report) => ({ file: report.tempFile, text: report.text }))
 
 const optionalWritesOf = (surface: ExtractedSurface): ReadonlyArray<{ readonly file: string; readonly text: string }> =>
   [surface.docModel, surface.tsdocMetadata].flatMap((entry) => (entry === null ? [] : [entry]))
 
 const writesOf = (surface: ExtractedSurface): ReadonlyArray<{ readonly file: string; readonly text: string }> => [
-  ...reportWritesOf(surface),
+  ...reportTempWrites(surface),
+  ...reportTargetWrites(surface),
   ...optionalWritesOf(surface),
   ...surface.rollups.map((rollup) => ({ file: rollup.file, text: rollup.text })),
 ]
@@ -33,11 +40,17 @@ export const writeArtifacts = (surface: ExtractedSurface): Effect.Effect<Extract
     const path = yield* Path.Path
     const written = writesOf(surface)
     yield* Effect.forEach(written, writeFile(path), { concurrency: 1 })
+    const routing = messageRoutingOf(surface.spec.messages)
+    const counts = messageCounts(routing)(surface.messages)
     return {
       packageName: surface.spec.packageName,
       packageVersion: surface.spec.packageVersion,
+      local: surface.local,
+      reportChanged: surface.reports.some((report) => reportChanged(report.outcome)),
       written: written.map((entry) => entry.file),
       reports: surface.reports.map((report) => ({ file: report.file, outcome: report.outcome })),
-      messages: surface.messages,
+      messages: reportedMessages(routing)(surface.messages),
+      errors: counts.errors,
+      warnings: counts.warnings,
     }
   })

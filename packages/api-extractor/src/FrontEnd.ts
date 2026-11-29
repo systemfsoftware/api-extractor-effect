@@ -23,10 +23,13 @@ export { layer as rollupBundlerLayer } from './output/rolldown-rollup-bundler.ts
 export {
   type IncompatibleReleaseTag,
   type RollupVariantName,
+  type TagNode,
+  type TagTree,
   type TrimTag,
   type TrimmingRequest,
   type TrimmingResult,
   tagMapOf,
+  tagTreeOf,
   trimBundle,
 } from './output/release-trimming.ts'
 export { Fallback, FastPath, Route } from './front-end/route.schema.ts'

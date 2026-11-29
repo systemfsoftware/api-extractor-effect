@@ -8,7 +8,7 @@ import type { DeclarationParserId } from './declaration-parser.service.ts'
 import { declarationGraph } from './declaration-graph.ts'
 import type { Declarations, PackageSource } from './declarations.schema.ts'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.ts'
-import { messagesOfGraph } from './resolve-messages.ts'
+import { messagesOfGraphWith } from './resolve-messages.ts'
 import type { Route } from './route.schema.ts'
 
 export type Analysis = {
@@ -37,17 +37,23 @@ const routed = (source: PackageSource): Effect.Effect<Routed, CompilerRejected |
     )
   })
 
-export const analyse = (
-  source: PackageSource,
-): Effect.Effect<Analysis, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, IsolatedEmitterId | CompilerEmitterId | DeclarationParserId> =>
+export type AnalyseOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath: string }
+
+const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, mainEntryPointFilePath: '' }
+
+export const analyseWith =
+  (options: AnalyseOptions) =>
+  (source: PackageSource): Effect.Effect<Analysis, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, IsolatedEmitterId | CompilerEmitterId | DeclarationParserId> =>
   Effect.gen(function* () {
     const { route, declarations } = yield* routed(source)
     const graph = yield* declarationGraph(declarations)
     const analysis: Analysis = {
       route,
       model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package }),
-      messages: yield* messagesOfGraph(graph),
+      messages: yield* messagesOfGraphWith(options)(graph),
       declarations,
     }
     return analysis
   })
+
+export const analyse = (source: PackageSource) => analyseWith(DEFAULT_ANALYSE_OPTIONS)(source)

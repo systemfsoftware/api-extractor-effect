@@ -196,9 +196,11 @@ const variantsOf = (tokens: TokenContext, base: string, kinds: ReadonlyArray<Rep
 
 const orProjectFolder = (tokens: TokenContext) => (value: string): string => (value === '' ? tokens.projectFolder : value)
 
+const DEFAULT_TAG_NAMES: ReadonlyArray<string> = Object.keys(DEFAULT_TAGS_TO_REPORT)
+
 const tagsToReport = (section: Option.Option<{ readonly [tag: string]: boolean }>): ReadonlyArray<string> =>
   Option.match(section, {
-    onNone: () => [],
+    onNone: () => DEFAULT_TAG_NAMES,
     onSome: (tags) =>
       Object.entries(Object.assign({}, DEFAULT_TAGS_TO_REPORT, tags))
         .filter(([, enabled]) => enabled)
@@ -218,7 +220,10 @@ const reportForgottenRead = (section: ReportSection): boolean | undefined => sec
 const reportVariantsRead = (section: ReportSection): ReadonlyArray<ReportVariantKind> | undefined => section.reportVariants
 
 const reportTagsOf = (section: Option.Option<ReportSection>): ReadonlyArray<string> =>
-  tagsToReport(Option.flatMap(section, (present) => Option.fromNullishOr(present.tagsToReport)))
+  Option.match(Option.flatMap(section, (present) => Option.fromNullishOr(present.tagsToReport)), {
+    onNone: () => DEFAULT_TAG_NAMES,
+    onSome: (tags) => tagsToReport(Option.some(tags)),
+  })
 
 const reportFolderOf = (path: Path.Path, tokens: TokenContext, section: Option.Option<ReportSection>): Effect.Effect<string, ConfigRejected> =>
   Effect.map(resolvePathWithTokens(path, tokens)('reportFolder')(orDefault(textIn(section)(reportFolderRead), PROJECT_FOLDER_TOKEN)), orProjectFolder(tokens))
@@ -368,7 +373,7 @@ type SourceSettings = {
   readonly version: string
 }
 
-type Sourced = { readonly source: PackageSource; readonly entryPointsFromExports: boolean }
+type Sourced = { readonly source: PackageSource; readonly entryPointsFromExports: boolean; readonly mainEntryPointFilePath: string }
 
 const workspaceRootOf = (path: Path.Path) => (packageFolder: string): Effect.Effect<string, PlatformError, Platform> =>
   Effect.map(nearestWith(path, packageFolder, 'pnpm-workspace.yaml'), (found) => orDefault(Option.fromNullishOr(found), packageFolder))
@@ -388,7 +393,7 @@ const exportsSourced = (settings: SourceSettings) => (workspaceRoot: string, tsc
       workspaceRoot,
       tsconfigPath,
     }, overrideFields(file, packageFolder, rootFiles))
-    return { source, entryPointsFromExports: true }
+    return { source, entryPointsFromExports: true, mainEntryPointFilePath: '' }
   })
 
 const relativeEntryFile = (path: Path.Path) => (packageFolder: string, entryFile: string): string =>
@@ -401,7 +406,7 @@ const configuredSourced = (settings: SourceSettings) => (workspaceRoot: string, 
     { name: tokens.packageName, version, packageRoot: packageFolder, workspaceRoot, tsconfigPath, entryPoints },
     overrideFields(file, packageFolder, [entryFile]),
   )
-  return { source, entryPointsFromExports: false }
+  return { source, entryPointsFromExports: false, mainEntryPointFilePath: entryFile }
 }
 
 const configuredEntryOf = (settings: SourceSettings) => (mainEntryPointFilePath: string): Effect.Effect<string, ConfigRejected | PlatformError, Platform> =>
@@ -542,6 +547,7 @@ const specFromParts = (
       unscopedPackageName: tokens.unscopedPackageName,
       packageVersion: version,
       entryPointsFromExports: sourced.entryPointsFromExports,
+      mainEntryPointFilePath: sourced.mainEntryPointFilePath,
       source: sourced.source,
       bundledPackages: bundledPackagesOf(file),
       newlineKind: newlineOf(file),

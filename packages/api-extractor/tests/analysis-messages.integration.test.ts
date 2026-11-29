@@ -174,6 +174,19 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
+      'a multi-hop @inheritDoc cycle draws ae-cyclic-inherit-doc',
+      Gherkin.Do.pipe(
+        Given('two exports that inheritDoc each other')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @inheritDoc B */\nexport declare const A: number\n/** @inheritDoc A */\nexport declare const B: number\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('both cycle members are reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-cyclic-inherit-doc').map((message) => message.symbol)).toEqual(['A', 'B'])),
+      ),
+    )
+
+    scenario(
       'a link to an unknown declaration draws ae-unresolved-link',
       Gherkin.Do.pipe(
         Given('an export documented with a link to a name it cannot reach')('declarations', () =>
@@ -225,13 +238,24 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
-      'a heritage-only constructable helper named Foo_base draws no ae-forgotten-export',
+      'a heritage-only constructor-typed Foo_base variable draws no ae-forgotten-export',
       Gherkin.Do.pipe(
         Given('an exported class extending an unexported base class used nowhere else')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', 'declare class Foo_base {}\nexport declare class Foo extends Foo_base {}\n']]))),
+          Effect.succeed(single([['index.d.ts', 'declare const Foo_base: new (...args: any[]) => { x: string }\nexport declare class Foo extends Foo_base {}\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('no forgotten export is reported for the base')((scope, expect) =>
           expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a plain unexported base class still draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an exported class extending an unexported class')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', 'declare class InternalBase {}\nexport declare class PublicChild extends InternalBase {}\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the base class is reported as forgotten')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['InternalBase'])),
       ),
     )
 
@@ -249,15 +273,28 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
-      'a unique symbol used only as a computed key and its typeof draws no ae-forgotten-export',
+      'a unique symbol used only as a computed key draws no ae-forgotten-export',
       Gherkin.Do.pipe(
-        Given('an exported type whose computed key and typeof query name an unexported unique symbol')('declarations', () =>
+        Given('an exported type whose computed key names an unexported unique symbol')('declarations', () =>
           Effect.succeed(
-            single([['index.d.ts', 'declare const Mark: unique symbol\nexport declare type Marked = { [Mark]: string }\nexport declare type Query = typeof Mark\n']]),
+            single([['index.d.ts', 'declare const Mark: unique symbol\nexport declare type Marked = { [Mark]: string }\n']]),
           )),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('no forgotten export is reported for the symbol')((scope, expect) =>
           expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a unique symbol used in a typeof query outside a computed key draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an exported type whose typeof query names an unexported unique symbol')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', 'declare const Mark: unique symbol\nexport declare type Query = typeof Mark\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the forgotten symbol is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Mark'])),
       ),
     )
 

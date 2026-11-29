@@ -60,11 +60,10 @@ export const ReportRejected: Schema.TaggedStruct<'ReportRejected', { readonly is
 
 export type ReportRejected = typeof ReportRejected.Type
 
-const comparedOutcome = (command: ReportOutcomeCommand) => (committed: string): ReportOutcome =>
-  command.newText === committed ? new Unchanged({}) : new Changed({})
+const equivalent = (left: string, right: string): boolean => left.replace(/\s+/g, ' ') === right.replace(/\s+/g, ' ')
 
-const localOutcome = (command: ReportOutcomeCommand) => (committed: string): ReportOutcome =>
-  command.local ? new Changed({}) : comparedOutcome(command)(committed)
+const outcomeFor = (command: ReportOutcomeCommand) => (committed: string): ReportOutcome =>
+  equivalent(command.newText, committed) ? new Unchanged({}) : new Changed({})
 
 export const reportOutcomeFor = (command: ReportOutcomeCommand): ReportOutcome =>
-  command.committed === null ? new New({}) : localOutcome(command)(command.committed)
+  command.committed === null ? new New({}) : outcomeFor(command)(command.committed)

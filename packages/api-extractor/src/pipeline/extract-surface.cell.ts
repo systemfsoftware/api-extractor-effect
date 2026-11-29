@@ -1,14 +1,16 @@
-import { Effect, FileSystem, Option, Path } from 'effect'
+import { Array as Arr, Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { TSDocConfigFile } from '@microsoft/tsdoc-config'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ApiModel } from '../model/api-model.schema.ts'
-import { analyse } from '../front-end/analyse.ts'
+import { analyseWith } from '../front-end/analyse.ts'
+import { messageRoutingOf, reportWarnings } from '../front-end/message-reporting.ts'
 import type { CompilerEmitterId, IsolatedEmitterId } from '../front-end/declaration-emitter.service.ts'
 import { DeclarationParser, type DeclarationParserId } from '../front-end/declaration-parser.service.ts'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from '../front-end/front-end-error.schema.ts'
 import type { ExtractionSpec } from '../input/extraction-input.service.ts'
 import { formatApiReport, type ReportVariant } from '../output/api-report.ts'
 import { formatDocModel } from '../output/doc-model.ts'
-import { type RollupVariantName, tagMapOf, type TrimTag, trimBundle } from '../output/release-trimming.ts'
+import { type RollupVariantName, tagTreeOf, type TagTree, trimBundle } from '../output/release-trimming.ts'
 import { formatTsdocMetadata } from '../output/tsdoc-metadata.ts'
 import type { RollupBundlerId, RollupRejected } from '../output/rollup-bundler.service.ts'
 import { bundledDeclarations } from './emit-declarations.cell.ts'
@@ -25,6 +27,14 @@ const committedTextOf = (file: string) =>
     return yield* fileSystem.readFileString(file).pipe(Effect.option)
   })
 
+const OS_NEWLINE: string = process.platform === 'win32' ? '\r\n' : '\n'
+
+const NEWLINES: Readonly<Record<ExtractionSpec['newlineKind'], string>> = { crlf: '\r\n', lf: '\n', os: OS_NEWLINE }
+
+const newlineOf = (kind: ExtractionSpec['newlineKind']): string => NEWLINES[kind]
+
+const withNewline = (spec: ExtractionSpec) => (text: string): string => text.replace(/\r\n/g, '\n').replace(/\n/g, newlineOf(spec.newlineKind))
+
 const REPORT_VARIANTS: Readonly<Record<string, ReportVariant>> = { alpha: 'alpha', beta: 'beta', public: 'public' }
 
 const variantOfReport = (kind: string): ReportVariant => Option.getOrElse(Option.fromNullishOr(REPORT_VARIANTS[kind]), (): ReportVariant => 'complete')
@@ -38,26 +48,31 @@ export type ReportVariantRequest = {
   readonly spec: ExtractionSpec
   readonly local: boolean
   readonly model: ApiModel
+  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.ts').AnalysisMessage>
   readonly variant: { readonly kind: string; readonly fileName: string }
 }
 
 const reportVariantOf = (path: Path.Path) => (request: ReportVariantRequest): Effect.Effect<ReportVariantText, PlatformError, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const file = path.join(request.spec.apiReport.reportFolder, request.variant.fileName)
-    const text = formatApiReport({
+    const tempFile = path.join(request.spec.apiReport.reportTempFolder, request.variant.fileName)
+    const text = withNewline(request.spec)(formatApiReport({
       model: request.model,
       variant: variantOfReport(request.variant.kind),
       tagsToReport: reportTagsOf(request.spec),
       includeForgottenExports: request.spec.apiReport.includeForgottenExports,
-    })
+      warnings: reportWarnings(messageRoutingOf(request.spec.messages))(request.messages),
+      enumMemberOrder: request.spec.enumMemberOrder,
+    }))
     const committed = Option.getOrNull(yield* committedTextOf(file))
-    return { kind: request.variant.kind, file, text, outcome: outcomeOf(text)(committed)(request.local) }
+    return { kind: request.variant.kind, file, tempFile, text, outcome: outcomeOf(text)(committed)(request.local) }
   })
 
 export type ReportsRequest = {
   readonly spec: ExtractionSpec
   readonly local: boolean
   readonly model: ApiModel
+  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.ts').AnalysisMessage>
 }
 
 const reportTextsOf = (path: Path.Path) => (request: ReportsRequest): Effect.Effect<ReadonlyArray<ReportVariantText>, PlatformError, FileSystem.FileSystem> =>
@@ -65,16 +80,28 @@ const reportTextsOf = (path: Path.Path) => (request: ReportsRequest): Effect.Eff
     ? Effect.forEach(request.spec.apiReport.variants, (variant) => reportVariantOf(path)({ ...request, variant }), { concurrency: 1 })
     : Effect.succeed([])
 
+const tsdocConfigOf = (spec: ExtractionSpec): Schema.Json =>
+  Option.getOrElse(
+    Schema.encodeUnknownOption(Schema.Json)(TSDocConfigFile.loadFromParser(spec.tsdocConfiguration).saveToObject()),
+    () => ({}),
+  )
+
 const docModelOf = (spec: ExtractionSpec) => (model: ApiModel): { readonly file: string; readonly text: string } | null =>
   spec.docModel.enabled
     ? {
         file: spec.docModel.apiJsonFilePath,
-        text: formatDocModel({ model, releaseTagsToTrim: spec.docModel.releaseTagsToTrim, projectFolderUrl: spec.docModel.projectFolderUrl }),
+        text: withNewline(spec)(formatDocModel({
+          model,
+          releaseTagsToTrim: spec.docModel.releaseTagsToTrim,
+          projectFolderUrl: spec.docModel.projectFolderUrl,
+          enumMemberOrder: spec.enumMemberOrder,
+          tsdocConfig: tsdocConfigOf(spec),
+        })),
       }
     : null
 
 const tsdocMetadataOf = (spec: ExtractionSpec): { readonly file: string; readonly text: string } | null =>
-  spec.tsdocMetadata.enabled ? { file: spec.tsdocMetadata.tsdocMetadataFilePath, text: formatTsdocMetadata() } : null
+  spec.tsdocMetadata.enabled ? { file: spec.tsdocMetadata.tsdocMetadataFilePath, text: withNewline(spec)(formatTsdocMetadata()) } : null
 
 type RollupTarget = { readonly variant: RollupVariantName | 'untrimmed'; readonly file: string }
 
@@ -88,7 +115,7 @@ const rollupTargetsOf = (spec: ExtractionSpec): ReadonlyArray<RollupTarget> =>
       ].filter((target) => target.file !== '')
     : []
 
-const trimmedTextOf = (request: { readonly code: string; readonly tags: ReadonlyMap<string, TrimTag>; readonly target: RollupTarget; readonly statements: Parameters<typeof trimBundle>[0]['statements']; readonly comments: Parameters<typeof trimBundle>[0]['comments'] }): RollupText => {
+const trimmedTextOf = (request: { readonly code: string; readonly tags: TagTree; readonly target: RollupTarget; readonly statements: Parameters<typeof trimBundle>[0]['statements']; readonly comments: Parameters<typeof trimBundle>[0]['comments'] }): RollupText => {
   if (request.target.variant === 'untrimmed') return { variant: request.target.variant, file: request.target.file, text: request.code, incompatible: [] }
   const trimmed = trimBundle({ text: request.code, statements: request.statements, comments: request.comments, tags: request.tags, variant: request.target.variant })
   return { variant: request.target.variant, file: request.target.file, text: trimmed.code, incompatible: trimmed.incompatible }
@@ -104,7 +131,7 @@ const rollupTextsOf = (request: RollupTextsRequest): Effect.Effect<ReadonlyArray
   Effect.gen(function* () {
     const parser = yield* DeclarationParser
     const parsed = yield* parser.parse('rollup.d.ts', request.code)
-    const tags: ReadonlyMap<string, TrimTag> = tagMapOf(request.model)
+    const tags: TagTree = tagTreeOf(request.model)
     return rollupTargetsOf(request.spec).map((target) => trimmedTextOf({ code: request.code, tags, target, statements: parsed.program.body, comments: parsed.comments }))
   })
 
@@ -115,25 +142,33 @@ export type RollupsRequest = {
 }
 
 const rollupsOf = (request: RollupsRequest): Effect.Effect<ReadonlyArray<RollupText>, UnsupportedDeclaration, DeclarationParserId> =>
-  Effect.forEach(
-    request.bundles,
-    (bundle) => rollupTextsOf({ spec: request.spec, model: request.model, code: bundle.code }),
-    { concurrency: 1 },
-  ).pipe(Effect.map((perEntry) => perEntry.flat()))
+  request.bundles.length === 0
+    ? Effect.succeed([])
+    : rollupTextsOf({ spec: request.spec, model: request.model, code: request.bundles.map((bundle) => bundle.code).join('\n') })
 
 export type ExtractSurfaceRequest = { readonly spec: ExtractionSpec; readonly local: boolean }
 
 export const extractSurface = (request: ExtractSurfaceRequest): Effect.Effect<ExtractedSurface, SurfaceError, SurfaceServices> =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    const analysis = yield* analyse(request.spec.source)
-    const reports = yield* reportTextsOf(path)({ spec: request.spec, local: request.local, model: analysis.model })
+    const analysis = yield* analyseWith({ apiReport: request.spec.apiReport.enabled, mainEntryPointFilePath: request.spec.mainEntryPointFilePath })(request.spec.source)
+    const reports = yield* reportTextsOf(path)({ spec: request.spec, local: request.local, model: analysis.model, messages: analysis.messages })
     const bundles = yield* bundledDeclarations({ spec: request.spec, declarations: analysis.declarations })
-    const rollups = yield* rollupsOf({ spec: request.spec, model: analysis.model, bundles })
+    const rollups = (yield* rollupsOf({ spec: request.spec, model: analysis.model, bundles })).map((rollup) => ({ ...rollup, text: withNewline(request.spec)(rollup.text) }))
+    const entryPoint = Option.getOrElse(Option.map(Arr.head(analysis.model.entryPoints), (entry) => entry.path), () => '.')
+    const incompatibleMessages = rollups.flatMap((rollup) =>
+      rollup.incompatible.map((incompatible) => ({
+        messageId: 'ae-incompatible-release-tags' as const,
+        entryPoint,
+        item: incompatible.name,
+        symbol: incompatible.referenced,
+      })),
+    )
     return {
       spec: request.spec,
+      local: request.local,
       model: analysis.model,
-      messages: analysis.messages,
+      messages: [...analysis.messages, ...incompatibleMessages],
       reports,
       docModel: docModelOf(request.spec)(analysis.model),
       tsdocMetadata: tsdocMetadataOf(request.spec),

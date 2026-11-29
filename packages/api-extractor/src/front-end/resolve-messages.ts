@@ -11,6 +11,9 @@ import {
   type PropertyKey,
   type TSSignature,
   type TSTypeAnnotation,
+  type TSEnumDeclaration,
+  type TSInterfaceDeclaration,
+  type Statement,
   type TSPropertySignature,
   type Program,
   type TSClassImplements,
@@ -368,10 +371,16 @@ const referenceNames = (scan: ReferenceScan, scope: FileScope, declaration: Decl
 const hasConstructSignature = (members: ReadonlyArray<{ readonly type: string }>): boolean =>
   members.some((member) => member.type === 'TSConstructSignatureDeclaration')
 
-const constructableDeclared = (declared: Declared): boolean =>
+const constructorTyped = (type: TSType): boolean =>
+  Match.value(type).pipe(
+    Match.when({ type: 'TSConstructorType' }, () => true),
+    Match.when({ type: 'TSTypeLiteral' }, (literal) => hasConstructSignature(literal.members)),
+    Match.orElse(() => false),
+  )
+
+const constructorTypedVariableDeclared = (declared: Declared): boolean =>
   Match.value(declared).pipe(
-    Match.when({ kind: 'class' }, () => true),
-    Match.when({ kind: 'interface' }, (iface) => hasConstructSignature(iface.node.body.body)),
+    Match.when({ kind: 'variable' }, (variable) => variable.constant && Option.exists(declaratorTypeOf(variable.node), constructorTyped)),
     Match.orElse(() => false),
   )
 
@@ -404,8 +413,7 @@ const keyShapedDeclared = (declared: Declared): boolean =>
 
 const heritageOnly = (kinds: ReadonlyArray<ReferenceKind>): boolean => kinds.length > 0 && Arr.every(kinds, (kind) => kind === 'heritage')
 
-const computedOnly = (kinds: ReadonlyArray<ReferenceKind>): boolean =>
-  kinds.length > 0 && Arr.every(kinds, (kind) => kind === 'computed' || kind === 'typeof')
+const computedOnly = (kinds: ReadonlyArray<ReferenceKind>): boolean => kinds.length > 0 && Arr.every(kinds, (kind) => kind === 'computed')
 
 const referenceKindsAcross = (resolution: Resolution, item: ExportedItem, name: string): ReadonlyArray<ReferenceKind> =>
   item.declarations.flatMap((declaration) =>
@@ -529,15 +537,17 @@ const referencedDeclarationsOf = (graph: DeclarationGraph, symbol: Extract<Resol
   )
 
 const heritageExempt = (kinds: ReadonlyArray<ReferenceKind>) => (declared: Declared): boolean =>
-  constructableDeclared(declared) && heritageOnly(kinds)
+  constructorTypedVariableDeclared(declared) && heritageOnly(kinds)
 
 const keyExempt = (kinds: ReadonlyArray<ReferenceKind>) => (declared: Declared): boolean => keyShapedDeclared(declared) && computedOnly(kinds)
 
 const exemptFor = (kinds: ReadonlyArray<ReferenceKind>) => (declared: Declaration): boolean =>
   heritageExempt(kinds)(declared.declared) || keyExempt(kinds)(declared.declared)
 
-const forgottenExempt = (resolution: Resolution, item: ExportedItem, name: string, symbol: Extract<ResolvedSymbol, { kind: 'local' }>): boolean =>
-  referencedDeclarationsOf(resolution.graph, symbol).some(exemptFor(referenceKindsAcross(resolution, item, name)))
+const forgottenExempt = (resolution: Resolution, item: ExportedItem, name: string, symbol: Extract<ResolvedSymbol, { kind: 'local' }>): boolean => {
+  const declarations = referencedDeclarationsOf(resolution.graph, symbol)
+  return declarations.length > 0 && Arr.every(declarations, exemptFor(referenceKindsAcross(resolution, item, name)))
+}
 
 const localMessages = (
   resolution: Resolution,
@@ -603,9 +613,9 @@ const referenceMessages = (
 ): ReadonlyArray<AnalysisMessage> =>
   Arr.flatMap(item.declarations, (declaration) => declarationMessages(resolution, entry, consumable, item, declaration))
 
-type MessageOptions = { readonly apiReport: boolean }
+type MessageOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath?: string }
 
-const DEFAULT_OPTIONS: MessageOptions = { apiReport: false }
+const DEFAULT_OPTIONS: MessageOptions = { apiReport: false, mainEntryPointFilePath: '' }
 
 const RELEASE_TAG_TESTS: ReadonlyArray<readonly [(tags: StandardModifierTagSet) => boolean, ReleaseTag]> = [
   [(tags) => tags.isPublic(), 'public'],
@@ -639,12 +649,19 @@ const commentTextsOf = (graph: DeclarationGraph, file: string, declaration: Decl
 const commentTextAt = (graph: DeclarationGraph, file: string, start: number): Option.Option<string> =>
   Option.map(Option.flatMap(HashMap.get(graph.files, file), (scope) => leadingCommentOf(scope, start)), (comment) => comment.value)
 
-const extraReleaseTagMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
-  item.declarations.flatMap((declaration) =>
+const memberReleaseTagsOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<{ readonly path: string; readonly name: string; readonly text: string }> =>
+  itemDocSitesOf(graph, item).filter((site) => site.path !== item.namePath)
+
+const extraReleaseTagMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> => [
+  ...item.declarations.flatMap((declaration) =>
     commentTextsOf(graph, item.file, declaration)
       .filter((text) => releaseTagsIn(text).length > 1)
       .map(() => messageAt('ae-extra-release-tag')(entry)(item.namePath, declaration.declared.name)),
-  )
+  ),
+  ...memberReleaseTagsOf(graph, item)
+    .filter((site) => releaseTagsIn(site.text).length > 1)
+    .map((site) => messageAt('ae-extra-release-tag')(entry)(site.path, site.name)),
+]
 
 const declaredTagValues = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<string> =>
   Arr.map(item.declarations, (declaration) =>
@@ -656,14 +673,37 @@ const isFunctionDeclaration = (declaration: Declaration): boolean => declaration
 const reportsDifferentTags = (graph: DeclarationGraph, item: ExportedItem): boolean =>
   new Set(declaredTagValues(graph, item)).size > 1 && !Arr.every(item.declarations, isFunctionDeclaration)
 
-const differentReleaseTagsMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
-  reportsDifferentTags(graph, item) ? [messageAt('ae-different-release-tags')(entry)(item.namePath, item.name)] : []
+const memberTagGroupsOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<{ readonly path: string; readonly name: string; readonly tags: ReadonlySet<string> }> => {
+  const grouped = new Map<string, { readonly path: string; readonly name: string; readonly tags: Set<string> }>()
+  memberReleaseTagsOf(graph, item).forEach((site) => {
+    const existing = grouped.get(site.path)
+    const tag = Option.getOrElse(tagOfComment(site.text), (): string => 'none')
+    if (existing === undefined) grouped.set(site.path, { path: site.path, name: site.name, tags: new Set([tag]) })
+    else existing.tags.add(tag)
+  })
+  return [...grouped.values()]
+}
+
+const differentReleaseTagsMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> => [
+  ...(reportsDifferentTags(graph, item) ? [messageAt('ae-different-release-tags')(entry)(item.namePath, item.name)] : []),
+  ...memberTagGroupsOf(graph, item)
+    .filter((group) => group.tags.size > 1)
+    .map((group) => messageAt('ae-different-release-tags')(entry)(group.path, group.name)),
+]
+
+const memberStartsOf = (item: ExportedItem): ReadonlyArray<{ readonly name: string; readonly start: number }> =>
+  item.declarations.flatMap((declaration) => declaredMembersOf(declaration.declared))
 
 const undocumentedMessages = (options: MessageOptions) => (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
   options.apiReport
-    ? item.declarations
-        .filter((declaration) => commentTextsOf(graph, item.file, declaration).length === 0)
-        .map((declaration) => messageAt('ae-undocumented')(entry)(item.namePath, declaration.declared.name))
+    ? [
+        ...item.declarations
+          .filter((declaration) => commentTextsOf(graph, item.file, declaration).length === 0)
+          .map((declaration) => messageAt('ae-undocumented')(entry)(item.namePath, declaration.declared.name)),
+        ...memberStartsOf(item)
+          .filter((member) => Option.isNone(commentTextAt(graph, item.file, member.start)))
+          .map((member) => messageAt('ae-undocumented')(entry)(`${item.namePath}.${member.name}`, member.name)),
+      ]
     : []
 
 const PREAPPROVED_SUPPORTED_KINDS: ReadonlyArray<Declared['kind']> = ['class', 'enum', 'interface', 'namespace']
@@ -700,68 +740,198 @@ const inheritDocReferenceOf = (comment: string): Option.Option<string> => {
   )
 }
 
-const inheritDocBlocksOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<string> =>
-  item.declarations.flatMap((declaration) =>
-    commentTextsOf(graph, item.file, declaration).flatMap((text) => Option.toArray(inheritDocReferenceOf(text))),
+type DocSite = { readonly file: string; readonly path: string; readonly name: string; readonly text: string }
+
+const literalKeyNameOf = (key: PropertyKey): Option.Option<string> =>
+  key.type === 'Literal' ? Option.filter(Option.fromNullishOr(key.value), Predicate.isString) : Option.none()
+
+const keyNameOf = (key: PropertyKey): Option.Option<string> => (key.type === 'Identifier' ? Option.some(key.name) : literalKeyNameOf(key))
+
+const classMemberNames = (node: Class): ReadonlyArray<{ readonly name: string; readonly start: number }> =>
+  node.body.body.flatMap((member) => {
+    const key = Match.value(member).pipe(
+      Match.when({ type: 'MethodDefinition' }, (definition) => Option.some(definition.key)),
+      Match.when({ type: 'PropertyDefinition' }, (definition) => Option.some(definition.key)),
+      Match.orElse(() => Option.none<PropertyKey>()),
+    )
+    return Option.toArray(Option.flatMap(key, (present) => Option.map(keyNameOf(present), (name) => ({ name, start: member.start }))))
+  })
+
+const interfaceMemberNames = (node: TSInterfaceDeclaration): ReadonlyArray<{ readonly name: string; readonly start: number }> =>
+  node.body.body.flatMap((member) => {
+    const key = 'key' in member ? Option.some(member.key) : Option.none<PropertyKey>()
+    return Option.toArray(Option.flatMap(key, (present) => Option.map(keyNameOf(present), (name) => ({ name, start: member.start }))))
+  })
+
+const enumMemberNames = (node: TSEnumDeclaration): ReadonlyArray<{ readonly name: string; readonly start: number }> =>
+  node.body.members.flatMap((member) => (member.id.type === 'Identifier' ? [{ name: member.id.name, start: member.start }] : []))
+
+const isModuleBlock = (body: TSModuleDeclaration['body']): body is Extract<TSModuleDeclaration['body'], { readonly type: 'TSModuleBlock' }> =>
+  body?.type === 'TSModuleBlock'
+
+const moduleBlockOfDeclaration = (node: TSModuleDeclaration): ReadonlyArray<Statement> =>
+  isModuleBlock(node.body) ? node.body.body : []
+
+const statementIdField = (statement: Statement): Option.Option<{ readonly type: string; readonly name?: string }> =>
+  'id' in statement ? Option.fromNullishOr(statement.id) : Option.none()
+
+const statementIdName = (statement: Statement): Option.Option<string> =>
+  Option.flatMap(statementIdField(statement), identifierLikeName)
+
+const identifierLikeName = (id: { readonly type: string; readonly name?: string }): Option.Option<string> =>
+  id.type === 'Identifier' ? Option.fromNullishOr(id.name) : Option.none()
+
+const moduleMemberNames = (node: TSModuleDeclaration): ReadonlyArray<{ readonly name: string; readonly start: number }> =>
+  moduleBlockOfDeclaration(node).flatMap((statement) =>
+    Option.toArray(Option.map(statementIdName(statement), (name) => ({ name, start: statement.start }))),
   )
 
-const referenceRootOf = (text: string): string => {
-  const [root] = text
+const declaredMembersOf = (declared: Declared): ReadonlyArray<{ readonly name: string; readonly start: number }> =>
+  Match.value(declared).pipe(
+    Match.when({ kind: 'class' }, (class_) => classMemberNames(class_.node)),
+    Match.when({ kind: 'interface' }, (iface) => interfaceMemberNames(iface.node)),
+    Match.when({ kind: 'enum' }, (enum_) => enumMemberNames(enum_.node)),
+    Match.when({ kind: 'namespace' }, (namespace) => moduleMemberNames(namespace.node)),
+    Match.orElse(() => []),
+  )
+
+const memberDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<DocSite> =>
+  item.declarations.flatMap((declaration) =>
+    declaredMembersOf(declaration.declared).flatMap((member) =>
+      Option.toArray(
+        Option.map(commentTextAt(graph, item.file, member.start), (text) => ({
+          file: item.file,
+          path: `${item.namePath}.${member.name}`,
+          name: member.name,
+          text,
+        })),
+      ),
+    ),
+  )
+
+const itemDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<DocSite> => [
+  ...item.declarations.flatMap((declaration) =>
+    commentTextsOf(graph, item.file, declaration).map((text) => ({ file: item.file, path: item.namePath, name: item.name, text })),
+  ),
+  ...memberDocSitesOf(graph, item),
+]
+
+const referenceSegmentsOf = (text: string): ReadonlyArray<string> =>
+  text
     .trim()
-    .replace(/^[%(]+/, '')
-    .split(/[).:!#]/)
-  return (root ?? '').trim()
+    .replace(/^[%({]+/, '')
+    .split(/[).:!#~(\s]+/)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== '')
+
+const referenceRootOf = (text: string): string => referenceSegmentsOf(text)[0] ?? ''
+
+const declarationsFor = (graph: DeclarationGraph, file: string, name: string): ReadonlyArray<Declaration> =>
+  Option.getOrElse(
+    Option.map(HashMap.get(graph.files, file), (scope) => Option.getOrElse(HashMap.get(scope.declarations, name), () => [])),
+    () => [],
+  )
+
+const resolvesMemberPath = (graph: DeclarationGraph, file: string, name: string, segments: ReadonlyArray<string>): boolean => {
+  const declarations = declarationsFor(graph, file, name)
+  const walks = (remaining: ReadonlyArray<string>, declared: ReadonlyArray<Declaration>): boolean =>
+    remaining.length === 0
+      ? true
+      : declared.some((declaration) => {
+          const found = Arr.findFirst(declaredMembersOf(declaration.declared), (member) => member.name === remaining[0])
+          return Option.match(found, { onNone: () => false, onSome: () => true })
+        })
+  return walks(segments, declarations)
 }
+
+const resolvedReferenceChecks = (graph: DeclarationGraph, segments: ReadonlyArray<string>) => (resolved: ResolvedSymbol): boolean =>
+  resolved.kind !== 'local' || resolvesMemberPath(graph, resolved.file, resolved.name, segments.slice(1))
 
 const resolvesReference = (graph: DeclarationGraph, file: string, text: string): boolean => {
-  const root = referenceRootOf(text)
-  return root !== '' && Option.isSome(resolveName(graph, file, root))
+  const segments = referenceSegmentsOf(text)
+  return Option.getOrElse(
+    Option.map(Option.flatMap(Option.fromNullishOr(segments[0]), (root) => (root === '' ? Option.none() : resolveName(graph, file, root))), (resolved) => resolvedReferenceChecks(graph, segments)(resolved)),
+    () => false,
+  )
 }
 
-const unresolvedInheritDoc = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem) => (text: string): ReadonlyArray<AnalysisMessage> =>
-  resolvesReference(graph, item.file, text) ? [] : [messageAt('ae-unresolved-inheritdoc-reference')(entry)(item.namePath, item.name)]
+const resolvedLocalTarget = (graph: DeclarationGraph, file: string, text: string): Option.Option<{ readonly file: string; readonly name: string }> =>
+  Option.flatMap(resolveName(graph, file, referenceRootOf(text)), (resolved) =>
+    resolved.kind === 'local' ? Option.some({ file: resolved.file, name: resolved.name }) : Option.none(),
+  )
+
+const inheritDocTextOf = (graph: DeclarationGraph, file: string, name: string): Option.Option<string> =>
+  Option.firstSomeOf(
+    declarationsFor(graph, file, name).map((declaration) => Option.flatMap(commentTextAt(graph, file, declaration.statementStart), inheritDocReferenceOf)),
+  )
+
+const chainCycles = (graph: DeclarationGraph, start: { readonly file: string; readonly name: string }): boolean => {
+  const visited = new Set<string>([`${start.file}\u0000${start.name}`])
+  const follow = (current: { readonly file: string; readonly name: string }, remaining: number): boolean => {
+    if (remaining <= 0) return false
+    return Option.match(inheritDocTextOf(graph, current.file, current.name), {
+      onNone: () => false,
+      onSome: (text) =>
+        Option.match(resolvedLocalTarget(graph, current.file, text), {
+          onNone: () => false,
+          onSome: (next) => {
+            const key = `${next.file}\u0000${next.name}`
+            if (visited.has(key)) return true
+            visited.add(key)
+            return follow(next, remaining - 1)
+          },
+        }),
+    })
+  }
+  return follow(start, 16)
+}
 
 const isBlankText = (text: string): boolean => text.trim() === ''
 
-const namesItself = (item: ExportedItem) => (text: string): boolean => referenceRootOf(text) === item.name
+const cycleAtSite = (graph: DeclarationGraph, site: DocSite, text: string): boolean =>
+  Option.getOrElse(Option.map(resolvedLocalTarget(graph, site.file, text), (target) => chainCycles(graph, target)), () => false)
 
-type InheritDocState = 'blank' | 'self' | 'reference'
+type InheritDocOutcome = { readonly entry: EntryDeclaration; readonly site: DocSite }
 
-const STATE_TABLE: ReadonlyArray<ReadonlyArray<InheritDocState>> = [
-  ['reference', 'blank'],
-  ['self', 'blank'],
-]
+const blankMessageOf = (outcome: InheritDocOutcome): ReadonlyArray<AnalysisMessage> => [messageAt('ae-unresolved-inheritdoc-base')(outcome.entry)(outcome.site.path, outcome.site.name)]
 
-const inheritDocStateOf = (item: ExportedItem) => (text: string): InheritDocState =>
-  Option.getOrElse(
-    Option.fromNullishOr(STATE_TABLE[Number(namesItself(item)(text))]?.[Number(isBlankText(text))]),
-    (): InheritDocState => 'reference',
-  )
+const cyclicMessageOf = (outcome: InheritDocOutcome): ReadonlyArray<AnalysisMessage> => [messageAt('ae-cyclic-inherit-doc')(outcome.entry)(outcome.site.path, outcome.site.name)]
 
-const inheritDocMessageOf = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem) => (text: string): ReadonlyArray<AnalysisMessage> =>
-  Match.value(inheritDocStateOf(item)(text)).pipe(
-    Match.when('blank', () => [messageAt('ae-unresolved-inheritdoc-base')(entry)(item.namePath, item.name)]),
-    Match.when('self', () => [messageAt('ae-cyclic-inherit-doc')(entry)(item.namePath, item.name)]),
-    Match.orElse(() => unresolvedInheritDoc(graph, entry, item)(text)),
-  )
+const unresolvedMessageOf = (outcome: InheritDocOutcome): ReadonlyArray<AnalysisMessage> => [messageAt('ae-unresolved-inheritdoc-reference')(outcome.entry)(outcome.site.path, outcome.site.name)]
+
+const resolvedMessageOf = (): ReadonlyArray<AnalysisMessage> => []
+
+const INHERIT_DOC_OUTCOMES: Readonly<Record<string, (outcome: InheritDocOutcome) => ReadonlyArray<AnalysisMessage>>> = {
+  '100': blankMessageOf,
+  '101': blankMessageOf,
+  '110': blankMessageOf,
+  '111': blankMessageOf,
+  '010': cyclicMessageOf,
+  '011': cyclicMessageOf,
+  '001': resolvedMessageOf,
+  '000': unresolvedMessageOf,
+}
+
+const inheritDocMessageAt = (graph: DeclarationGraph, entry: EntryDeclaration, site: DocSite, text: string): ReadonlyArray<AnalysisMessage> => {
+  const key = `${Number(isBlankText(text))}${Number(cycleAtSite(graph, site, text))}${Number(resolvesReference(graph, site.file, text))}`
+  return Option.getOrElse(Option.fromNullishOr(INHERIT_DOC_OUTCOMES[key]), () => unresolvedMessageOf)({ entry, site })
+}
 
 const inheritDocMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
-  inheritDocBlocksOf(graph, item).flatMap(inheritDocMessageOf(graph, entry, item))
+  itemDocSitesOf(graph, item).flatMap((site) => Option.match(inheritDocReferenceOf(site.text), { onNone: () => [], onSome: (text) => inheritDocMessageAt(graph, entry, site, text) }))
 
 const isBlankLink = (link: string): boolean => link.trim() === ''
 
 const isUnresolvedLink = (graph: DeclarationGraph, file: string) => (link: string): boolean => !resolvesReference(graph, file, link)
 
 const unresolvedLinkMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
-  item.declarations.flatMap((declaration) =>
-    commentTextsOf(graph, item.file, declaration).flatMap((text) =>
-      linksOf(text)
-        .filter((link) => !isBlankLink(link) && isUnresolvedLink(graph, item.file)(link))
-        .map((link) => messageAt('ae-unresolved-link')(entry)(item.namePath, link)),
-    ),
+  itemDocSitesOf(graph, item).flatMap((site) =>
+    linksOf(site.text)
+      .filter((link) => !isBlankLink(link) && isUnresolvedLink(graph, site.file)(link))
+      .map((link) => messageAt('ae-unresolved-link')(entry)(site.path, link)),
   )
 
-type AccessorEntry = { readonly name: string; readonly accessor: 'get' | 'set'; readonly start: number }
+type AccessorEntry = { readonly name: string; readonly accessor: 'get' | 'set'; readonly start: number; readonly static: boolean }
 
 const memberNameOf = (key: PropertyKey): Option.Option<string> => (key.type === 'Identifier' ? Option.some(key.name) : Option.none())
 
@@ -773,14 +943,14 @@ const ACCESSOR_WORDS: ReadonlyArray<readonly [string, 'get' | 'set']> = [
 const accessorWord = (kind: string): Option.Option<'get' | 'set'> =>
   Option.map(Arr.findFirst(ACCESSOR_WORDS, ([word]) => word === kind), ([, accessor]) => accessor)
 
-const accessorEntryOf = (kind: string, key: PropertyKey, start: number): ReadonlyArray<AccessorEntry> =>
-  Option.toArray(Option.flatMap(accessorWord(kind), (word) => Option.map(memberNameOf(key), (name) => ({ name, accessor: word, start }))))
+const accessorEntryOf = (kind: string, key: PropertyKey, start: number, isStatic: boolean): ReadonlyArray<AccessorEntry> =>
+  Option.toArray(Option.flatMap(accessorWord(kind), (word) => Option.map(memberNameOf(key), (name) => ({ name, accessor: word, start, static: isStatic }))))
 
 const interfaceAccessorOf = (member: TSSignature): ReadonlyArray<AccessorEntry> =>
-  member.type === 'TSMethodSignature' ? accessorEntryOf(member.kind, member.key, member.start) : []
+  member.type === 'TSMethodSignature' ? accessorEntryOf(member.kind, member.key, member.start, false) : []
 
 const classAccessorOf = (member: ClassElement): ReadonlyArray<AccessorEntry> =>
-  member.type === 'MethodDefinition' ? accessorEntryOf(member.kind, member.key, member.start) : []
+  member.type === 'MethodDefinition' ? accessorEntryOf(member.kind, member.key, member.start, member.static) : []
 
 const declaredAccessorsOf = (declared: Declared): ReadonlyArray<AccessorEntry> =>
   Match.value(declared).pipe(
@@ -792,9 +962,10 @@ const declaredAccessorsOf = (declared: Declared): ReadonlyArray<AccessorEntry> =
 const accessorMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
   item.declarations.flatMap((declaration) => {
     const accessors = declaredAccessorsOf(declaration.declared)
-    const getters = accessors.filter((accessor) => accessor.accessor === 'get').map((accessor) => accessor.name)
+    const accessorKey = (accessor: AccessorEntry): string => `${accessor.static ? 'static' : 'instance'}:${accessor.name}`
+    const getters = accessors.filter((accessor) => accessor.accessor === 'get').map(accessorKey)
     const setters = accessors.filter((accessor) => accessor.accessor === 'set')
-    const missingGetter = setters.filter((setter) => !getters.includes(setter.name)).map((setter) => messageAt('ae-missing-getter')(entry)(item.namePath, setter.name))
+    const missingGetter = setters.filter((setter) => !getters.includes(accessorKey(setter))).map((setter) => messageAt('ae-missing-getter')(entry)(item.namePath, setter.name))
     const setterDocs = setters
       .filter((setter) => Option.isSome(commentTextAt(graph, item.file, setter.start)))
       .map((setter) => messageAt('ae-setter-with-docs')(entry)(item.namePath, setter.name))
@@ -811,20 +982,18 @@ const documentationMessages = (options: MessageOptions) => (graph: DeclarationGr
   ...accessorMessages(graph, entry, item),
 ]
 
-const PACKAGE_TAG = '@packageDocumentation'
+const PACKAGE_TAG_PATTERN = /@packageDocumentation(?![\w-])/i
 
 const firstLineOf = (value: string): string => value.trim().split('\n')[0] ?? ''
 
 const misplacedPackageTagMessages = (graph: DeclarationGraph, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
-  Option.match(HashMap.get(graph.files, entry.declarationFile), {
-    onNone: () => [],
-    onSome: (fileScope) => {
-      const docComments = fileScope.comments.filter(isDocComment)
-      return docComments
-        .slice(1)
-        .filter((comment) => comment.value.includes(PACKAGE_TAG))
-        .map((comment) => messageAt('ae-misplaced-package-tag')(entry)(entry.exportPath, firstLineOf(comment.value)))
-    },
+  Arr.fromIterable(HashMap.values(graph.files)).flatMap((fileScope) => {
+    const docComments = fileScope.comments.filter(isDocComment)
+    const allowedFirst = fileScope.path === entry.declarationFile ? 1 : 0
+    return docComments
+      .slice(allowedFirst)
+      .filter((comment) => PACKAGE_TAG_PATTERN.test(comment.value))
+      .map((comment) => messageAt('ae-misplaced-package-tag')(entry)(entry.exportPath, firstLineOf(comment.value)))
   })
 
 const scansImports = (resolution: Resolution): ReadonlyArray<ImportReference> =>
@@ -840,15 +1009,25 @@ const WRONG_INPUT_SUFFIXES: ReadonlyArray<string> = ['.d.ts', '.d.mts', '.d.cts'
 
 const hasDeclarationSuffix = (file: string): boolean => WRONG_INPUT_SUFFIXES.some((suffix) => file.endsWith(suffix))
 
-const wrongInputFileTypeMessages = (graph: DeclarationGraph, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
+const configuredWrongInputMessages = (entry: EntryDeclaration) => (configured: string): ReadonlyArray<AnalysisMessage> =>
+  hasDeclarationSuffix(configured) ? [] : [messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, configured)]
+
+const graphWrongInputMessages = (graph: DeclarationGraph, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
   Arr.fromIterable(HashMap.keys(graph.files))
     .filter((file) => !hasDeclarationSuffix(file))
     .map((file) => messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, file))
 
-const fileMessages = (resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => [
+const configuredPathOf = (options: MessageOptions): string => Option.getOrElse(Option.fromNullishOr(options.mainEntryPointFilePath), () => '')
+
+const wrongInputFileTypeMessages = (options: MessageOptions, graph: DeclarationGraph) => (entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => {
+  const configured = configuredPathOf(options)
+  return configured === '' ? graphWrongInputMessages(graph, entry) : configuredWrongInputMessages(entry)(configured)
+}
+
+const fileMessages = (options: MessageOptions, resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => [
   ...misplacedPackageTagMessages(resolution.graph, entry),
   ...unresolvedImportPathMessages(resolution, entry),
-  ...wrongInputFileTypeMessages(resolution.graph, entry),
+  ...wrongInputFileTypeMessages(options, resolution.graph)(entry),
 ]
 
 const itemMessages = (
@@ -873,7 +1052,7 @@ const entryMessages = (options: MessageOptions) => (resolution: Resolution, entr
   const consumable = mergeByKey(itemList(resolution.graph, entry.declarationFile))
   return [
     ...consumable.pipe(HashMap.values, Arr.fromIterable, Arr.flatMap((item) => itemMessages(options, resolution, entry, consumable, item))),
-    ...fileMessages(resolution, entry),
+    ...fileMessages(options, resolution, entry),
   ]
 }
 

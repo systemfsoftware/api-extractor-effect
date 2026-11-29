@@ -12,6 +12,7 @@ export type ApiReportRequest = {
   readonly tagsToReport?: { readonly [tag: string]: boolean }
   readonly includeForgottenExports?: boolean
   readonly warnings?: ReadonlyArray<ReportWarning>
+  readonly enumMemberOrder?: 'by-name' | 'preserve'
 }
 
 const PUBLIC_RANK = 3
@@ -135,12 +136,19 @@ const typeAliasLinesOf = (item: ApiItem & { readonly kind: 'typeAlias' }): Reado
 
 const extendsListOf = (items: ReadonlyArray<TypeExpr>): string => (items.length === 0 ? '' : ` extends ${items.map(typeText).join(', ')}`)
 
-const membersBodyOf = (members: ReadonlyArray<Member>): ReadonlyArray<string> =>
-  members.flatMap((member) => memberLinesOf(member).map((line) => `${INDENT}${line}`))
+const memberReleaseTagOf = (member: Member): Option.Option<string> => ('releaseTag' in member ? Option.fromNullishOr(member.releaseTag) : Option.none())
 
-const interfaceLinesOf = (item: ApiItem & { readonly kind: 'interface' }): ReadonlyArray<string> => [
+const memberRankOf = (member: Member): number => Option.getOrElse(Option.map(memberReleaseTagOf(member), rankOfTag), () => PUBLIC_RANK)
+
+const memberVisible = (request: ApiReportRequest) => (member: Member): boolean =>
+  request.variant === 'complete' || memberRankOf(member) >= VARIANT_RANK[request.variant]
+
+const membersBodyOf = (request: ApiReportRequest) => (members: ReadonlyArray<Member>): ReadonlyArray<string> =>
+  members.filter(memberVisible(request)).flatMap((member) => memberLinesOf(member).map((line) => `${INDENT}${line}`))
+
+const interfaceLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'interface' }): ReadonlyArray<string> => [
   `export interface ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)} {`,
-  ...membersBodyOf(item.members),
+  ...membersBodyOf(request)(item.members),
   '}',
 ]
 
@@ -148,18 +156,30 @@ const abstractPrefix = (item: { readonly abstract: boolean }): string => suffixW
 
 const implementsListOf = (items: ReadonlyArray<TypeExpr>): string => (items.length === 0 ? '' : ` implements ${items.map(typeText).join(', ')}`)
 
-const classLinesOf = (item: ApiItem & { readonly kind: 'class' }): ReadonlyArray<string> => [
+const classLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'class' }): ReadonlyArray<string> => [
   `export declare${abstractPrefix(item)} class ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)}${implementsListOf(item.implements)} {`,
-  ...membersBodyOf(item.members),
+  ...membersBodyOf(request)(item.members),
   '}',
 ]
 
 const enumMemberLine = (member: { readonly name: string; readonly value?: string }): string =>
   `${INDENT}${member.value === undefined ? member.name : `${member.name} = ${member.value}`},`
 
-const enumLinesOf = (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => [
+const ORDER_BY_LESS: Readonly<Record<string, number>> = { true: -1, false: 1 }
+
+const orderOf = (less: boolean): number => Option.getOrElse(Option.fromNullishOr(ORDER_BY_LESS[String(less)]), () => 0)
+
+const compareNames = (left: { readonly name: string }, right: { readonly name: string }): number =>
+  left.name === right.name ? 0 : orderOf(left.name < right.name)
+
+const sortedMembers = (members: ReadonlyArray<{ readonly name: string }>) => [...members].sort(compareNames)
+
+const orderedMembersOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'enum' }) =>
+  request.enumMemberOrder === 'preserve' ? item.members : sortedMembers(item.members)
+
+const enumLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => [
   `export declare ${item.const ? 'const ' : ''}enum ${item.name} {`,
-  ...item.members.map(enumMemberLine),
+  ...orderedMembersOf(request)(item).map(enumMemberLine),
   '}',
 ]
 
@@ -194,7 +214,7 @@ const tagFooterOf = (request: ApiReportRequest, item: ApiItem): ReadonlyArray<st
 
 const namespaceLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'namespace' }): ReadonlyArray<string> => [
   `export declare namespace ${item.name} {`,
-  ...item.items.flatMap((nested) => itemBlockOf(request)(nested).map((line) => `${INDENT}${line}`)),
+  ...item.items.filter(visibleUnder(request)).flatMap((nested) => itemBlockOf(request)(nested).map((line) => `${INDENT}${line}`)),
   '}',
 ]
 
@@ -203,9 +223,9 @@ const itemLinesOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArra
     Match.when({ kind: 'function' }, functionLinesOf),
     Match.when({ kind: 'variable' }, variableLinesOf),
     Match.when({ kind: 'typeAlias' }, typeAliasLinesOf),
-    Match.when({ kind: 'interface' }, interfaceLinesOf),
-    Match.when({ kind: 'class' }, classLinesOf),
-    Match.when({ kind: 'enum' }, enumLinesOf),
+    Match.when({ kind: 'interface' }, interfaceLinesOf(request)),
+    Match.when({ kind: 'class' }, classLinesOf(request)),
+    Match.when({ kind: 'enum' }, enumLinesOf(request)),
     Match.when({ kind: 'namespace' }, namespaceLinesOf(request)),
     Match.exhaustive,
   )

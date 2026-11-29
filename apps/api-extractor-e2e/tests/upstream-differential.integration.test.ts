@@ -1,4 +1,4 @@
-import { ApiModel } from '@microsoft/api-extractor-model'
+import { ApiModel, type ApiPackage } from '@microsoft/api-extractor-model'
 import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
 import { NodeServices } from '@effect/platform-node'
 import { Extractor as OurExtractor, FrontEnd } from '@systemfsoftware/api-extractor'
@@ -33,6 +33,20 @@ export declare function secret(): void;
 export declare namespace Helpers {
   const label: string;
 }
+
+export declare function overloaded(value: string): string;
+export declare function overloaded(value: number): number;
+
+export declare enum Mode {
+  Zebra,
+  Alpha,
+}
+
+export declare class Box {
+  value: string;
+  /** @internal */
+  hidden(): void;
+}
 `
 
 const configFor = (projectFolder: string) => ({
@@ -56,7 +70,7 @@ const configFor = (projectFolder: string) => ({
   projectFolder,
 })
 
-const prepared = (root: string, path: Path.Path) =>
+const prepared = (root: string, path: Path.Path, source: string = SOURCE) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     yield* fileSystem.makeDirectory(path.join(root, 'src'), { recursive: true })
@@ -71,17 +85,17 @@ const prepared = (root: string, path: Path.Path) =>
         include: ['src'],
       }),
     )
-    yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), SOURCE)
+    yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), source)
     yield* fileSystem.writeFileString(path.join(root, 'api-extractor.json'), jsonText(configFor(root)))
     yield* compiledDeclarations(path.join(root, 'tsconfig.json'))
   })
 
-const fixture = (prefix: string) =>
+const fixture = (prefix: string, source: string = SOURCE) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix })
-    yield* Effect.provide(prepared(root, path), services)
+    yield* Effect.provide(prepared(root, path, source), services)
     return root
   })
 
@@ -101,6 +115,128 @@ const outputsOf = (root: string) =>
     const upstreamReport = yield* read('fixture.api.md')
     const upstreamPublic = yield* read('fixture-public.d.ts')
     return { upstreamSucceeded: upstream.succeeded, oursReport, upstreamReport, oursPublic, upstreamPublic }
+  })
+
+const ROLLUP_SOURCE = `declare function keptA(): string;
+/** @internal */
+declare function dropsB(): string;
+export { keptA, dropsB };
+
+export declare namespace Outer {
+  export namespace Inner {
+    export const deep: string;
+    /** @internal */
+    export const hidden: string;
+  }
+}
+`
+
+const rollupFactsOf = (root: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const read = (file: string) => Effect.map(fileSystem.readFileString(path.join(root, 'out', file)), (text) => text.replaceAll('\r\n', '\n'))
+    yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
+    const ours = yield* read('fixture-public.d.ts')
+    Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
+      localBuild: true,
+      showVerboseMessages: false,
+      messageCallback: () => undefined,
+    })
+    const upstream = yield* read('fixture-public.d.ts')
+    const facts = (rollup: string) => ({
+      keptA: rollup.includes('keptA'),
+      dropsB: rollup.includes('dropsB'),
+      deep: rollup.includes('deep'),
+      hidden: rollup.includes('hidden'),
+    })
+    return { ours: facts(ours), upstream: facts(upstream) }
+  })
+
+const MESSAGE_SOURCE = `declare class InternalBase {
+  x: string;
+}
+
+export declare class PublicChild extends InternalBase {}
+
+/** @public {@inheritDoc Missing} */
+export declare const documented: number;
+
+/** @public {@link https://example.com} */
+export declare const linked: number;
+`
+
+const idsOf = (ids: ReadonlyArray<string>): Readonly<Record<string, boolean>> => ({
+  forgotten: ids.includes('ae-forgotten-export'),
+  unresolvedInheritDoc: ids.includes('ae-unresolved-inheritdoc-reference'),
+  cyclicInheritDoc: ids.includes('ae-cyclic-inherit-doc'),
+  unresolvedLink: ids.includes('ae-unresolved-link'),
+})
+
+const messageIdsOf = (root: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path
+    const outcome = yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
+    const upstreamIds: string[] = []
+    Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
+      localBuild: true,
+      showVerboseMessages: false,
+      messageCallback: (message) => void upstreamIds.push(message.messageId),
+    })
+    return { ours: idsOf(outcome.messages.map((message) => message.messageId)), upstream: idsOf(upstreamIds) }
+  })
+
+const reportWorkflowFactsOf = (root: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const report = path.join(root, 'out', 'fixture.api.md')
+    const temp = path.join(root, 'temp', 'fixture.api.md')
+    yield* fileSystem.makeDirectory(path.dirname(report), { recursive: true })
+    yield* fileSystem.writeFileString(report, 'stale report\n')
+    const outcome = yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: false })
+    const oursLeftReport = yield* fileSystem.readFileString(report)
+    const tempWritten = yield* fileSystem.exists(temp)
+    const upstream = Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
+      localBuild: false,
+      showVerboseMessages: false,
+      messageCallback: () => undefined,
+    })
+    const upstreamLeftReport = yield* fileSystem.readFileString(report)
+    return {
+      oursChanged: outcome.reportChanged,
+      oursLeftReport,
+      tempWritten,
+      upstreamSucceeded: upstream.succeeded,
+      upstreamLeftReport,
+    }
+  })
+
+type ModelFacts = {
+  readonly overloads: number
+  readonly enumMembers: ReadonlyArray<string>
+}
+
+const factsOf = (model: ApiPackage): ModelFacts => {
+  const members = model.members
+  const overloads = members.filter((member) => member.displayName === 'overloaded').length
+  const mode = members.find((member) => member.displayName === 'Mode')
+  const enumMembers = mode === undefined ? [] : mode.members.map((member) => member.displayName)
+  return { overloads, enumMembers }
+}
+
+const modelFactsOf = (root: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path
+    yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
+    const ours = factsOf(new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')))
+    Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
+      localBuild: true,
+      showVerboseMessages: false,
+      messageCallback: () => undefined,
+    })
+    const upstream = factsOf(new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')))
+    return { ours, upstream }
   })
 
 const exportedNamesOf = (rollup: string): ReadonlyArray<string> =>
@@ -125,9 +261,54 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
           }).toEqual({
             upstreamSucceeded: true,
             reportMatches: true,
-            publicExports: ['Counter', 'Helpers', 'increment'],
-            upstreamPublicExports: ['Counter', 'Helpers', 'increment'],
+            publicExports: ['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded'],
+            upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded'],
           })),
+      ),
+    )
+
+    scenario(
+      'partial export lists and nested namespace members trim to the same public rollup',
+      Gherkin.Do.pipe(
+        Given('a package with a partial export list and an internal nested member')('root', () => fixture('upstream-rollup-trim-', ROLLUP_SOURCE)),
+        When('our pipeline and upstream both roll up the public surface')('facts', (scope) => rollupFactsOf(scope.root)),
+        Then('the kept and dropped declarations agree')((scope, expect) => expect(scope.facts.ours).toEqual(scope.facts.upstream)),
+      ),
+    )
+
+    scenario(
+      'forgotten bases, unresolved inheritDoc and URL links draw the same messages as upstream',
+      Gherkin.Do.pipe(
+        Given('a package with a forgotten base, a missing inheritDoc target and a URL link')('root', () => fixture('upstream-messages-', MESSAGE_SOURCE)),
+        When('our pipeline and upstream both analyse it')('ids', (scope) => messageIdsOf(scope.root)),
+        Then('each target message id is present exactly when upstream reports it')((scope, expect) =>
+          expect(scope.ids.ours).toEqual(scope.ids.upstream)),
+      ),
+    )
+
+    scenario(
+      'a non-local run compares through the temp folder and leaves the report untouched',
+      Gherkin.Do.pipe(
+        Given('a package whose report file is stale')('root', () => fixture('upstream-report-workflow-')),
+        When('our pipeline and upstream both run without local')('facts', (scope) => reportWorkflowFactsOf(scope.root)),
+        Then('both report a change and neither rewrites the stale report')((scope, expect) =>
+          expect({
+            oursChanged: scope.facts.oursChanged,
+            oursUntouched: scope.facts.oursLeftReport === 'stale report\n',
+            tempWritten: scope.facts.tempWritten,
+            upstreamFailed: scope.facts.upstreamSucceeded === false,
+            upstreamUntouched: scope.facts.upstreamLeftReport === 'stale report\n',
+          }).toEqual({ oursChanged: true, oursUntouched: true, tempWritten: true, upstreamFailed: true, upstreamUntouched: true })),
+      ),
+    )
+
+    scenario(
+      'overloads and enum member order in the doc model match upstream',
+      Gherkin.Do.pipe(
+        Given('a package with overloads and an out-of-order enum')('root', () => fixture('upstream-doc-model-facts-')),
+        When('our pipeline and upstream both write the doc model')('facts', (scope) => modelFactsOf(scope.root)),
+        Then('the overload count and enum member order agree')((scope, expect) =>
+          expect(scope.facts.ours).toEqual(scope.facts.upstream)),
       ),
     )
 
@@ -145,7 +326,7 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
           }),
         ),
         Then('the deserialised names are the public and beta exports')((scope, expect) =>
-          expect(scope.model).toEqual(['Counter', 'Helpers', 'increment', 'preview'])),
+          expect(scope.model).toEqual(['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded', 'preview'])),
       ),
     )
   })

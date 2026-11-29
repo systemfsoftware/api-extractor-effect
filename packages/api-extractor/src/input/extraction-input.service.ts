@@ -52,6 +52,7 @@ export type ExtractionSpec = {
   readonly unscopedPackageName: string
   readonly packageVersion: string
   readonly entryPointsFromExports: boolean
+  readonly mainEntryPointFilePath: string
   readonly source: PackageSource
   readonly bundledPackages: ReadonlyArray<string>
   readonly newlineKind: NewlineKind

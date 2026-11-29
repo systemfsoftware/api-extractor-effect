@@ -26,19 +26,39 @@ const BUNDLE = [
   'export declare class PublicDoc {',
   '    field: InternalShape;',
   '}',
+  'declare function keepsA(): string;',
+  'declare function dropsB(): string;',
+  'export { keepsA, dropsB };',
+  'export declare namespace Outer {',
+  '    export namespace Inner {',
+  '        export const deepPublic: string;',
+  '        /** @beta */',
+  '        export const deepBeta: number;',
+  '    }',
+  '}',
+  'import type { Unused } from "./unused.js";',
+  'declare interface Dead {',
+  '    z: string;',
+  '}',
   '',
 ].join('\n')
 
-const TAGS: ReadonlyMap<string, FrontEnd.TrimTag> = new Map<string, FrontEnd.TrimTag>([
-  ['Foo', '@public'],
-  ['betaValue', '@beta'],
-  ['internalValue', '@internal'],
-  ['N', '@public'],
-  ['publicMember', '@public'],
-  ['betaMember', '@beta'],
-  ['UsesInternal', '@public'],
-  ['InternalShape', '@internal'],
-  ['PublicDoc', '@public'],
+const node = (tag: FrontEnd.TrimTag, entries: ReadonlyArray<readonly [string, FrontEnd.TagNode]> = []): FrontEnd.TagNode => ({
+  tag,
+  members: new Map(entries),
+})
+
+const TAGS: FrontEnd.TagTree = new Map<string, FrontEnd.TagNode>([
+  ['Foo', node('@public')],
+  ['betaValue', node('@beta')],
+  ['internalValue', node('@internal')],
+  ['N', node('@public', [['publicMember', node('@public')], ['betaMember', node('@beta')]])],
+  ['UsesInternal', node('@public')],
+  ['InternalShape', node('@internal')],
+  ['PublicDoc', node('@public')],
+  ['keepsA', node('@public')],
+  ['dropsB', node('@internal')],
+  ['Outer', node('@public', [['Inner', node('@public', [['deepPublic', node('@public')], ['deepBeta', node('@beta')]])]])],
 ])
 
 const trimmedOf = (variant: FrontEnd.RollupVariantName) =>
@@ -127,6 +147,24 @@ Feature('Trimming a declaration bundle by release tag')
           expect(scope.trimmed.incompatible.map((entry) => entry.referenced)).toEqual(
             expect.arrayContaining(['InternalShape']),
           )),
+      ),
+    )
+
+    scenario(
+      'partial export lists, nested namespaces, dead helpers and unused imports are trimmed at declaration level',
+      Gherkin.Do.pipe(
+        Given('a bundle with a partial export list, nested namespace and dead declarations')('nothing', () => Effect.void),
+        When('the public variant is trimmed')('trimmed', () => trimmedOf('public')),
+        Then('only the visible specifier, nested member and reachable helper remain')((scope, expect) =>
+          expect({
+            keepsA: scope.trimmed.code.includes('keepsA'),
+            dropsB: scope.trimmed.code.includes('dropsB'),
+            deepPublic: scope.trimmed.code.includes('deepPublic'),
+            deepBeta: scope.trimmed.code.includes('deepBeta'),
+            dead: scope.trimmed.code.includes('Dead'),
+            unused: scope.trimmed.code.includes('Unused'),
+            helper: scope.trimmed.code.includes('InternalShape'),
+          }).toEqual({ keepsA: true, dropsB: false, deepPublic: true, deepBeta: false, dead: false, unused: false, helper: true })),
       ),
     )
 

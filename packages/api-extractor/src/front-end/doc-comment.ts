@@ -1,5 +1,6 @@
 import {
   type DocBlock,
+  type DocDeclarationReference,
   type DocComment as ParsedDocComment,
   type DocNode,
   DocCodeSpan,
@@ -77,6 +78,8 @@ const destinationOf = (tag: DocLinkTag): string =>
 
 const linkTextOf = (tag: DocLinkTag): string => Option.getOrElse(Option.fromNullishOr(tag.linkText), () => destinationOf(tag))
 
+const codeDestinationOf = (tag: DocLinkTag): Option.Option<DocDeclarationReference> => Option.fromNullishOr(tag.codeDestination)
+
 const LEAF_READERS: ReadonlyArray<(node: DocNode) => string | undefined> = [
   (node) => (node instanceof DocPlainText ? node.text : undefined),
   (node) => (node instanceof DocCodeSpan ? node.code : undefined),
@@ -136,7 +139,9 @@ export const customBlocksOf = (comment: string): ReadonlyArray<CustomBlock> =>
     }))
 
 const pushLinkOf = (node: DocNode, found: Array<string>): void => {
-  if (node instanceof DocLinkTag) found.push(linkTextOf(node))
+  if (node instanceof DocLinkTag) {
+    Option.map(codeDestinationOf(node), (destination) => found.push(destination.emitAsTsdoc()))
+  }
 }
 
 const collectLinks = (node: DocNode, found: Array<string>): void => {
@@ -149,6 +154,10 @@ const nodesOfBlock = (block: DocBlock | undefined): ReadonlyArray<DocNode> => (b
 const sectionNodesOf = (parsed: ParsedDocComment): ReadonlyArray<DocNode> => [
   ...parsed.summarySection.nodes,
   ...nodesOfBlock(parsed.remarksBlock),
+  ...parsed.params.blocks.flatMap((block) => block.content.nodes),
+  ...nodesOfBlock(parsed.returnsBlock),
+  ...nodesOfBlock(parsed.deprecatedBlock),
+  ...parsed.customBlocks.flatMap((block) => block.content.nodes),
 ]
 
 export const linksOf = (comment: string): ReadonlyArray<string> => {

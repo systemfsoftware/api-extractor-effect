@@ -5,18 +5,19 @@ import { declarations } from './__fixtures__/declarations.ts'
 
 const Feature = makeFeature({ it })
 
-type Form = 'class' | 'construct-interface' | 'unique-symbol' | 'string-literal' | 'number-const'
+type Form = 'class' | 'construct-interface' | 'construct-const' | 'unique-symbol' | 'string-literal' | 'number-const'
 type Use = 'heritage' | 'computed' | 'typeof' | 'parameter'
 
 type Case = { readonly form: Form; readonly uses: ReadonlyArray<Use> }
 
-const FORMS: ReadonlyArray<Form> = ['class', 'construct-interface', 'unique-symbol', 'string-literal', 'number-const']
+const FORMS: ReadonlyArray<Form> = ['class', 'construct-interface', 'construct-const', 'unique-symbol', 'string-literal', 'number-const']
 const USES: ReadonlyArray<Use> = ['heritage', 'computed', 'typeof', 'parameter']
 
 const declarationOf = (form: Form): string =>
   ({
     class: 'declare class Helper {}',
     'construct-interface': 'declare interface Helper { new (): object }',
+    'construct-const': 'declare const Helper: new () => object',
     'unique-symbol': 'declare const Helper: unique symbol',
     'string-literal': "declare const Helper: 'helper'",
     'number-const': 'declare const Helper: number',
@@ -39,12 +40,12 @@ const subsetsOf = (values: ReadonlyArray<Use>): ReadonlyArray<ReadonlyArray<Use>
 
 const CASES: ReadonlyArray<Case> = FORMS.flatMap((form) => subsetsOf(USES).map((uses) => ({ form, uses })))
 
-const CONSTRUCTABLE_FORMS: ReadonlyArray<Form> = ['class', 'construct-interface']
+const CONSTRUCTABLE_FORMS: ReadonlyArray<Form> = ['construct-const']
 const KEY_FORMS: ReadonlyArray<Form> = ['unique-symbol', 'string-literal']
 
 const oracleExempt = (record: Case): boolean => {
   const heritageOnly = record.uses.every((use) => use === 'heritage')
-  const keyOnly = record.uses.every((use) => use === 'computed' || use === 'typeof')
+  const keyOnly = record.uses.every((use) => use === 'computed')
   return CONSTRUCTABLE_FORMS.includes(record.form) && heritageOnly ? true : KEY_FORMS.includes(record.form) && keyOnly
 }
 
