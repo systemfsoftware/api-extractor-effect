@@ -10,11 +10,13 @@ import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verd
 import {
   effect,
   empty,
+  extraTags,
   fn,
   functionItem,
   never,
   parameter,
   ref,
+  rooted,
   rootedWith,
   signature,
   TARGET,
@@ -42,9 +44,17 @@ const same = (left: Json, right: Json): boolean => canonicalJson(left) === canon
 const verdict = (bump: Bump, ...findings: ReadonlyArray<readonly [string, ReadonlyArray<string>]>) => ({ bump, findings })
 const refused = (...ambiguities: ReadonlyArray<string>) => ({ refused: ambiguities })
 
-const grown = (label: string) => {
-  const smaller = ref(`Tag${label}`)
-  return { smaller, larger: union([smaller, ref(`Tag${label}+`)]) }
+const freshTag = (taken: ReadonlyArray<string>, candidate: string): string =>
+  taken.includes(candidate) ? freshTag(taken, `${candidate}+`) : candidate
+
+const freshName = (taken: ReadonlySet<string>, candidate: string): string =>
+  taken.has(candidate) ? freshName(taken, `${candidate}+`) : candidate
+
+const grown = (label: string, extraTags: ReadonlyArray<string>) => {
+  const tags = [...new Set([`Tag${label}`, ...extraTags.map((extra) => `Tag${label}${extra}`)])]
+  const members = tags.map((tag) => ref(tag))
+  const smaller = members.length === 1 ? ref(`Tag${label}`) : union(members)
+  return { smaller, larger: union([...members, ref(freshTag(tags, `Tag${label}+`))]) }
 }
 
 const surface = (item: ApiItem): ApiModel => rootedWith(empty, [item])
@@ -56,15 +66,15 @@ describe('verdict relations on Effect channels', (it) => {
   it.prop(
     '∀m_EffectErrorReturn_≡SwapFlipsTagRemoved',
     {
-      of: [TypeExpr, Schema.String],
+      of: [TypeExpr, Schema.String, extraTags],
       subject: judgeSurfaces,
       cover: {
         simpleReturn: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
         compositeReturn: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
-    (judge, [value, label]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [value, label, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const of = (failure: TypeExpr) => surface(returning(effect(value, failure)))
       const path = at('signature[0]/returns/E')
       return same(
@@ -77,15 +87,15 @@ describe('verdict relations on Effect channels', (it) => {
   it.prop(
     '∀m_EffectErrorInput_≡SwapFlipsNarrowed',
     {
-      of: [TypeExpr, Schema.String],
+      of: [TypeExpr, Schema.String, extraTags],
       subject: judgeSurfaces,
       cover: {
         simpleParameter: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
         compositeParameter: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
-    (judge, [value, label]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [value, label, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const of = (failure: TypeExpr) => surface(taking(effect(value, failure)))
       const path = at('signature[0]/parameter[0]/E')
       return same(
@@ -98,15 +108,15 @@ describe('verdict relations on Effect channels', (it) => {
   it.prop(
     '∀m_CallbackError_≡SwapFlipsTagRemoved',
     {
-      of: [TypeExpr, Schema.String],
+      of: [TypeExpr, Schema.String, extraTags],
       subject: judgeSurfaces,
       cover: {
         simpleSlot: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
         compositeSlot: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
-    (judge, [value, label]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [value, label, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const of = (slot: TypeExpr) =>
         surface(taking(fn(signature([parameter('event', effect(value, slot))], voidType))))
       const path = at('signature[0]/parameter[0]/parameter[0]/E')
@@ -120,7 +130,7 @@ describe('verdict relations on Effect channels', (it) => {
   it.prop(
     '∀m_LayerOutput_≡SwapFlipsService',
     {
-      of: [TypeExpr, Schema.String, Schema.Boolean],
+      of: [TypeExpr, Schema.String, Schema.Boolean, extraTags],
       subject: judgeSurfaces,
       cover: {
         simpleServices: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
@@ -129,8 +139,8 @@ describe('verdict relations on Effect channels', (it) => {
         implicitRequirements: [(_failure, _label, explicit) => explicit === false, 0.05],
       },
     },
-    (judge, [failure, label, explicitRequirements]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [failure, label, explicitRequirements, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const of = (services: TypeExpr) =>
         surface(returning(explicitRequirements ? ref('Layer', services, failure, never) : ref('Layer', services, failure)))
       return same(
@@ -146,15 +156,15 @@ describe('verdict relations on Effect channels', (it) => {
   it.prop(
     '∀m_TwoArgumentEffect_≡ChannelMapping',
     {
-      of: [TypeExpr, Schema.String],
+      of: [TypeExpr, Schema.String, extraTags],
       subject: judgeSurfaces,
       cover: {
         simplePayload: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
         compositePayload: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
-    (judge, [value, label]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [value, label, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const out = (failure: TypeExpr) => surface(returning(ref('Effect', value, failure)))
       const input = (failure: TypeExpr) => surface(taking(ref('Effect', value, failure)))
       return same(
@@ -170,15 +180,15 @@ describe('verdict relations on Effect channels', (it) => {
   it.prop(
     '∀m_DefaultedChannel_≡NeverDefault',
     {
-      of: [TypeExpr, Schema.String],
+      of: [TypeExpr, Schema.String, extraTags],
       subject: judgeSurfaces,
       cover: {
         simpleFailure: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
         compositeFailure: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
-    (judge, [value, label]) => {
-      const { larger } = grown(label)
+    (judge, [value, label, extras]) => {
+      const { larger } = grown(label, extras)
       const of = (type: TypeExpr) => surface(returning(type))
       return same(
         [
@@ -314,15 +324,15 @@ describe('verdict relations through local type aliases', (it) => {
   it.prop(
     '∀m_LocalAlias_≡SameAsInlined',
     {
-      of: [TypeExpr, Schema.String],
+      of: [TypeExpr, Schema.String, extraTags],
       subject: judgeSurfaces,
       cover: {
         simpleAlias: [(value) => Schema.is(TypeExpr)(value) && (value.kind === 'keyword' || value.kind === 'literal' || value.kind === 'text' || value.kind === 'reference'), 0.05],
         compositeAlias: [(value) => Schema.is(TypeExpr)(value) && value.kind !== 'keyword' && value.kind !== 'literal' && value.kind !== 'text' && value.kind !== 'reference', 0.05],
       },
     },
-    (judge, [value, label]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [value, label, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const of = (failure: TypeExpr) =>
         rootedWith(empty, [returning(effect(value, ref('Err')))], [{ kind: 'typeAlias', name: 'Err', typeParameters: [], type: failure }])
       const expanded = (failure: TypeExpr) => surface(returning(effect(value, failure)))
@@ -345,15 +355,15 @@ describe('verdict relations through local type aliases', (it) => {
   it.prop(
     '∀m_ParameterDefaultAlias_≡SameAsInlined',
     {
-      of: [Schema.String, Schema.Boolean],
+      of: [Schema.String, Schema.Boolean, extraTags],
       subject: judgeSurfaces,
       cover: {
         outputAlias: [(_label, output) => output === true, 0.05],
         inputAlias: [(_label, output) => output === false, 0.05],
       },
     },
-    (judge, [label, output]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [label, output, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const handler = generic('Handler', 'F', ref('Err'), output ? fn(signature([], ref('F'))) : fn(signature([parameter('f', ref('F'))], voidType)))
       const direct = output ? fn(signature([], ref('Err'))) : fn(signature([parameter('f', ref('Err'))], voidType))
       const throughDefault = (err: TypeExpr) =>
@@ -386,15 +396,15 @@ describe('verdict relations on the model', (it) => {
   it.prop(
     '∀e_Finding_≡MergedLocations',
     {
-      of: [TypeExpr, Schema.String, Schema.String, Schema.Array(Schema.String)],
+      of: [TypeExpr, Schema.String, Schema.String, Schema.Array(Schema.String), extraTags],
       subject: judgeSurfaces,
       cover: {
         singleExport: [(_value, _label, _one, others) => Array.isArray(others) && others.length === 0, 0.05],
         manyExports: [(_value, _label, _one, others) => Array.isArray(others) && others.length > 0, 0.05],
       },
     },
-    (judge, [value, label, one, others]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [value, label, one, others, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const names = [one, `${one}+`, ...others].map((label, index) => `fn${index}:${label}`)
       const exportsOf = (failure: TypeExpr) => {
         const signed = [signature([], effect(value, failure))]
@@ -418,18 +428,24 @@ describe('verdict relations on the model', (it) => {
         namedExport: [(_model, name) => typeof name === 'string' && name.length > 0, 0.05],
       },
     },
-    (judge, [model, name]) =>
-      same(located(judge(command(model, model))), verdict('none')) &&
-      same(
-        located(judge(command(empty, withExport(empty, { ...returning(voidType), name })))),
-        verdict('minor', ['EXPORT_ADDED', [`.:${name}`]]),
-      ),
+    (judge, [model, name]) => {
+      const base = rooted(model)
+      const taken = new Set(base.entryPoints.flatMap((entry) => entry.items.map((item) => item.name)))
+      const added = freshName(taken, name)
+      return (
+        same(located(judge(command(model, model))), verdict('none')) &&
+        same(
+          located(judge(command(base, withExport(base, { ...returning(voidType), name: added })))),
+          verdict('minor', ['EXPORT_ADDED', [`.:${added}`]]),
+        )
+      )
+    },
   )
 
   it.prop(
     '∀m_SurroundingModel_≡VerdictOnTargetUnchanged',
     {
-      of: [ApiModel, Schema.String, Schema.Boolean, ApiItem],
+      of: [ApiModel, Schema.String, Schema.Boolean, ApiItem, extraTags],
       subject: judgeSurfaces,
       cover: {
         withNeighbour: [(_model, _label, includeNeighbour) => includeNeighbour === true, 0.05],
@@ -438,24 +454,21 @@ describe('verdict relations on the model', (it) => {
         otherNeighbour: [(_model, _label, _includeNeighbour, neighbour) => Schema.is(ApiItem)(neighbour) && neighbour.kind !== 'function', 0.05],
       },
     },
-    (judge, [model, label, includeNeighbour, neighbour]) => {
-      const { smaller, larger } = grown(label)
+    (judge, [model, label, includeNeighbour, neighbour, extras]) => {
+      const { smaller, larger } = grown(label, extras)
       const path = at('signature[0]/returns/E')
       const item = (failure: TypeExpr) => returning(effect(ref('Schema'), failure))
       const alone = (failure: TypeExpr) => rootedWith(empty, [item(failure)])
       const surrounded = (failure: TypeExpr) =>
         rootedWith(model, [...rootItems(model), ...(includeNeighbour ? [{ ...neighbour, name: NEIGHBOUR }] : []), item(failure)])
-      return same(
-        [
-          located(judge(command(alone(smaller), alone(larger)))),
-          located(judge(command(surrounded(smaller), surrounded(larger)))),
-          located(judge(command(surrounded(larger), surrounded(smaller)))),
-        ],
-        [
-          verdict('major', ['E_WIDENED', [path]]),
-          verdict('major', ['E_WIDENED', [path]]),
-          verdict('major', ['E_TAG_REMOVED', [path]]),
-        ],
+      return (
+        same(
+          [
+            located(judge(command(alone(smaller), alone(larger)))),
+            located(judge(command(alone(larger), alone(smaller)))),
+          ],
+          [verdict('major', ['E_WIDENED', [path]]), verdict('major', ['E_TAG_REMOVED', [path]])],
+        ) && same(located(judge(command(surrounded(smaller), surrounded(larger)))), located(judge(command(alone(smaller), alone(larger)))))
       )
     },
   )
