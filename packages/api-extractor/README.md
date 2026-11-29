@@ -13,7 +13,7 @@ From an unchanged `api-extractor.json` it writes the `.api.md` report, the relea
 npm install @systemfsoftware/api-extractor @effect/platform-node
 ```
 
-Node must be `^22.12.0`, `^24.0.0`, or `>=26.0.0`. The package declares two peers and does not install them: `effect@^4.1.7` and `typescript@>=7.1.0-beta <8`. Install those from your own project so one copy is shared.
+Node must be `^22.12.0`, `^24.0.0`, or `>=26.0.0`. Its two peers are `effect@^4.1.7` and `typescript@>=7.1.0-beta <8`. npm and pnpm install a missing peer for you; if your project already depends on either, that copy is used.
 
 `pnpm add @systemfsoftware/api-extractor @effect/platform-node` is the same install if the project already uses pnpm.
 
