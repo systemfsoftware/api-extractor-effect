@@ -1,5 +1,5 @@
 import { Match, Predicate, Schema, SchemaTransformation } from 'effect'
-import { canonicalJsonTextOf } from '../canonical-json.schema.js'
+import { canonicalJsonOf } from '../canonical-json.schema.js'
 import { ExportConditions, ExportExcluded, ExportFallbacks, ExportPath, ExportTarget } from './export-target.schema.js'
 
 /** npm's own `exports` grammar: a path, `null`, an ordered fallback list, or a condition map. */
@@ -67,4 +67,4 @@ export type PackageManifest = typeof PackageManifest.Type
 export type PackageManifestFromJsonText = Schema.Codec<PackageManifest, string>
 
 /** package.json's encoding: decode accepts any key order, encode writes canonical bytes. */
-export const PackageManifestFromJsonText: PackageManifestFromJsonText = canonicalJsonTextOf(PackageManifest)
+export const PackageManifestFromJsonText: PackageManifestFromJsonText = canonicalJsonOf(PackageManifest)

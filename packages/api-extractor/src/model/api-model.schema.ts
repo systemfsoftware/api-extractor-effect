@@ -1,5 +1,5 @@
 import { Array as Arr, Order, Schema } from 'effect'
-import { canonicalJsonTextOf, canonicalKey } from '../canonical-json.schema.js'
+import { canonicalJsonOf, canonicalKey } from '../canonical-json.schema.js'
 import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
 import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
@@ -206,4 +206,4 @@ export const sortModel = (model: ApiModel): ApiModel => ({
  */
 export type ApiModelFromJsonText = Schema.Codec<ApiModel, string>
 
-export const ApiModelFromJsonText: ApiModelFromJsonText = canonicalJsonTextOf(ApiModel)
+export const ApiModelFromJsonText: ApiModelFromJsonText = canonicalJsonOf(ApiModel)

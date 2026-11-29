@@ -1,5 +1,5 @@
 import { Array as Arr, Function, Option, Order, Schema } from 'effect'
-import { canonicalJsonTextOf } from '../canonical-json.schema.js'
+import { canonicalJsonOf } from '../canonical-json.schema.js'
 import { type Change, ChangeKind } from '../diff/change.schema.js'
 import { Direction } from '../diff/direction.schema.js'
 import { ChannelType, Position } from '../diff/position.schema.js'
@@ -54,7 +54,7 @@ export const RuleCorpus: Schema.Codec<RuleCorpus> = Schema.Struct({
  */
 export type RuleCorpusFromJsonText = Schema.Codec<RuleCorpus, string>
 
-export const RuleCorpusFromJsonText: RuleCorpusFromJsonText = canonicalJsonTextOf(RuleCorpus)
+export const RuleCorpusFromJsonText: RuleCorpusFromJsonText = canonicalJsonOf(RuleCorpus)
 
 /** Semver order, least first: the order `Bump` declares its literals in. */
 const BUMP_ORDER: ReadonlyArray<Bump> = Bump.literals

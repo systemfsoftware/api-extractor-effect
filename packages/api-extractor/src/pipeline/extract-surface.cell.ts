@@ -2,7 +2,6 @@ import { Array as Arr, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { TSDocConfigFile } from '@microsoft/tsdoc-config'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ApiModel } from '../model/api-model.schema.js'
-import type { CanonicalJsonRejected } from '../canonical-json.schema.js'
 import { analyseWith } from '../front-end/analyse.js'
 import { messageRoutingOf, reportWarnings } from '../front-end/message-reporting.js'
 import type { CompilerEmitterId, IsolatedEmitterId } from '../front-end/declaration-emitter.service.js'
@@ -18,7 +17,7 @@ import { bundledDeclarations } from './emit-declarations.cell.js'
 import type { ExtractedSurface, ReportVariantText, RollupText } from './extraction-pipeline.schema.js'
 import { ReportOutcomeCommand, type ReportOutcome, reportOutcomeFor } from './report-outcome.schema.js'
 
-export type SurfaceError = CompilerRejected | CompilerUnavailable | NotIsolated | UnsupportedDeclaration | RollupRejected | PlatformError | CanonicalJsonRejected
+export type SurfaceError = CompilerRejected | CompilerUnavailable | NotIsolated | UnsupportedDeclaration | RollupRejected | PlatformError | Schema.SchemaError
 
 export type SurfaceServices = FileSystem.FileSystem | Path.Path | IsolatedEmitterId | CompilerEmitterId | DeclarationParserId | RollupBundlerId
 
@@ -86,7 +85,7 @@ const tsdocConfigOf = (spec: ExtractionSpec): Schema.Json =>
     () => ({}),
   )
 
-const docModelOf = (spec: ExtractionSpec) => (model: ApiModel): Effect.Effect<{ readonly file: string; readonly text: string } | null, CanonicalJsonRejected> =>
+const docModelOf = (spec: ExtractionSpec) => (model: ApiModel): Effect.Effect<{ readonly file: string; readonly text: string } | null, Schema.SchemaError> =>
   spec.docModel.enabled
     ? Effect.map(
         Effect.fromResult(formatDocModel({
@@ -100,7 +99,7 @@ const docModelOf = (spec: ExtractionSpec) => (model: ApiModel): Effect.Effect<{ 
       )
     : Effect.succeed(null)
 
-const tsdocMetadataOf = (spec: ExtractionSpec): Effect.Effect<{ readonly file: string; readonly text: string } | null, CanonicalJsonRejected> =>
+const tsdocMetadataOf = (spec: ExtractionSpec): Effect.Effect<{ readonly file: string; readonly text: string } | null, Schema.SchemaError> =>
   spec.tsdocMetadata.enabled
     ? Effect.map(Effect.fromResult(formatTsdocMetadata()), (text) => ({ file: spec.tsdocMetadata.tsdocMetadataFilePath, text: withNewline(spec)(text) }))
     : Effect.succeed(null)

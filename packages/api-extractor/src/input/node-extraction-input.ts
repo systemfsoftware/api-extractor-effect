@@ -1,6 +1,6 @@
 import { Array as Arr, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import { JsonFromJsonText } from '../canonical-json.schema.js'
+import { CanonicalJson } from '../canonical-json.schema.js'
 import type { CompilerOverride, PackageSource, SourceEntryPoint } from '../front-end/declarations.schema.js'
 import { type ManifestRejected, NoSourceEntry } from '../front-end/front-end-error.schema.js'
 import { readPackage } from '../front-end/read-package.js'
@@ -104,7 +104,7 @@ const chainOf = (configFile: string): Effect.Effect<ReadonlyArray<ChainEntry>, C
 type PackageFields = { readonly name: string; readonly version: string; readonly manifest: JsonObject }
 
 const parseManifest = (manifestFile: string, text: string): Effect.Effect<JsonObject, ConfigRejected> =>
-  Schema.decodeEffect(JsonFromJsonText)(text).pipe(
+  Schema.decodeEffect(CanonicalJson)(text).pipe(
     Effect.catchTag('SchemaError', () => Effect.fail(rejected(manifestFile, 'the manifest is not JSON'))),
     Effect.filterOrFail(isJsonObject, () => rejected(manifestFile, 'the manifest does not hold a JSON object')),
   )

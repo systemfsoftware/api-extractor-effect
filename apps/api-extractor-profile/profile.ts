@@ -28,7 +28,7 @@ const Manifest = Schema.Struct({
 })
 type Manifest = typeof Manifest.Type
 
-type ProfileError = PlatformError | Schema.SchemaError | UsageError | GitError | Json.CanonicalJsonRejected
+type ProfileError = PlatformError | Schema.SchemaError | UsageError | GitError
 
 class UsageError extends Schema.TaggedError<UsageError, { readonly brand: unique symbol }>()('UsageError', { usage: Schema.String }) {}
 
@@ -81,7 +81,7 @@ const readManifest = (root: string) =>
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const text = yield* fileSystem.readFileString(path.join(root, 'package.json'))
-    const json = yield* Schema.decodeUnknownEffect(Json.JsonFromJsonText)(text)
+    const json = yield* Schema.decodeUnknownEffect(Json.CanonicalJson)(text)
     return yield* Schema.decodeUnknownEffect(Manifest)(json)
   })
 
@@ -420,7 +420,7 @@ type Report = {
 const total = (packages: ReadonlyArray<PackageProfile>, phase: Phase, key: keyof Timing): number =>
   round(packages.reduce((sum, item) => sum + item.phases[phase][key], 0))
 
-const markdownOf = (report: Report): Result.Result<string, Json.CanonicalJsonRejected> => {
+const markdownOf = (report: Report): Result.Result<string, Schema.SchemaError> => {
   const header = `| Package | Origin | Sources | oxc clean | tD clean | tsc ID clean | ${PHASES.join(' | ')} | TS7≠5.9.3 | no 5.9.3 emit | route | model |`
   const rule = `|${'---|'.repeat(PHASES.length + 10)}`
   const rows = report.packages.map((item) =>
