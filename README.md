@@ -180,4 +180,4 @@ Development setup and checks: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE). The behaviour is checked against `@microsoft/api-extractor` 7.59.1, whose MIT notice is reproduced in [NOTICE](NOTICE).
+Apache-2.0. See [LICENSE](LICENSE).
