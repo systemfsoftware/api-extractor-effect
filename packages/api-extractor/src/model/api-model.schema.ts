@@ -170,10 +170,8 @@ export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({
   ).check(uniqueBy('entry points', (entry: { readonly path: string }) => entry.path)),
 })
 
-const ApiItemText: Schema.Codec<ApiItem, string> = Schema.fromJsonString(ApiItem)
-
-/** An item's structural identity: its JSON text. */
-export const itemKey = (item: ApiItem): string => Result.getOrThrow(Schema.encodeResult(ApiItemText)(item))
+/** An item's structural identity: its JSON text, encoded as plain JSON so the item's own checks never refuse a typed item. */
+export const itemKey = (item: ApiItem): string => Result.getOrThrow(Schema.encodeResult(Schema.fromJsonString(Schema.Json))(item))
 
 /** By name; items sharing a name (a value beside a type) by kind, then by content, so input order never shows. */
 const itemOrder: Order.Order<ApiItem> = Order.combineAll([
@@ -205,7 +203,7 @@ export const sortModel = (model: ApiModel): ApiModel => ({
 /**
  * The model's canonical JSON-text encoding: the one writer and reader of the
  * model's text. Decode accepts any key order and any item order; encode writes
- * object keys in canonical code-unit order. Item order is canonicalised by
+ * object keys in schema declaration order. Item order is canonicalised by
  * `sortModel`, which the canonical-bytes writer composes with this codec.
  */
 export type ApiModelFromJsonText = Schema.Codec<ApiModel, string>
