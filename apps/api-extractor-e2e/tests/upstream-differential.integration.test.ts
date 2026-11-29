@@ -117,6 +117,63 @@ const outputsOf = (root: string) =>
     return { upstreamSucceeded: upstream.succeeded, oursReport, upstreamReport, oursPublic, upstreamPublic }
   })
 
+const VARIANT_SOURCE = `/** @deprecated use next */
+/** @public */
+export declare function old(): void;
+
+/** @alpha */
+export declare function alphaApi(): void;
+
+/** @beta */
+export declare function betaApi(): void;
+
+/** @public */
+export declare class MemberTags {
+  /** @public */
+  shown: string;
+  /** @internal */
+  hidden: string;
+}
+`
+
+const variantReportFactsOf = (root: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const configPath = path.join(root, 'api-extractor.json')
+    const base = configFor(root)
+    yield* fileSystem.writeFileString(
+      configPath,
+      jsonText({
+        ...base,
+        newlineKind: 'lf',
+        apiReport: { ...base.apiReport, reportVariants: ['public'] },
+        docModel: { ...base.docModel, releaseTagsToTrim: ['@internal', '@alpha'] },
+      }),
+    )
+    const facts = (report: string, model: ApiPackage) => ({
+      deprecatedShown: report.includes('@deprecated'),
+      alphaAbsent: !report.includes('alphaApi'),
+      hiddenAbsent: !report.includes('hidden'),
+      modelNames: model.members.map((member) => member.displayName).sort(),
+    })
+    yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
+    const ours = facts(
+      yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.public.api.md')),
+      new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')),
+    )
+    Extractor.invoke(ExtractorConfig.loadFileAndPrepare(configPath), {
+      localBuild: true,
+      showVerboseMessages: false,
+      messageCallback: () => undefined,
+    })
+    const upstream = facts(
+      yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.public.api.md')),
+      new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')),
+    )
+    return { ours, upstream }
+  })
+
 const ROLLUP_SOURCE = `declare function keptA(): string;
 /** @internal */
 declare function dropsB(): string;
@@ -264,6 +321,15 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
             publicExports: ['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded'],
             upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded'],
           })),
+      ),
+    )
+
+    scenario(
+      'public report variants and doc-model trimming agree with upstream',
+      Gherkin.Do.pipe(
+        Given('a package with deprecated, alpha, beta and internal members')('root', () => fixture('upstream-variant-report-', VARIANT_SOURCE)),
+        When('our pipeline and upstream both write a public report and a trimmed doc model')('facts', (scope) => variantReportFactsOf(scope.root)),
+        Then('the report tags, member filtering and model names agree')((scope, expect) => expect(scope.facts.ours).toEqual(scope.facts.upstream)),
       ),
     )
 
