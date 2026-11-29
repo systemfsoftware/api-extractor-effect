@@ -24,8 +24,11 @@ const jsonTextCodec = Schema.fromJsonString(Schema.Unknown)
 
 const encodeText = (value: Json): string => Result.getOrThrow(Schema.encodeResult(jsonTextCodec)(value))
 
-/** Writes `value` with the same JSON text, its object keys in code-unit order, at every depth. */
-export const jsonText = (value: Json): string => encodeText(value)
+/** The JSON text of one string — the quoted literal with its escapes. Refuses any other value. */
+export const jsonText = (value: Json): string => {
+  if (typeof value !== 'string') throw new TypeError(`jsonText: a string is required, got ${typeof value}`)
+  return encodeText(value)
+}
 
 type Scalar = string | number | boolean | null
 
