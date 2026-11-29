@@ -816,10 +816,13 @@ const itemDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyAr
   ...memberDocSitesOf(graph, item),
 ]
 
+const TSDOC_MEANING_SELECTOR = /:(?:class|interface|function|namespace|enum|type|variable|member|\d+)/g
+
 const referenceSegmentsOf = (text: string): ReadonlyArray<string> =>
   text
     .trim()
     .replace(/^[%({]+/, '')
+    .replace(TSDOC_MEANING_SELECTOR, '')
     .split(/[).:!#~(\s]+/)
     .map((segment) => segment.trim())
     .filter((segment) => segment !== '')
@@ -832,15 +835,35 @@ const declarationsFor = (graph: DeclarationGraph, file: string, name: string): R
     () => [],
   )
 
+const moduleNodeOf = (statement: Statement): Option.Option<TSModuleDeclaration> =>
+  Match.value(statement).pipe(
+    Match.when({ type: 'TSModuleDeclaration', global: false }, (node) => Option.some(node)),
+    Match.when({ type: 'ExportNamedDeclaration' }, (exported) => Option.flatMap(Option.fromNullishOr(exported.declaration), moduleNodeOf)),
+    Match.orElse(() => Option.none()),
+  )
+
+const namespaceDeclaredOf = (node: TSModuleDeclaration): Option.Option<Declared> =>
+  node.id.type === 'Identifier' ? Option.some({ kind: 'namespace', node, name: node.id.name }) : Option.none()
+
+const childNamespacesOf = (declared: Declared): ReadonlyArray<Declared> =>
+  declared.kind !== 'namespace' ? [] : moduleBlockOfDeclaration(declared.node).flatMap((statement) => Option.toArray(Option.flatMap(moduleNodeOf(statement), namespaceDeclaredOf)))
+
+const matchingChildrenOf = (declared: Declared, name: string): ReadonlyArray<Declared> =>
+  childNamespacesOf(declared).filter((child) => child.name === name)
+
 const resolvesMemberPath = (graph: DeclarationGraph, file: string, name: string, segments: ReadonlyArray<string>): boolean => {
   const declarations = declarationsFor(graph, file, name)
-  const walks = (remaining: ReadonlyArray<string>, declared: ReadonlyArray<Declaration>): boolean =>
-    remaining.length === 0
-      ? true
-      : declared.some((declaration) => {
-          const found = Arr.findFirst(declaredMembersOf(declaration.declared), (member) => member.name === remaining[0])
-          return Option.match(found, { onNone: () => false, onSome: () => true })
-        })
+  const walks = (remaining: ReadonlyArray<string>, declared: ReadonlyArray<Declaration>): boolean => {
+    const [head, ...tail] = remaining
+    if (head === undefined) return true
+    return declared.some((declaration) => {
+      const found = Arr.findFirst(declaredMembersOf(declaration.declared), (member) => member.name === head)
+      return Option.match(found, {
+        onNone: () => false,
+        onSome: () => walks(tail, matchingChildrenOf(declaration.declared, head).map((child) => ({ declared: child, statementStart: declaration.statementStart }))),
+      })
+    })
+  }
   return walks(segments, declarations)
 }
 

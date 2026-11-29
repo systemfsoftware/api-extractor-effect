@@ -71,6 +71,7 @@ const configFor = (projectFolder: string) => ({
   dtsRollup: {
     enabled: true,
     untrimmedFilePath: '<projectFolder>/out/fixture.d.ts',
+    alphaTrimmedFilePath: '<projectFolder>/out/fixture-alpha.d.ts',
     betaTrimmedFilePath: '<projectFolder>/out/fixture-beta.d.ts',
     publicTrimmedFilePath: '<projectFolder>/out/fixture-public.d.ts',
   },
@@ -94,7 +95,7 @@ const prepared = (root: string, path: Path.Path, source: string = SOURCE) =>
     yield* fileSystem.writeFileString(
       path.join(root, 'tsconfig.json'),
       jsonText({
-        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, emitDeclarationOnly: true, outDir: 'lib', skipLibCheck: true },
+        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, emitDeclarationOnly: true, outDir: 'lib', rootDir: 'src', skipLibCheck: true },
         include: ['src'],
       }),
     )
@@ -223,6 +224,48 @@ const rollupFactsOf = (root: string) =>
     return { ours: facts(ours), upstream: facts(upstream) }
   })
 
+const TRIMMED_ROLLUP_SOURCE = `export declare function parse(x: string): number;
+export declare function parse(x: number): string;
+
+export declare interface Service {
+  a: string;
+}
+
+export declare namespace Service {
+  export const b: string;
+}
+`
+
+const trimmedRollupFactsOf = (root: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const files = ['fixture-alpha.d.ts', 'fixture-beta.d.ts', 'fixture-public.d.ts'] as const
+    const read = (file: string) => Effect.map(fileSystem.readFileString(path.join(root, 'out', file)), (text) => text.replaceAll('\r\n', '\n'))
+    const readAll = Effect.all(Object.fromEntries(files.map((file) => [file, read(file)])))
+    const facts = (rollups: Record<string, string>) =>
+      Object.fromEntries(
+        Object.entries(rollups).map(([file, text]) => [
+          file,
+          {
+            parseDeclarations: (text.match(/declare function parse/g) ?? []).length,
+            serviceInterface: text.includes('interface Service'),
+            serviceNamespace: text.includes('namespace Service'),
+            serviceNamespaceMember: text.includes('b: string'),
+          },
+        ]),
+      )
+    yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
+    const ours = facts(yield* readAll)
+    Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
+      localBuild: true,
+      showVerboseMessages: false,
+      messageCallback: () => undefined,
+    })
+    const upstream = facts(yield* readAll)
+    return { ours, upstream }
+  })
+
 const MESSAGE_SOURCE = `declare class InternalBase {
   x: string;
 }
@@ -234,6 +277,15 @@ export declare const documented: number;
 
 /** @public {@link https://example.com} */
 export declare const linked: number;
+`
+
+const SELECTOR_SOURCE = `/** @public */
+export declare class Target {
+  value: string;
+}
+
+/** @public See {@link (Target:class)}. */
+export declare const linkedSelector: number;
 `
 
 const idsOf = (ids: ReadonlyArray<string>): Readonly<Record<string, boolean>> => ({
@@ -335,6 +387,7 @@ const exportedNamesOf = (rollup: string): ReadonlyArray<string> =>
 
 Feature('The extractor matches upstream api-extractor for one declaration input')
   .withLayer(pipelineLayer)
+  .live('the fixture compiles on disk and both extractors write through the real filesystem')
   .body(({ scenario }) => {
     scenario(
       'both write a report and the same public exports',
@@ -350,8 +403,8 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
           }).toEqual({
             upstreamSucceeded: true,
             reportMatches: true,
-            publicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded'],
-            upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded'],
+            publicExports: ['Box', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
+            upstreamPublicExports: ['Box', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
           })),
       ),
     )
@@ -375,12 +428,32 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
     )
 
     scenario(
+      'overloads and an interface plus namespace merge survive every trimmed rollup as upstream does',
+      Gherkin.Do.pipe(
+        Given('a package with overloaded parse and an interface plus namespace Service')('root', () => fixture('upstream-trimmed-rollup-', TRIMMED_ROLLUP_SOURCE)),
+        When('our pipeline and upstream both write the alpha, beta and public rollups')('facts', (scope) => trimmedRollupFactsOf(scope.root)),
+        Then('every trimmed rollup keeps both overloads and both merged declarations')((scope, expect) =>
+          expect(scope.facts.ours).toEqual(scope.facts.upstream)),
+      ),
+    )
+
+    scenario(
       'forgotten bases, unresolved inheritDoc and URL links draw the same messages as upstream',
       Gherkin.Do.pipe(
         Given('a package with a forgotten base, a missing inheritDoc target and a URL link')('root', () => fixture('upstream-messages-', MESSAGE_SOURCE)),
         When('our pipeline and upstream both analyse it')('ids', (scope) => messageIdsOf(scope.root)),
         Then('each target message id is present exactly when upstream reports it')((scope, expect) =>
           expect(scope.ids.ours).toEqual(scope.ids.upstream)),
+      ),
+    )
+
+    scenario(
+      'a link with a TSDoc class selector resolves as upstream resolves it',
+      Gherkin.Do.pipe(
+        Given('a package whose documented value links a class with the :class selector')('root', () => fixture('upstream-selector-link-', SELECTOR_SOURCE)),
+        When('our pipeline and upstream both analyse it')('ids', (scope) => messageIdsOf(scope.root)),
+        Then('neither reports an unresolved link')((scope, expect) =>
+          expect({ ours: scope.ids.ours['unresolvedLink'], upstream: scope.ids.upstream['unresolvedLink'] }).toEqual({ ours: false, upstream: false })),
       ),
     )
 

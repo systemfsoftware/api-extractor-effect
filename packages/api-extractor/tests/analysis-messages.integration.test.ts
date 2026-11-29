@@ -197,6 +197,27 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
+      'a TSDoc meaning selector resolves the declaration it qualifies',
+      Gherkin.Do.pipe(
+        Given('a class and two values linking and inheriting it with the :class selector')('declarations', () =>
+          Effect.succeed(
+            single([
+              [
+                'index.d.ts',
+                '/** @public */\nexport declare class Thing {\n  value: string\n}\n/** @public See {@link (Thing:class)}. */\nexport declare const linked: number\n/** @public @inheritDoc (Thing:class) */\nexport declare const inherited: number\n',
+              ],
+            ]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('neither the link nor the inheritDoc reference is reported unresolved')((scope, expect) =>
+          expect({
+            unresolvedLink: hasId(scope.messages)('ae-unresolved-link'),
+            unresolvedInheritDoc: hasId(scope.messages)('ae-unresolved-inheritdoc-reference'),
+          }).toEqual({ unresolvedLink: false, unresolvedInheritDoc: false })),
+      ),
+    )
+
+    scenario(
       'a setter carrying the doc comment draws ae-setter-with-docs',
       Gherkin.Do.pipe(
         Given('a getter without a comment and a documented setter')('declarations', () =>

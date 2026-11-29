@@ -117,7 +117,7 @@ Feature('A generated package is routed to the front-end its declarations allow')
           }).toEqual({
             route: 'FastPath',
             exports: ['variable:count'],
-            count: { kind: 'variable', name: 'count', constant: true, type: { kind: 'keyword', name: 'number' } },
+            count: { kind: 'variable', name: 'count', constant: true, canonicalReference: 'type-incorrect!count:var', releaseTag: 'none', type: { kind: 'keyword', name: 'number' } },
           })
         ),
       ),

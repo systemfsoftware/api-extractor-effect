@@ -63,6 +63,16 @@ const internalExportPackage = packageWith(
   { stripInternal: true },
 )
 
+const multiFileFallbackPackage = fallingBackPackage(
+  'multi-file-fallback',
+  { '.': './src/mod.ts' },
+  {
+    'src/mod.ts': "export { inferred } from './inferred.js'\n",
+    'src/inferred.ts': 'export const inferred = [1, 2].map(String)\n',
+  },
+  STANDALONE_TSCONFIG,
+)
+
 const declarationDirPackage = packageWith('declaration-dir', 'export const placed: number = 1\n', { declarationDir: 'types' })
 
 const removeCommentsPackage = packageWith('remove-comments', '/** @public */\nexport const tagged: number = 1\n', { removeComments: true })
@@ -336,6 +346,24 @@ Feature('Both front-ends reduce a package to one model')
             declaresIsolated: STRING_ARRAY_FALLBACK,
           })
         ),
+      ),
+    )
+
+    scenario(
+      'a multi-file package whose second file exports an unannotated value stays on the compiler fallback',
+      Gherkin.Do.pipe(
+        Given('a package whose entry re-exports `inferred` from a second file as `const inferred = [1, 2].map(String)`')('source', () => multiFileFallbackPackage),
+        When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
+        Then('the compiler fallback models the inferred array')((scope, expect) =>
+          expect({
+            route: scope.analysis.route._tag,
+            producer: scope.analysis.model.producer.declarations,
+            exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
+          }).toEqual({
+            route: 'Fallback',
+            producer: FrontEnd.TYPESCRIPT_PRODUCER,
+            exports: ['variable:inferred'],
+          })),
       ),
     )
 

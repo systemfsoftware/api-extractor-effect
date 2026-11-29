@@ -154,9 +154,9 @@ const membersBodyOf = (request: ApiReportRequest) => (itemName: string) => (memb
       ...memberLinesOf(member).map((line) => `${INDENT}${line}`),
     ])
 
-const interfaceLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'interface' }): ReadonlyArray<string> => [
+const interfaceLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem & { readonly kind: 'interface' }): ReadonlyArray<string> => [
   `export interface ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)} {`,
-  ...membersBodyOf(request)(item.name)(item.members),
+  ...membersBodyOf(request)(qualifiedName)(item.members),
   '}',
 ]
 
@@ -164,9 +164,9 @@ const abstractPrefix = (item: { readonly abstract: boolean }): string => suffixW
 
 const implementsListOf = (items: ReadonlyArray<TypeExpr>): string => (items.length === 0 ? '' : ` implements ${items.map(typeText).join(', ')}`)
 
-const classLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'class' }): ReadonlyArray<string> => [
+const classLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem & { readonly kind: 'class' }): ReadonlyArray<string> => [
   `export declare${abstractPrefix(item)} class ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)}${implementsListOf(item.implements)} {`,
-  ...membersBodyOf(request)(item.name)(item.members),
+  ...membersBodyOf(request)(qualifiedName)(item.members),
   '}',
 ]
 
@@ -212,27 +212,27 @@ const footerPartsOf = (request: ApiReportRequest, item: ApiItem): ReadonlyArray<
 
 const tagFooterOf = (request: ApiReportRequest, item: ApiItem): ReadonlyArray<string> => commentLine(footerPartsOf(request, item))
 
-const namespaceLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'namespace' }): ReadonlyArray<string> => [
+const namespaceLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem & { readonly kind: 'namespace' }): ReadonlyArray<string> => [
   `export declare namespace ${item.name} {`,
-  ...sortByName(item.items.filter(visibleUnder(request))).flatMap((nested) => itemBlockOf(request)(nested).map((line) => `${INDENT}${line}`)),
+  ...sortByName(item.items.filter(visibleUnder(request))).flatMap((nested) => itemBlockOf(request)(`${qualifiedName}.${nested.name}`)(nested).map((line) => `${INDENT}${line}`)),
   '}',
 ]
 
-const itemLinesOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> =>
+const itemLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem): ReadonlyArray<string> =>
   Match.value(item).pipe(
     Match.when({ kind: 'function' }, functionLinesOf),
     Match.when({ kind: 'variable' }, variableLinesOf),
     Match.when({ kind: 'typeAlias' }, typeAliasLinesOf),
-    Match.when({ kind: 'interface' }, interfaceLinesOf(request)),
-    Match.when({ kind: 'class' }, classLinesOf(request)),
+    Match.when({ kind: 'interface' }, interfaceLinesOf(request)(qualifiedName)),
+    Match.when({ kind: 'class' }, classLinesOf(request)(qualifiedName)),
     Match.when({ kind: 'enum' }, enumLinesOf),
-    Match.when({ kind: 'namespace' }, namespaceLinesOf(request)),
+    Match.when({ kind: 'namespace' }, namespaceLinesOf(request)(qualifiedName)),
     Match.exhaustive,
   )
 
-const itemBlockOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> => [
+const itemBlockOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem): ReadonlyArray<string> => [
   ...tagFooterOf(request, item),
-  ...itemLinesOf(request)(item),
+  ...itemLinesOf(request)(qualifiedName)(item),
 ]
 
 const tagKeyOf = (item: { readonly releaseTag?: string }): string => item.releaseTag ?? 'none'
@@ -246,9 +246,9 @@ const withinVariant = (request: ApiReportRequest) => (rank: number): boolean => 
 const visibleUnder = (request: ApiReportRequest) => (item: ApiItem): boolean =>
   request.variant === 'complete' ? true : withinVariant(request)(tagRankOf(item))
 
-const warningLinesFor = (request: ApiReportRequest) => (itemName: string): ReadonlyArray<string> =>
+const warningLinesFor = (request: ApiReportRequest) => (qualifiedName: string): ReadonlyArray<string> =>
   (request.warnings ?? [])
-    .filter((warning) => warning.item === itemName || warning.item.endsWith(`.${itemName}`))
+    .filter((warning) => warning.item === qualifiedName)
     .map((warning) => `// Warning: ${warning.text}`)
 
 const localLinesOf = (alias: { readonly name: string; readonly typeParameters: ReadonlyArray<TypeParameter>; readonly type: TypeExpr }): ReadonlyArray<string> => [
@@ -261,7 +261,7 @@ const forgottenLinesOf = (request: ApiReportRequest) => (entry: EntryPoint): Rea
 const itemLinesBlockOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> => [
   ...warningLinesFor(request)(item.name),
   ...tagFooterOf(request, item),
-  ...itemLinesOf(request)(item),
+  ...itemLinesOf(request)(item.name)(item),
   '',
 ]
 

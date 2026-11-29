@@ -107,6 +107,47 @@ const membersModelOf = (): ApiModel.ApiModel => ({
 
 const membersReportOf = (): string => FrontEnd.formatApiReport({ model: membersModelOf(), variant: 'complete' })
 
+const warningCollisionModelOf = (): ApiModel.ApiModel => ({
+  schemaVersion: 3,
+  producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
+  package: { name: 'fixture', version: '1.0.0' },
+  entryPoints: [
+    {
+      path: '.',
+      items: [
+        {
+          kind: 'class',
+          name: 'Store',
+          abstract: false,
+          releaseTag: 'public',
+          canonicalReference: 'fixture!Store:class',
+          typeParameters: [],
+          extends: [],
+          implements: [],
+          members: [
+            {
+              kind: 'method',
+              name: 'get',
+              optional: false,
+              canonicalReference: 'fixture!Store#get:member',
+              releaseTag: 'none',
+              signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'void' } }],
+            },
+          ],
+        },
+        {
+          kind: 'function',
+          name: 'get',
+          releaseTag: 'public',
+          canonicalReference: 'fixture!get:function',
+          signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'void' } }],
+        },
+      ],
+      locals: [],
+    },
+  ],
+})
+
 const reportOf = (variant: FrontEnd.ReportVariant, extra: { readonly includeForgottenExports?: boolean; readonly warnings?: ReadonlyArray<{ readonly item: string; readonly text: string }> } = {}) =>
   FrontEnd.formatApiReport({ model: modelOf(), variant, ...extra })
 
@@ -183,6 +224,22 @@ Feature('Formatting the API report')
             warningPresent: scope.report.includes('    // Warning: The method is deprecated.'),
             warningBeforeMethod: scope.report.indexOf('// Warning: The method is deprecated.') < scope.report.indexOf('m(): void;'),
           }).toEqual({ warningPresent: true, warningBeforeMethod: true })),
+      ),
+    )
+
+    scenario(
+      'a member warning matches only the qualified member, not a top-level item with the same bare name',
+      Gherkin.Do.pipe(
+        Given('a model with class Store.get and a top-level function get')('model', () => Effect.succeed(warningCollisionModelOf())),
+        When('the report is formatted with a warning for Store.get')('report', (scope) =>
+          Effect.sync(() => FrontEnd.formatApiReport({ model: scope.model, variant: 'complete', warnings: [{ item: 'Store.get', text: 'The member is deprecated.' }] })),
+        ),
+        Then('the warning appears once, indented inside Store, and never above the top-level get')((scope, expect) =>
+          expect({
+            warningCount: scope.report.split('// Warning: The member is deprecated.').length - 1,
+            indented: scope.report.includes('    // Warning: The member is deprecated.'),
+            topLevel: scope.report.includes('\n// Warning: The member is deprecated.'),
+          }).toEqual({ warningCount: 1, indented: true, topLevel: false })),
       ),
     )
 

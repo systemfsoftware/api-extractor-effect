@@ -231,36 +231,44 @@ type RetainedScope = {
   readonly keptNames: ReadonlySet<string>
 }
 
-const declarationsByNameOf = (statements: ReadonlyArray<Statement>): ReadonlyMap<string, Statement> =>
-  new Map(statements.flatMap((statement) => allDeclaredNamesOf(statement).map((name) => [name, statement] as const)))
+const declarationsByNameOf = (statements: ReadonlyArray<Statement>): ReadonlyMap<string, ReadonlyArray<Statement>> =>
+  statements.reduce((grouped, statement) => {
+    allDeclaredNamesOf(statement).forEach((name) => grouped.set(name, [...(grouped.get(name) ?? []), statement]))
+    return grouped
+  }, new Map<string, ReadonlyArray<Statement>>())
 
 const visibilityNamesOf = (statement: Statement): ReadonlyArray<string> => [...exportedDeclarationNames(statement), ...aliasNamesOf(statement)]
 
 const isReExport = (statement: Statement): boolean => statement.type === 'ExportNamedDeclaration' && statement.source !== null
 
-const visibleAmong = (visible: (name: string) => boolean) => (declarations: ReadonlyMap<string, Statement>) => (names: ReadonlyArray<string>): boolean =>
+const visibleAmong = (visible: (name: string) => boolean) => (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) => (names: ReadonlyArray<string>): boolean =>
   names.length === 0 || names.some((name) => visible(name) && declarations.has(name))
 
 const seedsReferences = (statement: Statement): boolean => statement.type !== 'ExportNamedDeclaration' || statement.declaration !== null
 
-const referenceSeedsOf = (statement: Statement, declarations: ReadonlyMap<string, Statement>): ReadonlyArray<string> =>
+const referenceSeedsOf = (statement: Statement, declarations: ReadonlyMap<string, ReadonlyArray<Statement>>): ReadonlyArray<string> =>
   seedsReferences(statement) ? referencesOf(statement).filter((name) => declarations.has(name)) : []
 
-const seedNamesOf = (statement: Statement, visible: (name: string) => boolean, declarations: ReadonlyMap<string, Statement>): ReadonlyArray<string> => [
+const seedNamesOf = (statement: Statement, visible: (name: string) => boolean, declarations: ReadonlyMap<string, ReadonlyArray<Statement>>): ReadonlyArray<string> => [
   ...statementExportedNames(statement).filter(visible),
   ...allDeclaredNamesOf(statement),
   ...referenceSeedsOf(statement, declarations),
 ]
 
-const declarationReferencesOf = (declarations: ReadonlyMap<string, Statement>) => (name: string): ReadonlyArray<string> =>
-  Option.getOrElse(Option.map(Option.fromNullishOr(declarations.get(name)), (declaration) => referencesOf(declaration).filter((reference) => declarations.has(reference))), () => [])
+const declarationReferencesOf = (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) => (name: string): ReadonlyArray<string> =>
+  Option.getOrElse(
+    Option.map(Option.fromNullishOr(declarations.get(name)), (matching) =>
+      matching.flatMap((declaration) => referencesOf(declaration)).filter((reference) => declarations.has(reference)),
+    ),
+    () => [],
+  )
 
-const expandHelpers = (declarations: ReadonlyMap<string, Statement>) => (kept: ReadonlySet<string>): ReadonlySet<string> =>
+const expandHelpers = (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) => (kept: ReadonlySet<string>): ReadonlySet<string> =>
   new Set([...kept, ...[...kept].flatMap(declarationReferencesOf(declarations))])
 
 const sameNames = (left: ReadonlySet<string>, right: ReadonlySet<string>): boolean => left.size === right.size && [...left].every((name) => right.has(name))
 
-const helperClosure = (declarations: ReadonlyMap<string, Statement>) => (current: ReadonlySet<string>): ReadonlySet<string> => {
+const helperClosure = (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) => (current: ReadonlySet<string>): ReadonlySet<string> => {
   const expanded = expandHelpers(declarations)(current)
   return sameNames(current, expanded) ? current : helperClosure(declarations)(expanded)
 }
@@ -276,7 +284,9 @@ const importBindingNeeded = (references: ReadonlySet<string>, statement: Stateme
 const retainedInScope = (request: TrimmingRequest) => (path: ReadonlyArray<string>, statements: ReadonlyArray<Statement>): RetainedScope => {
   const declarations = declarationsByNameOf(statements)
   const visible = (name: string): boolean => visibleTag(request.variant)(tagAt(request.tags, path, name))
-  const exportedVisible = statements.filter(isDirectlyExported).filter((statement) => isReExport(statement) || visibleAmong(visible)(declarations)(visibilityNamesOf(statement)))
+  const exportedVisible = statements
+    .filter((statement) => path.length > 0 || isDirectlyExported(statement))
+    .filter((statement) => isReExport(statement) || visibleAmong(visible)(declarations)(visibilityNamesOf(statement)))
   const seed = new Set(exportedVisible.flatMap((statement) => seedNamesOf(statement, visible, declarations)))
   const keptHelpers = helperClosure(declarations)(seed)
   const exportedStatements = statements.filter(keptStatementOf(exportedVisible, keptHelpers))
@@ -290,9 +300,12 @@ const retainedInScope = (request: TrimmingRequest) => (path: ReadonlyArray<strin
   return { exported: [...keptImports, ...exportedStatements], keptNames }
 }
 
-const markNames = (rendered: Set<string>, names: ReadonlyArray<string>): void => names.forEach((name) => rendered.add(name))
-
-const duplicatedNames = (rendered: ReadonlySet<string>, names: ReadonlyArray<string>): boolean => names.some((name) => rendered.has(name))
+const renderOnce = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (keptNames: ReadonlySet<string>) => (rendered: Set<string>) => (statement: Statement): ReadonlyArray<string> =>
+  renderStatement(request)(path)(keptNames)(statement).filter((line) => {
+    if (rendered.has(line)) return false
+    rendered.add(line)
+    return true
+  })
 
 const moduleBracesText = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (statement: Statement) => (module: TSModuleDeclarationLike): ReadonlyArray<string> =>
   Option.match(braceRangeOf(request)(module), {
@@ -312,13 +325,6 @@ const renderNonModule = (request: TrimmingRequest) => (statement: Statement) => 
 const renderStatement = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (keptNames: ReadonlySet<string>) => (statement: Statement): ReadonlyArray<string> => {
   const module = moduleDeclarationOf(statement)
   return module === null ? renderNonModule(request)(statement)(keptNames) : renderModule(request)(path)(statement)(module)
-}
-
-const renderOnce = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (keptNames: ReadonlySet<string>) => (rendered: Set<string>) => (statement: Statement): ReadonlyArray<string> => {
-  const declared = allDeclaredNamesOf(statement)
-  const duplicate = duplicatedNames(rendered, declared)
-  markNames(rendered, declared)
-  return duplicate ? [] : renderStatement(request)(path)(keptNames)(statement)
 }
 
 const scopeTextOf = (request: TrimmingRequest) => (path: ReadonlyArray<string>, statements: ReadonlyArray<Statement>): string => {

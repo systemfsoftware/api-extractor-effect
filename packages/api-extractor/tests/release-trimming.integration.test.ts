@@ -40,6 +40,14 @@ const BUNDLE = [
   'declare interface Dead {',
   '    z: string;',
   '}',
+  'export declare function parse(x: string): number;',
+  'export declare function parse(x: number): string;',
+  'export interface Service {',
+  '    a: string;',
+  '}',
+  'export namespace Service {',
+  '    export const b: string;',
+  '}',
   '',
 ].join('\n')
 
@@ -165,6 +173,21 @@ Feature('Trimming a declaration bundle by release tag')
             unused: scope.trimmed.code.includes('Unused'),
             helper: scope.trimmed.code.includes('InternalShape'),
           }).toEqual({ keepsA: true, dropsB: false, deepPublic: true, deepBeta: false, dead: false, unused: false, helper: true })),
+      ),
+    )
+
+    scenario(
+      'overloads and an interface plus namespace merge sharing one declared name all survive trimming',
+      Gherkin.Do.pipe(
+        Given('a bundle with two parse overloads and an interface plus namespace Service')('nothing', () => Effect.void),
+        When('the public variant is trimmed')('trimmed', () => trimmedOf('public')),
+        Then('both overload signatures and both merged declarations remain')((scope, expect) =>
+          expect({
+            parseDeclarations: (scope.trimmed.code.match(/declare function parse/g) ?? []).length,
+            serviceInterface: scope.trimmed.code.includes('interface Service'),
+            serviceNamespace: scope.trimmed.code.includes('namespace Service'),
+            serviceNamespaceMember: scope.trimmed.code.includes('b: string'),
+          }).toEqual({ parseDeclarations: 2, serviceInterface: true, serviceNamespace: true, serviceNamespaceMember: true })),
       ),
     )
 

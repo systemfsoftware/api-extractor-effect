@@ -14,6 +14,13 @@ const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFile
 
 const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
 
+const reportFrom = <E, Id>(emitter: Effect.Effect<FrontEnd.DeclarationEmitter<E>, never, Id>, source: FrontEnd.PackageSource) =>
+  Effect.gen(function* () {
+    const declarations = yield* (yield* emitter).emit(source)
+    const model = yield* FrontEnd.buildModel({ ...declarations, producer: 'one producer' })
+    return FrontEnd.formatApiReport({ model, variant: 'complete' })
+  })
+
 Feature('A package is routed to the front-end its declarations allow')
   .withLayer(emitters)
   .live('the emitters read real package files from disk')
@@ -38,6 +45,20 @@ Feature('A package is routed to the front-end its declarations allow')
             decoded: scope.analysis.model,
           })
         ),
+      ),
+    )
+
+    scenario(
+      'the isolated fixture api report is identical from the oxc and tsc emitters',
+      Gherkin.Do.pipe(
+        Given('a committed isolatedDeclarations-clean fixture package')('source', () => Effect.flatMap(fixtureRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
+        When('both emitters write their declarations')('reports', (scope) =>
+          Effect.all({
+            fast: reportFrom(FrontEnd.IsolatedEmitter, scope.source),
+            compiled: reportFrom(FrontEnd.CompilerEmitter, scope.source),
+          })),
+        Then('the two complete reports are byte-identical')((scope, expect) =>
+          expect({ same: scope.reports.fast === scope.reports.compiled }).toEqual({ same: true })),
       ),
     )
 
