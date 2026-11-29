@@ -331,6 +331,7 @@ const messageIdsOf = (root: string) =>
     const path = yield* Path.Path
     const fileSystem = yield* FileSystem.FileSystem
     const outcome = yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
+    const oursReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
     const upstreamIds: string[] = []
     Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
       localBuild: true,
@@ -338,7 +339,10 @@ const messageIdsOf = (root: string) =>
       messageCallback: (message) => void upstreamIds.push(message.messageId),
     })
     const upstreamReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
-    return { ours: idsOf(outcome.messages.map((message) => message.messageId)), upstream: idsOf([...upstreamIds, ...reportWarningIdsOf(upstreamReport)]) }
+    return {
+      ours: idsOf([...outcome.messages.map((message) => message.messageId), ...reportWarningIdsOf(oursReport)]),
+      upstream: idsOf([...upstreamIds, ...reportWarningIdsOf(upstreamReport)]),
+    }
   })
 
 const cliPath = new URL('../../../packages/api-extractor/dist/cli.mjs', import.meta.url).pathname

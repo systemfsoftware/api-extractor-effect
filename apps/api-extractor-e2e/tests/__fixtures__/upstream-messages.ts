@@ -8,12 +8,12 @@ import { jsonText } from './json-text.js'
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url))
 
-export const ORACLE_MESSAGE_IDS: ReadonlyArray<string> = [
-  'ae-forgotten-export',
-  'ae-incompatible-release-tags',
-  'ae-internal-missing-underscore',
-  'ae-internal-mixed-release-tag',
-  'ae-missing-release-tag',
+export const COUNT_ONLY_MESSAGE_IDS: ReadonlyArray<string> = [
+  'ae-different-release-tags',
+  'ae-extra-release-tag',
+  'ae-misplaced-package-tag',
+  'ae-unresolved-inheritdoc-base',
+  'ae-wrong-input-file-type',
 ]
 
 const TSCONFIG = {
@@ -45,8 +45,12 @@ const entryPointOf = (message: ExtractorMessage): string =>
 
 export type UpstreamRow = readonly [string, string, string]
 
+const isAnalysisMessage = (message: ExtractorMessage): boolean => message.messageId.startsWith('ae-')
+
 const subjectOf = (message: ExtractorMessage): ReadonlyArray<ReadonlyArray<string>> =>
-  ORACLE_MESSAGE_IDS.includes(message.messageId) ? [[message.messageId, firstQuoted(message.text), entryPointOf(message)]] : []
+  isAnalysisMessage(message)
+    ? [[message.messageId, COUNT_ONLY_MESSAGE_IDS.includes(message.messageId) ? '' : firstQuoted(message.text), entryPointOf(message)]]
+    : []
 
 const sortedPairs = (pairs: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray<UpstreamRow> =>
   pairs
