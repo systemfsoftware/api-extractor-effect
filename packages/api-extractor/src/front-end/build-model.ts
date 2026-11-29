@@ -28,6 +28,7 @@ import {
 import type { Member, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.ts'
 import { ENGINE } from '../version.ts'
 import { literalTextOf, type Naming, type TypeContext, typeParameterNames, TypePrinting } from './canonical-type-text.ts'
+import type { TSDocConfiguration } from '@microsoft/tsdoc'
 import { declarationGraph, declaredOf, exportedNames, exportedSymbol, exportOrigin, grouped, namespaceSpacesOf, refuse, statementsIn, type Declaration, type Declared, type DeclarationGraph, type EntryDeclaration } from './declaration-graph.ts'
 import { DeclarationParser } from './declaration-parser.service.ts'
 import type { Declarations } from './declarations.schema.ts'
@@ -678,7 +679,7 @@ const buildReachableLocals = (
   return drain()
 }
 
-const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageName: string): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
+const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageName: string, tsdocConfiguration?: TSDocConfiguration): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
   Effect.gen(function* () {
     const file = entry.declarationFile
     const exported = exportedNames(graph, file)
@@ -686,7 +687,7 @@ const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageNam
     const reachable = yield* Ref.make(HashMap.empty<string, LocalDeclaration>())
     const built = yield* Ref.make(HashMap.empty<string, TypeAliasItem>())
     const naming: Naming = { localNameOf: (at, name, declarations) => localNameOf(reachable, index, at, name, declarations) }
-    const contextFor = (at: string): TypeContext => ({ graph, file: at, naming, namesInScope: HashSet.empty(), valuesInScope: HashSet.empty() })
+    const contextFor = (at: string): TypeContext => ({ graph, file: at, naming, namesInScope: HashSet.empty(), valuesInScope: HashSet.empty(), tsdocConfiguration })
     const items = yield* Effect.forEach(exported, (name) => itemsForExport(graph, contextFor, file, name, HashSet.empty()))
     yield* buildReachableLocals(contextFor, reachable, built)
     const rename = assignNames(exported, yield* Ref.get(reachable))
@@ -699,10 +700,11 @@ export type ModelOfGraphRequest = {
   readonly graph: DeclarationGraph
   readonly producer: Declarations['producer']
   readonly package: Declarations['package']
+  readonly tsdocConfiguration: TSDocConfiguration | undefined
 }
 
 export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
-  Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry, request.package.name)), (entryPoints) =>
+  Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry, request.package.name, request.tsdocConfiguration)), (entryPoints) =>
     sortModel({
       schemaVersion: API_MODEL_SCHEMA_VERSION,
       producer: { engine: ENGINE, declarations: request.producer },
@@ -713,5 +715,5 @@ export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiMod
 
 export const buildModel = (declarations: Declarations): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
   Effect.flatMap(declarationGraph(declarations), (graph) =>
-    modelOfGraph({ graph, producer: declarations.producer, package: declarations.package }),
+    modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: undefined }),
   )

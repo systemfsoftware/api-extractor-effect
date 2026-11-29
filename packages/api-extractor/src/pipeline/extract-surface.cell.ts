@@ -151,7 +151,7 @@ export type ExtractSurfaceRequest = { readonly spec: ExtractionSpec; readonly lo
 export const extractSurface = (request: ExtractSurfaceRequest): Effect.Effect<ExtractedSurface, SurfaceError, SurfaceServices> =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    const analysis = yield* analyseWith({ apiReport: request.spec.apiReport.enabled, mainEntryPointFilePath: request.spec.mainEntryPointFilePath })(request.spec.source)
+    const analysis = yield* analyseWith({ apiReport: request.spec.apiReport.enabled, mainEntryPointFilePath: request.spec.mainEntryPointFilePath, tsdocConfiguration: request.spec.tsdocConfiguration })(request.spec.source)
     const reports = yield* reportTextsOf(path)({ spec: request.spec, local: request.local, model: analysis.model, messages: analysis.messages })
     const bundles = yield* bundledDeclarations({ spec: request.spec, declarations: analysis.declarations })
     const rollups = (yield* rollupsOf({ spec: request.spec, model: analysis.model, bundles })).map((rollup) => ({ ...rollup, text: withNewline(request.spec)(rollup.text) }))

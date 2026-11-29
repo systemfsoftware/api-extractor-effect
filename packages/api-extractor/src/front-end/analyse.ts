@@ -10,6 +10,7 @@ import type { Declarations, PackageSource } from './declarations.schema.ts'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.ts'
 import { messagesOfGraphWith } from './resolve-messages.ts'
 import type { Route } from './route.schema.ts'
+import type { TSDocConfiguration } from '@microsoft/tsdoc'
 
 export type Analysis = {
   readonly route: Route
@@ -37,7 +38,7 @@ const routed = (source: PackageSource): Effect.Effect<Routed, CompilerRejected |
     )
   })
 
-export type AnalyseOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath: string }
+export type AnalyseOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath: string; readonly tsdocConfiguration?: TSDocConfiguration }
 
 const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, mainEntryPointFilePath: '' }
 
@@ -49,7 +50,7 @@ export const analyseWith =
     const graph = yield* declarationGraph(declarations)
     const analysis: Analysis = {
       route,
-      model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package }),
+      model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration }),
       messages: yield* messagesOfGraphWith(options)(graph),
       declarations,
     }

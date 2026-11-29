@@ -27,6 +27,17 @@ configuration.addTagDefinition(new TSDocTagDefinition({ tagName: '@preapproved',
 
 const parser: TSDocParser = new TSDocParser(configuration)
 
+const configuredParsers = new WeakMap<TSDocConfiguration, TSDocParser>()
+
+const parserOf = (specific?: TSDocConfiguration): TSDocParser =>
+  specific === undefined
+    ? parser
+    : Option.getOrElse(Option.fromNullishOr(configuredParsers.get(specific)), () => {
+        const created = new TSDocParser(specific)
+        configuredParsers.set(specific, created)
+        return created
+      })
+
 const docCommentText = (comment: string): string => `/*${comment}*/`
 
 const releaseTagIn = (tags: StandardModifierTagSet): Option.Option<ReleaseTag> =>
@@ -38,8 +49,10 @@ const releaseTagIn = (tags: StandardModifierTagSet): Option.Option<ReleaseTag> =
     Match.orElse(() => Option.none<ReleaseTag>()),
   )
 
-export const releaseTagOf = (comment: string): Option.Option<ReleaseTag> =>
-  releaseTagIn(parser.parseString(docCommentText(comment)).docComment.modifierTagSet)
+const releaseTagOfWith = (comment: string, tsdocConfiguration?: TSDocConfiguration): Option.Option<ReleaseTag> =>
+  releaseTagIn(parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment.modifierTagSet)
+
+export const releaseTagOf = (comment: string): Option.Option<ReleaseTag> => releaseTagOfWith(comment)
 
 export type ItemMeta = { readonly releaseTag: ReleaseTag; readonly docs?: DocComment }
 
@@ -47,15 +60,15 @@ export const UNTAGGED: ItemMeta = { releaseTag: 'none' }
 
 export const isDocComment = (comment: Comment): boolean => comment.type === 'Block' && comment.value.startsWith('*')
 
-const metaOfComment = (comment: { readonly value: string }): ItemMeta => ({
-  releaseTag: Option.getOrElse(releaseTagOf(comment.value), (): ReleaseTag => 'none'),
-  docs: parseDocComment(comment.value),
+const metaOfComment = (configuration?: TSDocConfiguration) => (comment: { readonly value: string }): ItemMeta => ({
+  releaseTag: Option.getOrElse(releaseTagOfWith(comment.value, configuration), (): ReleaseTag => 'none'),
+  docs: parseDocCommentWith(comment.value, configuration),
 })
 
 export const metaAt = (context: TypeContext) => (statementStart: number): ItemMeta =>
   Option.match(Option.flatMap(HashMap.get(context.graph.files, context.file), (scope) => leadingCommentOf(scope, statementStart)), {
     onNone: () => UNTAGGED,
-    onSome: metaOfComment,
+    onSome: metaOfComment(context.tsdocConfiguration),
   })
 
 const laterEnd = (end: number, candidate: number): number => Math.max(end, candidate)
@@ -117,8 +130,8 @@ const paramOfBlock = (block: { readonly parameterName: string; readonly content:
   text: paragraphsOf(block.content).join('\n\n'),
 })
 
-export const parseDocComment = (comment: string): DocComment => {
-  const parsed = parser.parseString(docCommentText(comment)).docComment
+const parseDocCommentWith = (comment: string, tsdocConfiguration?: TSDocConfiguration): DocComment => {
+  const parsed = parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment
   return {
     summary: paragraphsOf(parsed.summarySection),
     remarks: paragraphsOfBlock(parsed.remarksBlock),
@@ -128,15 +141,19 @@ export const parseDocComment = (comment: string): DocComment => {
   }
 }
 
+export const parseDocComment = (comment: string): DocComment => parseDocCommentWith(comment)
+
 export type CustomBlock = { readonly tagName: string; readonly text: string }
 
-export const customBlocksOf = (comment: string): ReadonlyArray<CustomBlock> =>
-  parser
+const customBlocksOfWith = (comment: string, tsdocConfiguration?: TSDocConfiguration): ReadonlyArray<CustomBlock> =>
+  parserOf(tsdocConfiguration)
     .parseString(docCommentText(comment))
     .docComment.customBlocks.map((block) => ({
       tagName: block.blockTag.tagNameWithUpperCase,
       text: paragraphsOf(block.content).join('\n\n'),
     }))
+
+export const customBlocksOf = (comment: string): ReadonlyArray<CustomBlock> => customBlocksOfWith(comment)
 
 const pushLinkOf = (node: DocNode, found: Array<string>): void => {
   if (node instanceof DocLinkTag) {
@@ -162,6 +179,6 @@ const sectionNodesOf = (parsed: ParsedDocComment): ReadonlyArray<DocNode> => [
 
 export const linksOf = (comment: string): ReadonlyArray<string> => {
   const found: Array<string> = []
-  sectionNodesOf(parser.parseString(docCommentText(comment)).docComment).forEach((node) => collectLinks(node, found))
+  sectionNodesOf(parserOf().parseString(docCommentText(comment)).docComment).forEach((node) => collectLinks(node, found))
   return found
 }
