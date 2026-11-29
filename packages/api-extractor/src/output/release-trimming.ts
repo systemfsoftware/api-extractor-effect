@@ -246,13 +246,16 @@ const visibleAmong = (visible: (name: string) => boolean) => (declarations: Read
 
 const seedsReferences = (statement: Statement): boolean => statement.type !== 'ExportNamedDeclaration' || statement.declaration !== null
 
-const referenceSeedsOf = (statement: Statement, declarations: ReadonlyMap<string, ReadonlyArray<Statement>>): ReadonlyArray<string> =>
-  seedsReferences(statement) ? referencesOf(statement).filter((name) => declarations.has(name)) : []
+const localSpecifierSeedsOf = (visible: (name: string) => boolean) => (statement: Statement, declarations: ReadonlyMap<string, ReadonlyArray<Statement>>): ReadonlyArray<string> =>
+  specifiersOf(statement).flatMap(specifierLocalNameOf).filter((name) => visible(name) && declarations.has(name))
+
+const referenceSeedsOf = (visible: (name: string) => boolean) => (statement: Statement, declarations: ReadonlyMap<string, ReadonlyArray<Statement>>): ReadonlyArray<string> =>
+  seedsReferences(statement) ? referencesOf(statement).filter((name) => declarations.has(name)) : localSpecifierSeedsOf(visible)(statement, declarations)
 
 const seedNamesOf = (statement: Statement, visible: (name: string) => boolean, declarations: ReadonlyMap<string, ReadonlyArray<Statement>>): ReadonlyArray<string> => [
   ...statementExportedNames(statement).filter(visible),
   ...allDeclaredNamesOf(statement),
-  ...referenceSeedsOf(statement, declarations),
+  ...referenceSeedsOf(visible)(statement, declarations),
 ]
 
 const declarationReferencesOf = (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) => (name: string): ReadonlyArray<string> =>
@@ -281,8 +284,17 @@ const keptStatementOf = (exportedVisible: ReadonlyArray<Statement>, keptHelpers:
 const importBindingNeeded = (references: ReadonlySet<string>, statement: Statement): boolean =>
   importBindingsOf(statement).some((name) => references.has(name))
 
+const mergeDeclarations = (
+  outer: ReadonlyMap<string, ReadonlyArray<Statement>>,
+  inner: ReadonlyMap<string, ReadonlyArray<Statement>>,
+): ReadonlyMap<string, ReadonlyArray<Statement>> =>
+  [...inner].reduce(
+    (merged, [name, statements]) => merged.set(name, [...(merged.get(name) ?? []), ...statements]),
+    new Map(outer),
+  )
+
 const retainedInScope = (request: TrimmingRequest) => (path: ReadonlyArray<string>, statements: ReadonlyArray<Statement>): RetainedScope => {
-  const declarations = declarationsByNameOf(statements)
+  const declarations = path.length === 0 ? declarationsByNameOf(statements) : mergeDeclarations(declarationsByNameOf(request.statements), declarationsByNameOf(statements))
   const visible = (name: string): boolean => visibleTag(request.variant)(tagAt(request.tags, path, name))
   const exportedVisible = statements
     .filter((statement) => path.length > 0 || isDirectlyExported(statement))
