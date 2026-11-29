@@ -1,0 +1,34 @@
+name: Mutation
+
+on:
+  schedule:
+    - cron: "47 14 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: full (every mutant, no incremental cache) or diff (mutants since the last green check)
+        required: true
+        type: choice
+        options: [full, diff]
+        default: full
+
+concurrency:
+  group: mutation-${{ github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    if: github.ref == 'refs/heads/main'
+    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-mutation.yml@c40b2db04abf7bdecc9873eb37a71d4e4295d1e6
+    permissions:
+      contents: read
+      checks: write
+    with:
+      tool: stryker
+      mode: ${{ inputs.mode || 'full' }}
+      packages: '["packages/api-extractor"]'
+      stryker: github:systemfsoftware/stryker-js-effect/7995840c42d4b1703a08a0ebd835eff558844ed9#stryker
+      timeout-minutes: 120
