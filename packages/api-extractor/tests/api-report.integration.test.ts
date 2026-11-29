@@ -128,6 +128,21 @@ Feature('Formatting the API report')
     )
 
     scenario(
+      'a warning routed to a member appears inside its container',
+      Gherkin.Do.pipe(
+        Given('a package model and a warning for one method')('model', () => Effect.succeed(modelOf())),
+        When('the report is formatted with that warning')('report', () =>
+          Effect.sync(() => reportOf('complete', { warnings: [{ item: 'Foo.m', text: 'The method is deprecated.' }] })),
+        ),
+        Then('the warning precedes the method line inside the class')((scope, expect) =>
+          expect({
+            warningPresent: scope.report.includes('    // Warning: The method is deprecated.'),
+            warningBeforeMethod: scope.report.indexOf('// Warning: The method is deprecated.') < scope.report.indexOf('m(): void;'),
+          }).toEqual({ warningPresent: true, warningBeforeMethod: true })),
+      ),
+    )
+
+    scenario(
       'a warning routed to the report appears above its declaration',
       Gherkin.Do.pipe(
         Given('a package model and a warning for the value')('model', () => Effect.succeed(modelOf())),

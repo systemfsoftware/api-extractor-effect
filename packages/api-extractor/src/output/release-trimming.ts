@@ -236,6 +236,8 @@ const declarationsByNameOf = (statements: ReadonlyArray<Statement>): ReadonlyMap
 
 const visibilityNamesOf = (statement: Statement): ReadonlyArray<string> => [...exportedDeclarationNames(statement), ...aliasNamesOf(statement)]
 
+const isReExport = (statement: Statement): boolean => statement.type === 'ExportNamedDeclaration' && statement.source !== null
+
 const visibleAmong = (visible: (name: string) => boolean) => (declarations: ReadonlyMap<string, Statement>) => (names: ReadonlyArray<string>): boolean =>
   names.length === 0 || names.some((name) => visible(name) && declarations.has(name))
 
@@ -274,7 +276,7 @@ const importBindingNeeded = (references: ReadonlySet<string>, statement: Stateme
 const retainedInScope = (request: TrimmingRequest) => (path: ReadonlyArray<string>, statements: ReadonlyArray<Statement>): RetainedScope => {
   const declarations = declarationsByNameOf(statements)
   const visible = (name: string): boolean => visibleTag(request.variant)(tagAt(request.tags, path, name))
-  const exportedVisible = statements.filter(isDirectlyExported).filter((statement) => visibleAmong(visible)(declarations)(visibilityNamesOf(statement)))
+  const exportedVisible = statements.filter(isDirectlyExported).filter((statement) => isReExport(statement) || visibleAmong(visible)(declarations)(visibilityNamesOf(statement)))
   const seed = new Set(exportedVisible.flatMap((statement) => seedNamesOf(statement, visible, declarations)))
   const keptHelpers = helperClosure(declarations)(seed)
   const exportedStatements = statements.filter(keptStatementOf(exportedVisible, keptHelpers))

@@ -238,6 +238,19 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
+      'an instance getter does not mask a static setter for ae-missing-getter',
+      Gherkin.Do.pipe(
+        Given('a class with a static setter and only an instance getter')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @public */\nexport declare class Pair {\n  static set value(input: number)\n  get value(): number\n}\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the static setter is still reported as missing a getter')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-missing-getter').map((message) => message.symbol)).toEqual(['value'])),
+      ),
+    )
+
+    scenario(
       'a heritage-only constructor-typed Foo_base variable draws no ae-forgotten-export',
       Gherkin.Do.pipe(
         Given('an exported class extending an unexported base class used nowhere else')('declarations', () =>
@@ -245,6 +258,45 @@ Feature('Analysing a declaration surface for extractor messages')
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('no forgotten export is reported for the base')((scope, expect) =>
           expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a class member with two release tags draws ae-extra-release-tag',
+      Gherkin.Do.pipe(
+        Given('a public class whose field carries @public and @beta')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @public */\nexport declare class C {\n  /** @public @beta */\n  field: string\n}\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the member is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-extra-release-tag').map((message) => message.symbol)).toEqual(['field'])),
+      ),
+    )
+
+    scenario(
+      'a getter and setter with different release tags draw ae-different-release-tags',
+      Gherkin.Do.pipe(
+        Given('a public class whose accessors disagree')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', '/** @public */\nexport declare class C {\n  /** @public */\n  get value(): number\n  /** @beta */\n  set value(input: number)\n}\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the accessor pair is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-different-release-tags').map((message) => message.symbol)).toEqual(['value'])),
+      ),
+    )
+
+    scenario(
+      'packageDocumentation in a secondary input file draws ae-misplaced-package-tag',
+      Gherkin.Do.pipe(
+        Given('an entry importing a file whose doc comment carries the package tag')('declarations', () =>
+          Effect.succeed(
+            single([
+              ['index.d.ts', 'import "./secondary.js"\nexport declare const x: number\n'],
+              ['secondary.d.ts', '/** @packageDocumentation */\nexport declare const y: number\n'],
+            ]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the misplaced tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-misplaced-package-tag') }).toEqual({ reported: true })),
       ),
     )
 

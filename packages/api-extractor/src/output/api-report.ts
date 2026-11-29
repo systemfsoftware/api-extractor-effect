@@ -143,12 +143,19 @@ const memberRankOf = (member: Member): number => Option.getOrElse(Option.map(mem
 const memberVisible = (request: ApiReportRequest) => (member: Member): boolean =>
   request.variant === 'complete' || memberRankOf(member) >= VARIANT_RANK[request.variant]
 
-const membersBodyOf = (request: ApiReportRequest) => (members: ReadonlyArray<Member>): ReadonlyArray<string> =>
-  members.filter(memberVisible(request)).flatMap((member) => memberLinesOf(member).map((line) => `${INDENT}${line}`))
+const memberWarningName = (itemName: string) => (member: Member): string => ('name' in member ? `${itemName}.${member.name}` : itemName)
+
+const membersBodyOf = (request: ApiReportRequest) => (itemName: string) => (members: ReadonlyArray<Member>): ReadonlyArray<string> =>
+  members
+    .filter(memberVisible(request))
+    .flatMap((member) => [
+      ...warningLinesFor(request)(memberWarningName(itemName)(member)).map((line) => `${INDENT}${line}`),
+      ...memberLinesOf(member).map((line) => `${INDENT}${line}`),
+    ])
 
 const interfaceLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'interface' }): ReadonlyArray<string> => [
   `export interface ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)} {`,
-  ...membersBodyOf(request)(item.members),
+  ...membersBodyOf(request)(item.name)(item.members),
   '}',
 ]
 
@@ -158,7 +165,7 @@ const implementsListOf = (items: ReadonlyArray<TypeExpr>): string => (items.leng
 
 const classLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'class' }): ReadonlyArray<string> => [
   `export declare${abstractPrefix(item)} class ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)}${implementsListOf(item.implements)} {`,
-  ...membersBodyOf(request)(item.members),
+  ...membersBodyOf(request)(item.name)(item.members),
   '}',
 ]
 
@@ -247,7 +254,9 @@ const visibleUnder = (request: ApiReportRequest) => (item: ApiItem): boolean =>
   request.variant === 'complete' ? true : withinVariant(request)(tagRankOf(item))
 
 const warningLinesFor = (request: ApiReportRequest) => (itemName: string): ReadonlyArray<string> =>
-  (request.warnings ?? []).filter((warning) => warning.item === itemName).map((warning) => `// Warning: ${warning.text}`)
+  (request.warnings ?? [])
+    .filter((warning) => warning.item === itemName || warning.item.endsWith(`.${itemName}`))
+    .map((warning) => `// Warning: ${warning.text}`)
 
 const localLinesOf = (alias: { readonly name: string; readonly typeParameters: ReadonlyArray<TypeParameter>; readonly type: TypeExpr }): ReadonlyArray<string> => [
   `declare type ${alias.name}${typeParametersOf(alias.typeParameters)} = ${typeText(alias.type)};`,
