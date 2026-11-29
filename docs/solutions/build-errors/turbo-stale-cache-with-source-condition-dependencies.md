@@ -81,3 +81,7 @@ In turbo, this holds only if a `dependsOn` path runs from T to some task in D. S
 
 - Plan: `docs/plans/2026-10-10-1146-feat-effect-api-extractor-plan.md`, U13 approach (tests, typecheck and lint resolve source through `@systemfsoftware/source`, so none needs a build).
 - Turbo's transit-node pattern: [Configuring tasks](https://turborepo.dev/docs/crafting-your-repository/configuring-tasks), and "Transit Nodes for Parallel Tasks" in vercel/turborepo's skill reference `tasks.md`.
+
+## Update: e2e journeys read the build
+
+The e2e journeys under `apps/api-extractor-e2e/tests/e2e/` drive the built `dist/cli.mjs`, and the locale journey's child process resolves the package without the source condition. Those tests read `dist/`, so `build` is now a real input to `test`. `test` therefore depends on `^build` as well as `transit`: `transit` keeps dependency source in the cache key, and `^build` makes sure the `dist/` a journey runs against was built from that source. Without `^build`, `turbo run test` in a clean checkout runs the journeys against a missing or stale build. Check: `turbo run test --filter=api-extractor-e2e --dry=json` lists `@systemfsoftware/api-extractor#build`.

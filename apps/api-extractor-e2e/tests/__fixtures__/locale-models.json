@@ -1,0 +1,2244 @@
+{
+  "samples": [
+    {
+      "input": [
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "",
+            "declarations": "\udc00"
+          },
+          "package": {
+            "name": " ",
+            "version": ""
+          },
+          "entryPoints": [
+            {
+              "path": ",$",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "I\"I?@b3&i",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "0",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\u0000",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "__proto__",
+              "items": [],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "\u0000",
+            "declarations": "IC"
+          },
+          "package": {
+            "name": "\t",
+            "version": "SIoHENZxkc"
+          },
+          "entryPoints": [
+            {
+              "path": "bD>",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\t",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "V]9yK23Lh ",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "2eo{Le+wRG",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\ud800",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "__proto__",
+              "items": [],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "'XU|-3?]Ag",
+            "declarations": ""
+          },
+          "package": {
+            "name": " ",
+            "version": "^tH"
+          },
+          "entryPoints": [
+            {
+              "path": ",La",
+              "items": [
+                {
+                  "releaseTag": "none",
+                  "docs": {
+                    "summary": [
+                      "",
+                      "+'*#[Zob",
+                      "",
+                      "0F,",
+                      "ct[-4KT.1K",
+                      "__proto__",
+                      "-@TEDxN,T<",
+                      "-1"
+                    ],
+                    "remarks": [
+                      "sc[01i"
+                    ],
+                    "params": [],
+                    "returns": [
+                      " ",
+                      "\ud800",
+                      "?5Gdj\"w21",
+                      "",
+                      "__proto__"
+                    ],
+                    "deprecated": [
+                      "__proto__",
+                      "0",
+                      "0",
+                      "?55Y<y^x_]"
+                    ]
+                  },
+                  "kind": "namespace",
+                  "name": ">$2~s(aPiy",
+                  "items": [
+                    {
+                      "releaseTag": "alpha",
+                      "canonicalReference": "iP=?=FV=]q",
+                      "docs": {
+                        "summary": [
+                          "IOaI*&cT",
+                          "",
+                          "\n",
+                          ">{ZW5Y,",
+                          "\n",
+                          "-psY",
+                          "xqg,&KJV'0",
+                          "lD",
+                          "-1",
+                          "R/,R"
+                        ],
+                        "remarks": [],
+                        "params": [
+                          {
+                            "name": "\ud800",
+                            "text": "!O\\j]hHMgR"
+                          },
+                          {
+                            "name": "",
+                            "text": "f58J^$r-2"
+                          },
+                          {
+                            "name": "&I I^G~AB<",
+                            "text": "-1"
+                          },
+                          {
+                            "name": "\u0000",
+                            "text": "4294967295"
+                          }
+                        ],
+                        "returns": [
+                          "",
+                          "😀",
+                          "4294967295",
+                          "*..3TY0",
+                          "",
+                          "",
+                          "",
+                          "\udc00",
+                          "-1",
+                          "D@"
+                        ],
+                        "deprecated": [
+                          "",
+                          "h7Pl2",
+                          "\udc00",
+                          "==V",
+                          "I=3cd(",
+                          "",
+                          "blDNrDx89X",
+                          "4294967295",
+                          "",
+                          "^UV6\\!6nG"
+                        ]
+                      },
+                      "kind": "interface",
+                      "name": "%)(9A g:%N",
+                      "typeParameters": [
+                        {
+                          "name": "-1"
+                        },
+                        {
+                          "name": "prototype"
+                        }
+                      ],
+                      "extends": [],
+                      "members": []
+                    },
+                    {
+                      "docs": {
+                        "summary": [
+                          "TwZv'q}",
+                          "XQy",
+                          "4294967295",
+                          "\udc00",
+                          "AOvpD7",
+                          "#mXU7`_H8",
+                          "-1",
+                          "E]E1`g*_sn",
+                          "w7?]V_O+I",
+                          "4\\3UlZl=&y"
+                        ],
+                        "remarks": [
+                          "\\j|\"RMu7x^",
+                          "",
+                          "-1"
+                        ],
+                        "params": [],
+                        "returns": [
+                          "zCLDz|'6xQ",
+                          "[jeTvpUoiz",
+                          "0",
+                          "#rR,*Ff",
+                          "+-6BGT+3Xq",
+                          "j/*hoch",
+                          "-1",
+                          "",
+                          "K7Xe",
+                          "x@,"
+                        ],
+                        "deprecated": []
+                      },
+                      "kind": "namespace",
+                      "name": "\n",
+                      "items": []
+                    },
+                    {
+                      "canonicalReference": "😀",
+                      "kind": "interface",
+                      "name": "G9[J%u\"VIi",
+                      "typeParameters": [],
+                      "extends": [],
+                      "members": []
+                    }
+                  ]
+                },
+                {
+                  "canonicalReference": "bmHqvJYt",
+                  "kind": "enum",
+                  "name": "Rr8x",
+                  "const": true,
+                  "members": [
+                    {
+                      "releaseTag": "public",
+                      "canonicalReference": "]Tf7AQ]frw",
+                      "docs": {
+                        "summary": [
+                          "toString",
+                          "prototype",
+                          "4294967295",
+                          "__proto__",
+                          "_n}IZ%tJ\"o",
+                          "\udc00",
+                          "toString",
+                          "prototype",
+                          ">%*wXQu|e$",
+                          "\udc00"
+                        ],
+                        "remarks": [
+                          "-1",
+                          "\t",
+                          "",
+                          "e544xbI;:|",
+                          "nc{^I@TzZV",
+                          "-1",
+                          "jkSRkKTz:,",
+                          "RyvT"
+                        ],
+                        "params": [],
+                        "returns": [],
+                        "deprecated": [
+                          "\ud800",
+                          "",
+                          "\t",
+                          ""
+                        ]
+                      },
+                      "name": "~<Ya_%-"
+                    },
+                    {
+                      "canonicalReference": "stPx",
+                      "name": "ln8cKo&`eG"
+                    },
+                    {
+                      "canonicalReference": "\t",
+                      "docs": {
+                        "summary": [
+                          "prototype",
+                          "rkd<4bn",
+                          "",
+                          "~ioFc",
+                          "\u0000",
+                          "\u0000",
+                          "4')",
+                          "jh%s1B0o(",
+                          ""
+                        ],
+                        "remarks": [],
+                        "params": [],
+                        "returns": [
+                          "",
+                          "\u0000",
+                          "cE",
+                          "uOa",
+                          "'mtO)Q*(_P"
+                        ],
+                        "deprecated": [
+                          "",
+                          "😀",
+                          " ",
+                          "",
+                          "w]qPeTFX_",
+                          "j`LPH",
+                          "MQ`/c{j?x9",
+                          "q)j<<!q6!@",
+                          "\t"
+                        ]
+                      },
+                      "name": " ",
+                      "value": "4294967295"
+                    },
+                    {
+                      "releaseTag": "public",
+                      "canonicalReference": "O)G_rCPGC",
+                      "docs": {
+                        "summary": [
+                          "\t",
+                          "\n",
+                          "^V7[)f8Xo8",
+                          "]`J%{0I;kB",
+                          "0",
+                          "YY",
+                          "\udc00",
+                          "prototype",
+                          "4294967295",
+                          "0"
+                        ],
+                        "remarks": [
+                          "\n",
+                          "",
+                          "\udc00",
+                          ".;\"mVcshU",
+                          "Lf[IR\"v}",
+                          "\udc00",
+                          "\n",
+                          "😀",
+                          "__proto__",
+                          "toString"
+                        ],
+                        "params": [
+                          {
+                            "name": "4294967295",
+                            "text": "__proto__"
+                          },
+                          {
+                            "name": "",
+                            "text": ""
+                          },
+                          {
+                            "name": "b9%*?cAV8[",
+                            "text": "\u0000"
+                          },
+                          {
+                            "name": "\udc00",
+                            "text": "prototype"
+                          },
+                          {
+                            "name": "0",
+                            "text": " "
+                          },
+                          {
+                            "name": "8a:{7ap-",
+                            "text": "\\q%Oh;O|Vo"
+                          },
+                          {
+                            "name": "+",
+                            "text": "\n"
+                          },
+                          {
+                            "name": "<l6K",
+                            "text": "\"{OX5w["
+                          },
+                          {
+                            "name": "",
+                            "text": "NU,$#&D(NK"
+                          },
+                          {
+                            "name": "u<:O{OJ(^:",
+                            "text": "(>zv2v{"
+                          }
+                        ],
+                        "returns": [
+                          "rke}%#Jpk;",
+                          "AQ1O$AQ[M",
+                          "<Hr",
+                          "__proto__",
+                          "",
+                          ""
+                        ],
+                        "deprecated": []
+                      },
+                      "name": "",
+                      "value": "toString"
+                    },
+                    {
+                      "releaseTag": "internal",
+                      "canonicalReference": "[z;iQm/A~O",
+                      "docs": {
+                        "summary": [
+                          " ",
+                          "\udc00",
+                          "x#A-Z9x'.;",
+                          "pvOHML{0%=",
+                          "\ud800",
+                          "prototype",
+                          " ",
+                          "0",
+                          "=Xw",
+                          "Ez"
+                        ],
+                        "remarks": [
+                          "yk",
+                          "4]TH2d L>a",
+                          "\ud800",
+                          "\u0000",
+                          "0",
+                          "\udc00",
+                          "\t",
+                          ""
+                        ],
+                        "params": [
+                          {
+                            "name": "4&@1sSX!T",
+                            "text": "toString"
+                          },
+                          {
+                            "name": "-1",
+                            "text": "\t"
+                          },
+                          {
+                            "name": "\n",
+                            "text": "__proto__"
+                          },
+                          {
+                            "name": "4294967295",
+                            "text": "KgyrGD9X"
+                          },
+                          {
+                            "name": "\n",
+                            "text": "?0O'6"
+                          },
+                          {
+                            "name": "\t",
+                            "text": "iv"
+                          },
+                          {
+                            "name": ">Z|K`rNLl[",
+                            "text": "-1"
+                          },
+                          {
+                            "name": "",
+                            "text": "zP!\\f&"
+                          },
+                          {
+                            "name": "4(y|HdQV",
+                            "text": "-1"
+                          },
+                          {
+                            "name": "EDknz\\xn]k",
+                            "text": " "
+                          }
+                        ],
+                        "returns": [
+                          "-1",
+                          "\u0000"
+                        ],
+                        "deprecated": [
+                          "KVhtazg",
+                          "2]y8MH)_dG"
+                        ]
+                      },
+                      "name": "\t",
+                      "value": ""
+                    },
+                    {
+                      "name": "-1"
+                    },
+                    {
+                      "name": "r\"p"
+                    },
+                    {
+                      "releaseTag": "none",
+                      "canonicalReference": "\t",
+                      "docs": {
+                        "summary": [
+                          "V",
+                          "4294967295",
+                          "😀",
+                          "(nJ<^Ev*"
+                        ],
+                        "remarks": [
+                          "__proto__",
+                          "w<F1LFniRu"
+                        ],
+                        "params": [
+                          {
+                            "name": "",
+                            "text": "toString"
+                          },
+                          {
+                            "name": "6{bX1;(-",
+                            "text": "0"
+                          },
+                          {
+                            "name": "-1",
+                            "text": ""
+                          },
+                          {
+                            "name": "\udc00",
+                            "text": "-1"
+                          },
+                          {
+                            "name": "\udc00",
+                            "text": ""
+                          },
+                          {
+                            "name": "\t",
+                            "text": "\udc00"
+                          },
+                          {
+                            "name": "😀",
+                            "text": "toString"
+                          },
+                          {
+                            "name": "",
+                            "text": ""
+                          },
+                          {
+                            "name": "",
+                            "text": "4294967295"
+                          },
+                          {
+                            "name": "zzT)=",
+                            "text": "&/YaC+m}jv"
+                          }
+                        ],
+                        "returns": [],
+                        "deprecated": [
+                          ",",
+                          "-5[:",
+                          "0",
+                          "]:zX7T`glO",
+                          "X3gA:,&*m0",
+                          " ^_*,<)=V)",
+                          "D$~sfuz>~t",
+                          "BSS-'Stkf^",
+                          "",
+                          ""
+                        ]
+                      },
+                      "name": "__proto__",
+                      "value": "😀"
+                    },
+                    {
+                      "canonicalReference": "\t",
+                      "name": "zd4!RhqDDr",
+                      "value": "\u0000"
+                    },
+                    {
+                      "releaseTag": "internal",
+                      "canonicalReference": "r\\b^](s",
+                      "docs": {
+                        "summary": [
+                          "",
+                          ",",
+                          ""
+                        ],
+                        "remarks": [
+                          "\n",
+                          "C)L;x"
+                        ],
+                        "params": [
+                          {
+                            "name": "\udc00",
+                            "text": "mTO1]#q\""
+                          },
+                          {
+                            "name": "?i",
+                            "text": ""
+                          },
+                          {
+                            "name": "'S*19jSv?5",
+                            "text": " "
+                          }
+                        ],
+                        "returns": [],
+                        "deprecated": [
+                          "",
+                          "F",
+                          "prototype"
+                        ]
+                      },
+                      "name": "zKI3!U6(H]",
+                      "value": "\udc00"
+                    }
+                  ]
+                },
+                {
+                  "releaseTag": "internal",
+                  "docs": {
+                    "summary": [
+                      "[<lcS",
+                      "Pm~,q8xr|W",
+                      "",
+                      "PMDW&H7)q",
+                      "I4\"",
+                      "H,\\gD5D>`k",
+                      "\t",
+                      "\n",
+                      "",
+                      "VpT|{^o#nJ"
+                    ],
+                    "remarks": [],
+                    "params": [],
+                    "returns": [
+                      "prototype",
+                      " ",
+                      "-1",
+                      "\n",
+                      "/GJ"
+                    ],
+                    "deprecated": [
+                      "toString",
+                      "",
+                      "],{",
+                      "😀",
+                      "",
+                      "?u",
+                      "__proto__",
+                      "toString",
+                      "`.o"
+                    ]
+                  },
+                  "kind": "function",
+                  "name": "\t",
+                  "signatures": []
+                },
+                {
+                  "canonicalReference": "\ud800",
+                  "docs": {
+                    "summary": [
+                      "\t",
+                      "\ud800",
+                      "",
+                      "__proto__",
+                      "prototype",
+                      "\ud800"
+                    ],
+                    "remarks": [],
+                    "params": [],
+                    "returns": [],
+                    "deprecated": [
+                      "\t",
+                      "",
+                      "",
+                      "-`)48,",
+                      "",
+                      "\u0000",
+                      "tpIt[s@"
+                    ]
+                  },
+                  "kind": "function",
+                  "name": "4294967295",
+                  "signatures": []
+                }
+              ],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "\ud800",
+            "declarations": "\u0000"
+          },
+          "package": {
+            "name": "$1zq#,Za'A",
+            "version": "~zn+kb&gOJ"
+          },
+          "entryPoints": [
+            {
+              "path": "\u0000",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "GfN|gWQKW^",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "2",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "prototype",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            }
+          ]
+        }
+      ],
+      "expected": [
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\u0000\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \",$\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"0\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"I\\\"I?@b3&i\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"__proto__\"\n    }\n  ],\n  \"package\": {\n    \"name\": \" \",\n    \"version\": \"\"\n  },\n  \"producer\": {\n    \"declarations\": \"\\udc00\",\n    \"engine\": \"\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\t\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"2eo{Le+wRG\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"V]9yK23Lh \"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"__proto__\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"bD>\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\ud800\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"\\t\",\n    \"version\": \"SIoHENZxkc\"\n  },\n  \"producer\": {\n    \"declarations\": \"IC\",\n    \"engine\": \"\\u0000\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [\n        {\n          \"docs\": {\n            \"deprecated\": [\n              \"toString\",\n              \"\",\n              \"],{\",\n              \"😀\",\n              \"\",\n              \"?u\",\n              \"__proto__\",\n              \"toString\",\n              \"`.o\"\n            ],\n            \"params\": [],\n            \"remarks\": [],\n            \"returns\": [\n              \"prototype\",\n              \" \",\n              \"-1\",\n              \"\\n\",\n              \"/GJ\"\n            ],\n            \"summary\": [\n              \"[<lcS\",\n              \"Pm~,q8xr|W\",\n              \"\",\n              \"PMDW&H7)q\",\n              \"I4\\\"\",\n              \"H,\\\\gD5D>`k\",\n              \"\\t\",\n              \"\\n\",\n              \"\",\n              \"VpT|{^o#nJ\"\n            ]\n          },\n          \"kind\": \"function\",\n          \"name\": \"\\t\",\n          \"releaseTag\": \"internal\",\n          \"signatures\": []\n        },\n        {\n          \"canonicalReference\": \"\\ud800\",\n          \"docs\": {\n            \"deprecated\": [\n              \"\\t\",\n              \"\",\n              \"\",\n              \"-`)48,\",\n              \"\",\n              \"\\u0000\",\n              \"tpIt[s@\"\n            ],\n            \"params\": [],\n            \"remarks\": [],\n            \"returns\": [],\n            \"summary\": [\n              \"\\t\",\n              \"\\ud800\",\n              \"\",\n              \"__proto__\",\n              \"prototype\",\n              \"\\ud800\"\n            ]\n          },\n          \"kind\": \"function\",\n          \"name\": \"4294967295\",\n          \"signatures\": []\n        },\n        {\n          \"docs\": {\n            \"deprecated\": [\n              \"__proto__\",\n              \"0\",\n              \"0\",\n              \"?55Y<y^x_]\"\n            ],\n            \"params\": [],\n            \"remarks\": [\n              \"sc[01i\"\n            ],\n            \"returns\": [\n              \" \",\n              \"\\ud800\",\n              \"?5Gdj\\\"w21\",\n              \"\",\n              \"__proto__\"\n            ],\n            \"summary\": [\n              \"\",\n              \"+'*#[Zob\",\n              \"\",\n              \"0F,\",\n              \"ct[-4KT.1K\",\n              \"__proto__\",\n              \"-@TEDxN,T<\",\n              \"-1\"\n            ]\n          },\n          \"items\": [\n            {\n              \"docs\": {\n                \"deprecated\": [],\n                \"params\": [],\n                \"remarks\": [\n                  \"\\\\j|\\\"RMu7x^\",\n                  \"\",\n                  \"-1\"\n                ],\n                \"returns\": [\n                  \"zCLDz|'6xQ\",\n                  \"[jeTvpUoiz\",\n                  \"0\",\n                  \"#rR,*Ff\",\n                  \"+-6BGT+3Xq\",\n                  \"j/*hoch\",\n                  \"-1\",\n                  \"\",\n                  \"K7Xe\",\n                  \"x@,\"\n                ],\n                \"summary\": [\n                  \"TwZv'q}\",\n                  \"XQy\",\n                  \"4294967295\",\n                  \"\\udc00\",\n                  \"AOvpD7\",\n                  \"#mXU7`_H8\",\n                  \"-1\",\n                  \"E]E1`g*_sn\",\n                  \"w7?]V_O+I\",\n                  \"4\\\\3UlZl=&y\"\n                ]\n              },\n              \"items\": [],\n              \"kind\": \"namespace\",\n              \"name\": \"\\n\"\n            },\n            {\n              \"canonicalReference\": \"iP=?=FV=]q\",\n              \"docs\": {\n                \"deprecated\": [\n                  \"\",\n                  \"h7Pl2\",\n                  \"\\udc00\",\n                  \"==V\",\n                  \"I=3cd(\",\n                  \"\",\n                  \"blDNrDx89X\",\n                  \"4294967295\",\n                  \"\",\n                  \"^UV6\\\\!6nG\"\n                ],\n                \"params\": [\n                  {\n                    \"name\": \"\\ud800\",\n                    \"text\": \"!O\\\\j]hHMgR\"\n                  },\n                  {\n                    \"name\": \"\",\n                    \"text\": \"f58J^$r-2\"\n                  },\n                  {\n                    \"name\": \"&I I^G~AB<\",\n                    \"text\": \"-1\"\n                  },\n                  {\n                    \"name\": \"\\u0000\",\n                    \"text\": \"4294967295\"\n                  }\n                ],\n                \"remarks\": [],\n                \"returns\": [\n                  \"\",\n                  \"😀\",\n                  \"4294967295\",\n                  \"*..3TY0\",\n                  \"\",\n                  \"\",\n                  \"\",\n                  \"\\udc00\",\n                  \"-1\",\n                  \"D@\"\n                ],\n                \"summary\": [\n                  \"IOaI*&cT\",\n                  \"\",\n                  \"\\n\",\n                  \">{ZW5Y,\",\n                  \"\\n\",\n                  \"-psY\",\n                  \"xqg,&KJV'0\",\n                  \"lD\",\n                  \"-1\",\n                  \"R/,R\"\n                ]\n              },\n              \"extends\": [],\n              \"kind\": \"interface\",\n              \"members\": [],\n              \"name\": \"%)(9A g:%N\",\n              \"releaseTag\": \"alpha\",\n              \"typeParameters\": [\n                {\n                  \"name\": \"-1\"\n                },\n                {\n                  \"name\": \"prototype\"\n                }\n              ]\n            },\n            {\n              \"canonicalReference\": \"😀\",\n              \"extends\": [],\n              \"kind\": \"interface\",\n              \"members\": [],\n              \"name\": \"G9[J%u\\\"VIi\",\n              \"typeParameters\": []\n            }\n          ],\n          \"kind\": \"namespace\",\n          \"name\": \">$2~s(aPiy\",\n          \"releaseTag\": \"none\"\n        },\n        {\n          \"canonicalReference\": \"bmHqvJYt\",\n          \"const\": true,\n          \"kind\": \"enum\",\n          \"members\": [\n            {\n              \"canonicalReference\": \"]Tf7AQ]frw\",\n              \"docs\": {\n                \"deprecated\": [\n                  \"\\ud800\",\n                  \"\",\n                  \"\\t\",\n                  \"\"\n                ],\n                \"params\": [],\n                \"remarks\": [\n                  \"-1\",\n                  \"\\t\",\n                  \"\",\n                  \"e544xbI;:|\",\n                  \"nc{^I@TzZV\",\n                  \"-1\",\n                  \"jkSRkKTz:,\",\n                  \"RyvT\"\n                ],\n                \"returns\": [],\n                \"summary\": [\n                  \"toString\",\n                  \"prototype\",\n                  \"4294967295\",\n                  \"__proto__\",\n                  \"_n}IZ%tJ\\\"o\",\n                  \"\\udc00\",\n                  \"toString\",\n                  \"prototype\",\n                  \">%*wXQu|e$\",\n                  \"\\udc00\"\n                ]\n              },\n              \"name\": \"~<Ya_%-\",\n              \"releaseTag\": \"public\"\n            },\n            {\n              \"canonicalReference\": \"stPx\",\n              \"name\": \"ln8cKo&`eG\"\n            },\n            {\n              \"canonicalReference\": \"\\t\",\n              \"docs\": {\n                \"deprecated\": [\n                  \"\",\n                  \"😀\",\n                  \" \",\n                  \"\",\n                  \"w]qPeTFX_\",\n                  \"j`LPH\",\n                  \"MQ`/c{j?x9\",\n                  \"q)j<<!q6!@\",\n                  \"\\t\"\n                ],\n                \"params\": [],\n                \"remarks\": [],\n                \"returns\": [\n                  \"\",\n                  \"\\u0000\",\n                  \"cE\",\n                  \"uOa\",\n                  \"'mtO)Q*(_P\"\n                ],\n                \"summary\": [\n                  \"prototype\",\n                  \"rkd<4bn\",\n                  \"\",\n                  \"~ioFc\",\n                  \"\\u0000\",\n                  \"\\u0000\",\n                  \"4')\",\n                  \"jh%s1B0o(\",\n                  \"\"\n                ]\n              },\n              \"name\": \" \",\n              \"value\": \"4294967295\"\n            },\n            {\n              \"canonicalReference\": \"O)G_rCPGC\",\n              \"docs\": {\n                \"deprecated\": [],\n                \"params\": [\n                  {\n                    \"name\": \"4294967295\",\n                    \"text\": \"__proto__\"\n                  },\n                  {\n                    \"name\": \"\",\n                    \"text\": \"\"\n                  },\n                  {\n                    \"name\": \"b9%*?cAV8[\",\n                    \"text\": \"\\u0000\"\n                  },\n                  {\n                    \"name\": \"\\udc00\",\n                    \"text\": \"prototype\"\n                  },\n                  {\n                    \"name\": \"0\",\n                    \"text\": \" \"\n                  },\n                  {\n                    \"name\": \"8a:{7ap-\",\n                    \"text\": \"\\\\q%Oh;O|Vo\"\n                  },\n                  {\n                    \"name\": \"+\",\n                    \"text\": \"\\n\"\n                  },\n                  {\n                    \"name\": \"<l6K\",\n                    \"text\": \"\\\"{OX5w[\"\n                  },\n                  {\n                    \"name\": \"\",\n                    \"text\": \"NU,$#&D(NK\"\n                  },\n                  {\n                    \"name\": \"u<:O{OJ(^:\",\n                    \"text\": \"(>zv2v{\"\n                  }\n                ],\n                \"remarks\": [\n                  \"\\n\",\n                  \"\",\n                  \"\\udc00\",\n                  \".;\\\"mVcshU\",\n                  \"Lf[IR\\\"v}\",\n                  \"\\udc00\",\n                  \"\\n\",\n                  \"😀\",\n                  \"__proto__\",\n                  \"toString\"\n                ],\n                \"returns\": [\n                  \"rke}%#Jpk;\",\n                  \"AQ1O$AQ[M\",\n                  \"<Hr\",\n                  \"__proto__\",\n                  \"\",\n                  \"\"\n                ],\n                \"summary\": [\n                  \"\\t\",\n                  \"\\n\",\n                  \"^V7[)f8Xo8\",\n                  \"]`J%{0I;kB\",\n                  \"0\",\n                  \"YY\",\n                  \"\\udc00\",\n                  \"prototype\",\n                  \"4294967295\",\n                  \"0\"\n                ]\n              },\n              \"name\": \"\",\n              \"releaseTag\": \"public\",\n              \"value\": \"toString\"\n            },\n            {\n              \"canonicalReference\": \"[z;iQm/A~O\",\n              \"docs\": {\n                \"deprecated\": [\n                  \"KVhtazg\",\n                  \"2]y8MH)_dG\"\n                ],\n                \"params\": [\n                  {\n                    \"name\": \"4&@1sSX!T\",\n                    \"text\": \"toString\"\n                  },\n                  {\n                    \"name\": \"-1\",\n                    \"text\": \"\\t\"\n                  },\n                  {\n                    \"name\": \"\\n\",\n                    \"text\": \"__proto__\"\n                  },\n                  {\n                    \"name\": \"4294967295\",\n                    \"text\": \"KgyrGD9X\"\n                  },\n                  {\n                    \"name\": \"\\n\",\n                    \"text\": \"?0O'6\"\n                  },\n                  {\n                    \"name\": \"\\t\",\n                    \"text\": \"iv\"\n                  },\n                  {\n                    \"name\": \">Z|K`rNLl[\",\n                    \"text\": \"-1\"\n                  },\n                  {\n                    \"name\": \"\",\n                    \"text\": \"zP!\\\\f&\"\n                  },\n                  {\n                    \"name\": \"4(y|HdQV\",\n                    \"text\": \"-1\"\n                  },\n                  {\n                    \"name\": \"EDknz\\\\xn]k\",\n                    \"text\": \" \"\n                  }\n                ],\n                \"remarks\": [\n                  \"yk\",\n                  \"4]TH2d L>a\",\n                  \"\\ud800\",\n                  \"\\u0000\",\n                  \"0\",\n                  \"\\udc00\",\n                  \"\\t\",\n                  \"\"\n                ],\n                \"returns\": [\n                  \"-1\",\n                  \"\\u0000\"\n                ],\n                \"summary\": [\n                  \" \",\n                  \"\\udc00\",\n                  \"x#A-Z9x'.;\",\n                  \"pvOHML{0%=\",\n                  \"\\ud800\",\n                  \"prototype\",\n                  \" \",\n                  \"0\",\n                  \"=Xw\",\n                  \"Ez\"\n                ]\n              },\n              \"name\": \"\\t\",\n              \"releaseTag\": \"internal\",\n              \"value\": \"\"\n            },\n            {\n              \"name\": \"-1\"\n            },\n            {\n              \"name\": \"r\\\"p\"\n            },\n            {\n              \"canonicalReference\": \"\\t\",\n              \"docs\": {\n                \"deprecated\": [\n                  \",\",\n                  \"-5[:\",\n                  \"0\",\n                  \"]:zX7T`glO\",\n                  \"X3gA:,&*m0\",\n                  \" ^_*,<)=V)\",\n                  \"D$~sfuz>~t\",\n                  \"BSS-'Stkf^\",\n                  \"\",\n                  \"\"\n                ],\n                \"params\": [\n                  {\n                    \"name\": \"\",\n                    \"text\": \"toString\"\n                  },\n                  {\n                    \"name\": \"6{bX1;(-\",\n                    \"text\": \"0\"\n                  },\n                  {\n                    \"name\": \"-1\",\n                    \"text\": \"\"\n                  },\n                  {\n                    \"name\": \"\\udc00\",\n                    \"text\": \"-1\"\n                  },\n                  {\n                    \"name\": \"\\udc00\",\n                    \"text\": \"\"\n                  },\n                  {\n                    \"name\": \"\\t\",\n                    \"text\": \"\\udc00\"\n                  },\n                  {\n                    \"name\": \"😀\",\n                    \"text\": \"toString\"\n                  },\n                  {\n                    \"name\": \"\",\n                    \"text\": \"\"\n                  },\n                  {\n                    \"name\": \"\",\n                    \"text\": \"4294967295\"\n                  },\n                  {\n                    \"name\": \"zzT)=\",\n                    \"text\": \"&/YaC+m}jv\"\n                  }\n                ],\n                \"remarks\": [\n                  \"__proto__\",\n                  \"w<F1LFniRu\"\n                ],\n                \"returns\": [],\n                \"summary\": [\n                  \"V\",\n                  \"4294967295\",\n                  \"😀\",\n                  \"(nJ<^Ev*\"\n                ]\n              },\n              \"name\": \"__proto__\",\n              \"releaseTag\": \"none\",\n              \"value\": \"😀\"\n            },\n            {\n              \"canonicalReference\": \"\\t\",\n              \"name\": \"zd4!RhqDDr\",\n              \"value\": \"\\u0000\"\n            },\n            {\n              \"canonicalReference\": \"r\\\\b^](s\",\n              \"docs\": {\n                \"deprecated\": [\n                  \"\",\n                  \"F\",\n                  \"prototype\"\n                ],\n                \"params\": [\n                  {\n                    \"name\": \"\\udc00\",\n                    \"text\": \"mTO1]#q\\\"\"\n                  },\n                  {\n                    \"name\": \"?i\",\n                    \"text\": \"\"\n                  },\n                  {\n                    \"name\": \"'S*19jSv?5\",\n                    \"text\": \" \"\n                  }\n                ],\n                \"remarks\": [\n                  \"\\n\",\n                  \"C)L;x\"\n                ],\n                \"returns\": [],\n                \"summary\": [\n                  \"\",\n                  \",\",\n                  \"\"\n                ]\n              },\n              \"name\": \"zKI3!U6(H]\",\n              \"releaseTag\": \"internal\",\n              \"value\": \"\\udc00\"\n            }\n          ],\n          \"name\": \"Rr8x\"\n        }\n      ],\n      \"locals\": [],\n      \"path\": \",La\"\n    }\n  ],\n  \"package\": {\n    \"name\": \" \",\n    \"version\": \"^tH\"\n  },\n  \"producer\": {\n    \"declarations\": \"\",\n    \"engine\": \"'XU|-3?]Ag\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\u0000\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"2\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"GfN|gWQKW^\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"prototype\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"$1zq#,Za'A\",\n    \"version\": \"~zn+kb&gOJ\"\n  },\n  \"producer\": {\n    \"declarations\": \"\\u0000\",\n    \"engine\": \"\\ud800\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"IC\",\n    \"before\": \"\\udc00\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \"\\t\",\n        \"2eo{Le+wRG\",\n        \"V]9yK23Lh \",\n        \"bD>\",\n        \"\\ud800\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    },\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \"\\u0000\",\n        \",$\",\n        \"0\",\n        \"I\\\"I?@b3&i\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"\",\n    \"before\": \"IC\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \",La\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    },\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \"\",\n        \"\\t\",\n        \"2eo{Le+wRG\",\n        \"V]9yK23Lh \",\n        \"__proto__\",\n        \"bD>\",\n        \"\\ud800\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"\\u0000\",\n    \"before\": \"\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \"\",\n        \"\\u0000\",\n        \"2\",\n        \"GfN|gWQKW^\",\n        \"prototype\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    },\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \",La\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n"
+      ]
+    },
+    {
+      "input": [
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "-1",
+            "declarations": "toString"
+          },
+          "package": {
+            "name": "4294967295",
+            "version": "+xdHG\\29(?"
+          },
+          "entryPoints": [
+            {
+              "path": "\n",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "/~EGtE$>yO",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "n\")f0;m 9'",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "4294967295",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "p:(Y$",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "ruo",
+              "items": [],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "0",
+            "declarations": "3VbY\"6!"
+          },
+          "package": {
+            "name": "\u0000",
+            "version": "0"
+          },
+          "entryPoints": [
+            {
+              "path": ".`-,Z}?zrp",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "__proto__",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\\'z(PS&JUA",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "pf9x\"-N%^R",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "prototype",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "toString",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "UHlB ",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "w",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\u0000",
+              "items": [],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "toString",
+            "declarations": "`EqUI"
+          },
+          "package": {
+            "name": "",
+            "version": "\u0000"
+          },
+          "entryPoints": [
+            {
+              "path": "4294967295",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\udc00",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "1O;>t;",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "oy@+b",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\t",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "VyjaA#6Wy",
+              "items": [],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "H2/>3Ai^H,",
+            "declarations": "7YYHKa,oiz"
+          },
+          "package": {
+            "name": "",
+            "version": "0"
+          },
+          "entryPoints": [
+            {
+              "path": "\udc00",
+              "items": [],
+              "locals": [
+                {
+                  "kind": "typeAlias",
+                  "name": "68L*",
+                  "typeParameters": [
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "=umg\\U=BX\""
+                    },
+                    {
+                      "name": "58.1;.'((a"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "\u0000"
+                    }
+                  ],
+                  "type": {
+                    "kind": "union",
+                    "members": []
+                  }
+                },
+                {
+                  "kind": "typeAlias",
+                  "name": "\t",
+                  "typeParameters": [
+                    {
+                      "name": "\ud800"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "0"
+                    },
+                    {
+                      "name": "-1"
+                    },
+                    {
+                      "name": "UzP_R6^]Zo"
+                    }
+                  ],
+                  "type": {
+                    "kind": "keyword",
+                    "name": "null"
+                  }
+                },
+                {
+                  "docs": {
+                    "summary": [
+                      "4294967295",
+                      "4294967295",
+                      "toString",
+                      "",
+                      "qA1-6",
+                      "\ud800",
+                      "prototype",
+                      "$7-`/Vj",
+                      "",
+                      "~xBt_s"
+                    ],
+                    "remarks": [
+                      "\t"
+                    ],
+                    "params": [
+                      {
+                        "name": "\udc00",
+                        "text": ""
+                      },
+                      {
+                        "name": "\u0000",
+                        "text": "m!>cLPnK"
+                      },
+                      {
+                        "name": ")iM",
+                        "text": "pF%Rt"
+                      },
+                      {
+                        "name": "\t",
+                        "text": ""
+                      },
+                      {
+                        "name": "0",
+                        "text": "-1"
+                      },
+                      {
+                        "name": "",
+                        "text": "~Bk^UPt4\\B"
+                      },
+                      {
+                        "name": "",
+                        "text": "ZLy'c>/M<?"
+                      },
+                      {
+                        "name": "",
+                        "text": "6pE%%^`C42"
+                      },
+                      {
+                        "name": "__proto__",
+                        "text": "Th1g}`S$=/"
+                      },
+                      {
+                        "name": "\udc00",
+                        "text": "[g"
+                      }
+                    ],
+                    "returns": [
+                      "5q a(,{Dh[",
+                      "\ud800",
+                      "",
+                      "\u0000",
+                      "0",
+                      "\n",
+                      " ",
+                      "",
+                      "@_e|Fzx9vI",
+                      "q>qcrH7qi'"
+                    ],
+                    "deprecated": [
+                      "😀",
+                      "",
+                      "4294967295",
+                      "\n",
+                      "\n",
+                      "__proto__",
+                      "Gavv`26V3",
+                      "",
+                      "\t",
+                      ""
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": "\udc00",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "text",
+                    "text": ""
+                  }
+                },
+                {
+                  "kind": "typeAlias",
+                  "name": "B^yl{?0X",
+                  "typeParameters": [
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": "xn;Mr?*jV"
+                    },
+                    {
+                      "name": "__proto__"
+                    },
+                    {
+                      "name": "prototype"
+                    },
+                    {
+                      "name": "_l/y4;.}%4"
+                    }
+                  ],
+                  "type": {
+                    "kind": "literal",
+                    "text": "-1"
+                  }
+                },
+                {
+                  "canonicalReference": "P9re6",
+                  "docs": {
+                    "summary": [
+                      "",
+                      "\ud800",
+                      "-1",
+                      "s/]SLFD#1z",
+                      "\ud800",
+                      " ",
+                      "9mm0T85vDu",
+                      "mUC3=X=X[*",
+                      "0",
+                      "B"
+                    ],
+                    "remarks": [
+                      "",
+                      "😀",
+                      "0",
+                      "-1",
+                      "",
+                      ""
+                    ],
+                    "params": [
+                      {
+                        "name": "(NmBTf$*3p",
+                        "text": "\u0000"
+                      },
+                      {
+                        "name": "\ud800",
+                        "text": ""
+                      },
+                      {
+                        "name": "",
+                        "text": "=8w6Ju~@2$"
+                      }
+                    ],
+                    "returns": [
+                      "__proto__",
+                      "-1",
+                      "",
+                      "",
+                      "",
+                      "-QiM_=AYZK",
+                      "😀",
+                      "😀",
+                      "",
+                      ""
+                    ],
+                    "deprecated": []
+                  },
+                  "kind": "typeAlias",
+                  "name": "\ud800",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "intersection",
+                    "members": []
+                  }
+                },
+                {
+                  "kind": "typeAlias",
+                  "name": "\ud800",
+                  "typeParameters": [
+                    {
+                      "name": "\udc00"
+                    },
+                    {
+                      "name": "s)5V?"
+                    },
+                    {
+                      "name": "\ud800"
+                    },
+                    {
+                      "name": "087"
+                    },
+                    {
+                      "name": "1Q"
+                    },
+                    {
+                      "name": "0"
+                    },
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": " "
+                    },
+                    {
+                      "name": "\udc00"
+                    }
+                  ],
+                  "type": {
+                    "kind": "reference",
+                    "name": "dw@OL$;u<m",
+                    "module": "M?z)lrd",
+                    "args": []
+                  }
+                },
+                {
+                  "releaseTag": "internal",
+                  "canonicalReference": ",jPE%)A bD",
+                  "docs": {
+                    "summary": [],
+                    "remarks": [
+                      "~U,B&~yZ`J",
+                      "{$[ZBEn)$'",
+                      "{x",
+                      "]#xh<1bzrf",
+                      "\"><=_,",
+                      "Rcz",
+                      ">fS^\\q",
+                      "j6PZ04q4L"
+                    ],
+                    "params": [],
+                    "returns": [],
+                    "deprecated": [
+                      "",
+                      "\n"
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": " ",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "union",
+                    "members": []
+                  }
+                },
+                {
+                  "kind": "typeAlias",
+                  "name": "%!Bw",
+                  "typeParameters": [
+                    {
+                      "name": "toString"
+                    },
+                    {
+                      "name": "R7IV9Zecq"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": ">VkjO!CfQ["
+                    },
+                    {
+                      "name": "\udc00"
+                    },
+                    {
+                      "name": ""
+                    }
+                  ],
+                  "type": {
+                    "kind": "union",
+                    "members": []
+                  }
+                },
+                {
+                  "releaseTag": "internal",
+                  "docs": {
+                    "summary": [],
+                    "remarks": [],
+                    "params": [
+                      {
+                        "name": "prototype",
+                        "text": "-@tgeh P}("
+                      },
+                      {
+                        "name": "`OK.B",
+                        "text": "\u0000"
+                      },
+                      {
+                        "name": "0",
+                        "text": "\t"
+                      },
+                      {
+                        "name": "-1",
+                        "text": "24HzR*U1-|"
+                      },
+                      {
+                        "name": "5I ",
+                        "text": "fP4.Wldkt"
+                      },
+                      {
+                        "name": "prototype",
+                        "text": ""
+                      },
+                      {
+                        "name": "toString",
+                        "text": "0"
+                      },
+                      {
+                        "name": "\n",
+                        "text": "\udc00"
+                      },
+                      {
+                        "name": ",--dsLcZC/",
+                        "text": "0,(Z$>F%bs"
+                      },
+                      {
+                        "name": "toString",
+                        "text": " "
+                      }
+                    ],
+                    "returns": [
+                      "2B",
+                      " "
+                    ],
+                    "deprecated": [
+                      "\t",
+                      "[G5%",
+                      "*qtFJfq#/#",
+                      "\\ffCr`3+o2",
+                      "mzux7=x:gy",
+                      "\n",
+                      "😀",
+                      "\\@hv RX[5e",
+                      "😀",
+                      "=gQd5-j${"
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": "\u0000",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "tuple",
+                    "readonly": true,
+                    "elements": []
+                  }
+                },
+                {
+                  "kind": "typeAlias",
+                  "name": "\udc00",
+                  "typeParameters": [
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "\udc00"
+                    },
+                    {
+                      "name": "toString"
+                    },
+                    {
+                      "name": "\u0000"
+                    },
+                    {
+                      "name": "Y.%BJ"
+                    },
+                    {
+                      "name": "\u0000"
+                    },
+                    {
+                      "name": "HNlJE$3x#$"
+                    },
+                    {
+                      "name": "(2"
+                    }
+                  ],
+                  "type": {
+                    "kind": "text",
+                    "text": "😀"
+                  }
+                }
+              ]
+            },
+            {
+              "path": "😀",
+              "items": [],
+              "locals": []
+            }
+          ]
+        }
+      ],
+      "expected": [
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\n\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"/~EGtE$>yO\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"4294967295\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"n\\\")f0;m 9'\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"p:(Y$\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"ruo\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"4294967295\",\n    \"version\": \"+xdHG\\\\29(?\"\n  },\n  \"producer\": {\n    \"declarations\": \"toString\",\n    \"engine\": \"-1\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\u0000\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \".`-,Z}?zrp\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"UHlB \"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\\\'z(PS&JUA\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"__proto__\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"pf9x\\\"-N%^R\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"prototype\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"toString\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"w\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"\\u0000\",\n    \"version\": \"0\"\n  },\n  \"producer\": {\n    \"declarations\": \"3VbY\\\"6!\",\n    \"engine\": \"0\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\t\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"1O;>t;\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"4294967295\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"VyjaA#6Wy\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"oy@+b\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\udc00\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"\",\n    \"version\": \"\\u0000\"\n  },\n  \"producer\": {\n    \"declarations\": \"`EqUI\",\n    \"engine\": \"toString\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"😀\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [\n        {\n          \"docs\": {\n            \"deprecated\": [\n              \"\\t\",\n              \"[G5%\",\n              \"*qtFJfq#/#\",\n              \"\\\\ffCr`3+o2\",\n              \"mzux7=x:gy\",\n              \"\\n\",\n              \"😀\",\n              \"\\\\@hv RX[5e\",\n              \"😀\",\n              \"=gQd5-j${\"\n            ],\n            \"params\": [\n              {\n                \"name\": \"prototype\",\n                \"text\": \"-@tgeh P}(\"\n              },\n              {\n                \"name\": \"`OK.B\",\n                \"text\": \"\\u0000\"\n              },\n              {\n                \"name\": \"0\",\n                \"text\": \"\\t\"\n              },\n              {\n                \"name\": \"-1\",\n                \"text\": \"24HzR*U1-|\"\n              },\n              {\n                \"name\": \"5I \",\n                \"text\": \"fP4.Wldkt\"\n              },\n              {\n                \"name\": \"prototype\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"toString\",\n                \"text\": \"0\"\n              },\n              {\n                \"name\": \"\\n\",\n                \"text\": \"\\udc00\"\n              },\n              {\n                \"name\": \",--dsLcZC/\",\n                \"text\": \"0,(Z$>F%bs\"\n              },\n              {\n                \"name\": \"toString\",\n                \"text\": \" \"\n              }\n            ],\n            \"remarks\": [],\n            \"returns\": [\n              \"2B\",\n              \" \"\n            ],\n            \"summary\": []\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\u0000\",\n          \"releaseTag\": \"internal\",\n          \"type\": {\n            \"elements\": [],\n            \"kind\": \"tuple\",\n            \"readonly\": true\n          },\n          \"typeParameters\": []\n        },\n        {\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\t\",\n          \"type\": {\n            \"kind\": \"keyword\",\n            \"name\": \"null\"\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\\ud800\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"0\"\n            },\n            {\n              \"name\": \"-1\"\n            },\n            {\n              \"name\": \"UzP_R6^]Zo\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \",jPE%)A bD\",\n          \"docs\": {\n            \"deprecated\": [\n              \"\",\n              \"\\n\"\n            ],\n            \"params\": [],\n            \"remarks\": [\n              \"~U,B&~yZ`J\",\n              \"{$[ZBEn)$'\",\n              \"{x\",\n              \"]#xh<1bzrf\",\n              \"\\\"><=_,\",\n              \"Rcz\",\n              \">fS^\\\\q\",\n              \"j6PZ04q4L\"\n            ],\n            \"returns\": [],\n            \"summary\": []\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \" \",\n          \"releaseTag\": \"internal\",\n          \"type\": {\n            \"kind\": \"union\",\n            \"members\": []\n          },\n          \"typeParameters\": []\n        },\n        {\n          \"kind\": \"typeAlias\",\n          \"name\": \"%!Bw\",\n          \"type\": {\n            \"kind\": \"union\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"toString\"\n            },\n            {\n              \"name\": \"R7IV9Zecq\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \">VkjO!CfQ[\"\n            },\n            {\n              \"name\": \"\\udc00\"\n            },\n            {\n              \"name\": \"\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"typeAlias\",\n          \"name\": \"68L*\",\n          \"type\": {\n            \"kind\": \"union\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"=umg\\\\U=BX\\\"\"\n            },\n            {\n              \"name\": \"58.1;.'((a\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"\\u0000\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"typeAlias\",\n          \"name\": \"B^yl{?0X\",\n          \"type\": {\n            \"kind\": \"literal\",\n            \"text\": \"-1\"\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \"xn;Mr?*jV\"\n            },\n            {\n              \"name\": \"__proto__\"\n            },\n            {\n              \"name\": \"prototype\"\n            },\n            {\n              \"name\": \"_l/y4;.}%4\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \"P9re6\",\n          \"docs\": {\n            \"deprecated\": [],\n            \"params\": [\n              {\n                \"name\": \"(NmBTf$*3p\",\n                \"text\": \"\\u0000\"\n              },\n              {\n                \"name\": \"\\ud800\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"\",\n                \"text\": \"=8w6Ju~@2$\"\n              }\n            ],\n            \"remarks\": [\n              \"\",\n              \"😀\",\n              \"0\",\n              \"-1\",\n              \"\",\n              \"\"\n            ],\n            \"returns\": [\n              \"__proto__\",\n              \"-1\",\n              \"\",\n              \"\",\n              \"\",\n              \"-QiM_=AYZK\",\n              \"😀\",\n              \"😀\",\n              \"\",\n              \"\"\n            ],\n            \"summary\": [\n              \"\",\n              \"\\ud800\",\n              \"-1\",\n              \"s/]SLFD#1z\",\n              \"\\ud800\",\n              \" \",\n              \"9mm0T85vDu\",\n              \"mUC3=X=X[*\",\n              \"0\",\n              \"B\"\n            ]\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\ud800\",\n          \"type\": {\n            \"kind\": \"intersection\",\n            \"members\": []\n          },\n          \"typeParameters\": []\n        },\n        {\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\ud800\",\n          \"type\": {\n            \"args\": [],\n            \"kind\": \"reference\",\n            \"module\": \"M?z)lrd\",\n            \"name\": \"dw@OL$;u<m\"\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\\udc00\"\n            },\n            {\n              \"name\": \"s)5V?\"\n            },\n            {\n              \"name\": \"\\ud800\"\n            },\n            {\n              \"name\": \"087\"\n            },\n            {\n              \"name\": \"1Q\"\n            },\n            {\n              \"name\": \"0\"\n            },\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \" \"\n            },\n            {\n              \"name\": \"\\udc00\"\n            }\n          ]\n        },\n        {\n          \"docs\": {\n            \"deprecated\": [\n              \"😀\",\n              \"\",\n              \"4294967295\",\n              \"\\n\",\n              \"\\n\",\n              \"__proto__\",\n              \"Gavv`26V3\",\n              \"\",\n              \"\\t\",\n              \"\"\n            ],\n            \"params\": [\n              {\n                \"name\": \"\\udc00\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"\\u0000\",\n                \"text\": \"m!>cLPnK\"\n              },\n              {\n                \"name\": \")iM\",\n                \"text\": \"pF%Rt\"\n              },\n              {\n                \"name\": \"\\t\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"0\",\n                \"text\": \"-1\"\n              },\n              {\n                \"name\": \"\",\n                \"text\": \"~Bk^UPt4\\\\B\"\n              },\n              {\n                \"name\": \"\",\n                \"text\": \"ZLy'c>/M<?\"\n              },\n              {\n                \"name\": \"\",\n                \"text\": \"6pE%%^`C42\"\n              },\n              {\n                \"name\": \"__proto__\",\n                \"text\": \"Th1g}`S$=/\"\n              },\n              {\n                \"name\": \"\\udc00\",\n                \"text\": \"[g\"\n              }\n            ],\n            \"remarks\": [\n              \"\\t\"\n            ],\n            \"returns\": [\n              \"5q a(,{Dh[\",\n              \"\\ud800\",\n              \"\",\n              \"\\u0000\",\n              \"0\",\n              \"\\n\",\n              \" \",\n              \"\",\n              \"@_e|Fzx9vI\",\n              \"q>qcrH7qi'\"\n            ],\n            \"summary\": [\n              \"4294967295\",\n              \"4294967295\",\n              \"toString\",\n              \"\",\n              \"qA1-6\",\n              \"\\ud800\",\n              \"prototype\",\n              \"$7-`/Vj\",\n              \"\",\n              \"~xBt_s\"\n            ]\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\udc00\",\n          \"type\": {\n            \"kind\": \"text\",\n            \"text\": \"\"\n          },\n          \"typeParameters\": []\n        },\n        {\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\udc00\",\n          \"type\": {\n            \"kind\": \"text\",\n            \"text\": \"😀\"\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"\\udc00\"\n            },\n            {\n              \"name\": \"toString\"\n            },\n            {\n              \"name\": \"\\u0000\"\n            },\n            {\n              \"name\": \"Y.%BJ\"\n            },\n            {\n              \"name\": \"\\u0000\"\n            },\n            {\n              \"name\": \"HNlJE$3x#$\"\n            },\n            {\n              \"name\": \"(2\"\n            }\n          ]\n        }\n      ],\n      \"path\": \"\\udc00\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"\",\n    \"version\": \"0\"\n  },\n  \"producer\": {\n    \"declarations\": \"7YYHKa,oiz\",\n    \"engine\": \"H2/>3Ai^H,\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"3VbY\\\"6!\",\n    \"before\": \"toString\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \"\\u0000\",\n        \".`-,Z}?zrp\",\n        \"UHlB \",\n        \"\\\\'z(PS&JUA\",\n        \"__proto__\",\n        \"pf9x\\\"-N%^R\",\n        \"prototype\",\n        \"toString\",\n        \"w\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    },\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \"\\n\",\n        \"/~EGtE$>yO\",\n        \"4294967295\",\n        \"n\\\")f0;m 9'\",\n        \"p:(Y$\",\n        \"ruo\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"`EqUI\",\n    \"before\": \"3VbY\\\"6!\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \"\\t\",\n        \"1O;>t;\",\n        \"4294967295\",\n        \"VyjaA#6Wy\",\n        \"oy@+b\",\n        \"\\udc00\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    },\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \"\\u0000\",\n        \".`-,Z}?zrp\",\n        \"UHlB \",\n        \"\\\\'z(PS&JUA\",\n        \"__proto__\",\n        \"pf9x\\\"-N%^R\",\n        \"prototype\",\n        \"toString\",\n        \"w\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"7YYHKa,oiz\",\n    \"before\": \"`EqUI\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \"😀\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    },\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \"\",\n        \"\\t\",\n        \"1O;>t;\",\n        \"4294967295\",\n        \"VyjaA#6Wy\",\n        \"oy@+b\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n"
+      ]
+    },
+    {
+      "input": [
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "4294967295",
+            "declarations": "0"
+          },
+          "package": {
+            "name": "vEk0i@e?SG",
+            "version": "U X"
+          },
+          "entryPoints": [
+            {
+              "path": "NV'Vg58kR",
+              "items": [],
+              "locals": [
+                {
+                  "releaseTag": "beta",
+                  "canonicalReference": "",
+                  "docs": {
+                    "summary": [],
+                    "remarks": [
+                      "-1",
+                      "",
+                      "\udc00",
+                      "-ubH,1/v6=",
+                      "",
+                      "4294967295",
+                      "",
+                      "\ud800",
+                      "",
+                      "g?pm2"
+                    ],
+                    "params": [
+                      {
+                        "name": "toString",
+                        "text": ""
+                      },
+                      {
+                        "name": "__proto__",
+                        "text": ""
+                      },
+                      {
+                        "name": "\ud800",
+                        "text": "\t"
+                      },
+                      {
+                        "name": "RQ",
+                        "text": "pR8Ss#BdR("
+                      },
+                      {
+                        "name": "4294967295",
+                        "text": ""
+                      },
+                      {
+                        "name": "\"Uj6vi",
+                        "text": "pL+Ml_hSae"
+                      },
+                      {
+                        "name": " ",
+                        "text": " "
+                      },
+                      {
+                        "name": "K[uV#($8K%",
+                        "text": "prototype"
+                      },
+                      {
+                        "name": "",
+                        "text": "\t"
+                      },
+                      {
+                        "name": "#-oqM]=t",
+                        "text": "H9M="
+                      }
+                    ],
+                    "returns": [],
+                    "deprecated": []
+                  },
+                  "kind": "typeAlias",
+                  "name": "😀",
+                  "typeParameters": [
+                    {
+                      "name": ",Rs6aIq)QI"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "😀"
+                    },
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": "\ud800"
+                    },
+                    {
+                      "name": "0"
+                    },
+                    {
+                      "name": "😀"
+                    },
+                    {
+                      "name": "64-u8"
+                    },
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": "<$j$biT}h-"
+                    }
+                  ],
+                  "type": {
+                    "kind": "keyword",
+                    "name": "void"
+                  }
+                },
+                {
+                  "releaseTag": "internal",
+                  "canonicalReference": "\ud800",
+                  "docs": {
+                    "summary": [],
+                    "remarks": [
+                      "__proto__",
+                      ")R#eF",
+                      "}XaNdL1'UQ"
+                    ],
+                    "params": [],
+                    "returns": [],
+                    "deprecated": []
+                  },
+                  "kind": "typeAlias",
+                  "name": "*:r][lvm d",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "union",
+                    "members": []
+                  }
+                },
+                {
+                  "releaseTag": "internal",
+                  "canonicalReference": " ",
+                  "kind": "typeAlias",
+                  "name": "\t",
+                  "typeParameters": [
+                    {
+                      "name": "\t"
+                    },
+                    {
+                      "name": "😀"
+                    },
+                    {
+                      "name": "4294967295"
+                    },
+                    {
+                      "name": "4294967295"
+                    },
+                    {
+                      "name": "\udc00"
+                    },
+                    {
+                      "name": ""
+                    }
+                  ],
+                  "type": {
+                    "kind": "object",
+                    "members": []
+                  }
+                },
+                {
+                  "docs": {
+                    "summary": [
+                      "+iJ_$$ E}R",
+                      "",
+                      "C&I,j",
+                      " ",
+                      "p#5[+$2y[U",
+                      "prototype",
+                      "4294967295",
+                      "",
+                      "\u0000",
+                      "\ud800"
+                    ],
+                    "remarks": [
+                      " ",
+                      "prototype"
+                    ],
+                    "params": [],
+                    "returns": [
+                      "",
+                      "k\\IQQ",
+                      "\n",
+                      "\n",
+                      "prototype",
+                      "U&,\\",
+                      "",
+                      "\udc00",
+                      "toString",
+                      ""
+                    ],
+                    "deprecated": [
+                      "\ud800",
+                      "(-a#R",
+                      ""
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": "n#pN>yJS:5",
+                  "typeParameters": [
+                    {
+                      "name": "io"
+                    },
+                    {
+                      "name": "0"
+                    },
+                    {
+                      "name": "5:5Ug8f{bI"
+                    },
+                    {
+                      "name": "toString"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "😀"
+                    },
+                    {
+                      "name": "\ud800"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "😀"
+                    },
+                    {
+                      "name": "4294967295"
+                    }
+                  ],
+                  "type": {
+                    "kind": "union",
+                    "members": []
+                  }
+                },
+                {
+                  "releaseTag": "none",
+                  "canonicalReference": "toString",
+                  "kind": "typeAlias",
+                  "name": "\ud800",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "tuple",
+                    "readonly": true,
+                    "elements": []
+                  }
+                },
+                {
+                  "canonicalReference": "\t",
+                  "kind": "typeAlias",
+                  "name": "",
+                  "typeParameters": [
+                    {
+                      "name": "-1"
+                    },
+                    {
+                      "name": "R)h?wV"
+                    },
+                    {
+                      "name": "kt{D="
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "😀"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": "__proto__"
+                    },
+                    {
+                      "name": "\ud800"
+                    },
+                    {
+                      "name": "prototype"
+                    }
+                  ],
+                  "type": {
+                    "kind": "object",
+                    "members": []
+                  }
+                },
+                {
+                  "releaseTag": "none",
+                  "canonicalReference": ";FS+Y(n",
+                  "docs": {
+                    "summary": [],
+                    "remarks": [],
+                    "params": [
+                      {
+                        "name": "toString",
+                        "text": "😀"
+                      },
+                      {
+                        "name": "\ud800",
+                        "text": ""
+                      },
+                      {
+                        "name": "yM{\"J#+oUR",
+                        "text": "4294967295"
+                      }
+                    ],
+                    "returns": [
+                      "IZRz0d",
+                      "",
+                      "",
+                      "D\\<s|vpL`f",
+                      "W&",
+                      "Zc",
+                      "_\\;1k152t&",
+                      "p",
+                      "tStQ",
+                      "\udc00"
+                    ],
+                    "deprecated": [
+                      " ",
+                      "__proto__",
+                      "prototype",
+                      "\udc00",
+                      ")ISH^"
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": "😀",
+                  "typeParameters": [
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "%Mwv./{(Ci"
+                    },
+                    {
+                      "name": "L|T%-Z]"
+                    },
+                    {
+                      "name": "\n"
+                    }
+                  ],
+                  "type": {
+                    "kind": "union",
+                    "members": []
+                  }
+                },
+                {
+                  "canonicalReference": "",
+                  "kind": "typeAlias",
+                  "name": "\udc00",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "reference",
+                    "name": "",
+                    "args": []
+                  }
+                },
+                {
+                  "releaseTag": "public",
+                  "canonicalReference": "",
+                  "docs": {
+                    "summary": [],
+                    "remarks": [
+                      "",
+                      "prototype"
+                    ],
+                    "params": [
+                      {
+                        "name": "\udc00",
+                        "text": "-1"
+                      },
+                      {
+                        "name": "0",
+                        "text": "\ud800"
+                      },
+                      {
+                        "name": "W)akCx&ORv",
+                        "text": ""
+                      },
+                      {
+                        "name": "30Y?4C)r\"m",
+                        "text": ""
+                      },
+                      {
+                        "name": "SfV:|YZhLP",
+                        "text": "prototype"
+                      },
+                      {
+                        "name": ",#c7jZU",
+                        "text": ""
+                      },
+                      {
+                        "name": "fwTWoNQti8",
+                        "text": "tS>7rk`;F"
+                      },
+                      {
+                        "name": "=em7+ZnT<h",
+                        "text": ""
+                      },
+                      {
+                        "name": "",
+                        "text": "\n"
+                      },
+                      {
+                        "name": "g",
+                        "text": "TN4"
+                      }
+                    ],
+                    "returns": [
+                      "4294967295"
+                    ],
+                    "deprecated": []
+                  },
+                  "kind": "typeAlias",
+                  "name": "q@YXf",
+                  "typeParameters": [
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "0"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "-1"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "ildC8Cy61&"
+                    },
+                    {
+                      "name": "-1"
+                    },
+                    {
+                      "name": "7\"!l"
+                    }
+                  ],
+                  "type": {
+                    "kind": "intersection",
+                    "members": []
+                  }
+                },
+                {
+                  "kind": "typeAlias",
+                  "name": "",
+                  "typeParameters": [
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "O1g_1L*/7`"
+                    },
+                    {
+                      "name": "\udc00"
+                    },
+                    {
+                      "name": "8F"
+                    },
+                    {
+                      "name": "_pnzl"
+                    },
+                    {
+                      "name": " "
+                    },
+                    {
+                      "name": "l'8&# J| "
+                    },
+                    {
+                      "name": ""
+                    }
+                  ],
+                  "type": {
+                    "kind": "intersection",
+                    "members": []
+                  }
+                }
+              ]
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "0",
+            "declarations": " dU$E=r8m["
+          },
+          "package": {
+            "name": "",
+            "version": " "
+          },
+          "entryPoints": []
+        }
+      ],
+      "expected": [
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [\n        {\n          \"canonicalReference\": \"\\t\",\n          \"kind\": \"typeAlias\",\n          \"name\": \"\",\n          \"type\": {\n            \"kind\": \"object\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"-1\"\n            },\n            {\n              \"name\": \"R)h?wV\"\n            },\n            {\n              \"name\": \"kt{D=\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"😀\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \"__proto__\"\n            },\n            {\n              \"name\": \"\\ud800\"\n            },\n            {\n              \"name\": \"prototype\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"typeAlias\",\n          \"name\": \"\",\n          \"type\": {\n            \"kind\": \"intersection\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"O1g_1L*/7`\"\n            },\n            {\n              \"name\": \"\\udc00\"\n            },\n            {\n              \"name\": \"8F\"\n            },\n            {\n              \"name\": \"_pnzl\"\n            },\n            {\n              \"name\": \" \"\n            },\n            {\n              \"name\": \"l'8&# J| \"\n            },\n            {\n              \"name\": \"\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \" \",\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\t\",\n          \"releaseTag\": \"internal\",\n          \"type\": {\n            \"kind\": \"object\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\\t\"\n            },\n            {\n              \"name\": \"😀\"\n            },\n            {\n              \"name\": \"4294967295\"\n            },\n            {\n              \"name\": \"4294967295\"\n            },\n            {\n              \"name\": \"\\udc00\"\n            },\n            {\n              \"name\": \"\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \"\\ud800\",\n          \"docs\": {\n            \"deprecated\": [],\n            \"params\": [],\n            \"remarks\": [\n              \"__proto__\",\n              \")R#eF\",\n              \"}XaNdL1'UQ\"\n            ],\n            \"returns\": [],\n            \"summary\": []\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"*:r][lvm d\",\n          \"releaseTag\": \"internal\",\n          \"type\": {\n            \"kind\": \"union\",\n            \"members\": []\n          },\n          \"typeParameters\": []\n        },\n        {\n          \"docs\": {\n            \"deprecated\": [\n              \"\\ud800\",\n              \"(-a#R\",\n              \"\"\n            ],\n            \"params\": [],\n            \"remarks\": [\n              \" \",\n              \"prototype\"\n            ],\n            \"returns\": [\n              \"\",\n              \"k\\\\IQQ\",\n              \"\\n\",\n              \"\\n\",\n              \"prototype\",\n              \"U&,\\\\\",\n              \"\",\n              \"\\udc00\",\n              \"toString\",\n              \"\"\n            ],\n            \"summary\": [\n              \"+iJ_$$ E}R\",\n              \"\",\n              \"C&I,j\",\n              \" \",\n              \"p#5[+$2y[U\",\n              \"prototype\",\n              \"4294967295\",\n              \"\",\n              \"\\u0000\",\n              \"\\ud800\"\n            ]\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"n#pN>yJS:5\",\n          \"type\": {\n            \"kind\": \"union\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"io\"\n            },\n            {\n              \"name\": \"0\"\n            },\n            {\n              \"name\": \"5:5Ug8f{bI\"\n            },\n            {\n              \"name\": \"toString\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"😀\"\n            },\n            {\n              \"name\": \"\\ud800\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"😀\"\n            },\n            {\n              \"name\": \"4294967295\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \"\",\n          \"docs\": {\n            \"deprecated\": [],\n            \"params\": [\n              {\n                \"name\": \"\\udc00\",\n                \"text\": \"-1\"\n              },\n              {\n                \"name\": \"0\",\n                \"text\": \"\\ud800\"\n              },\n              {\n                \"name\": \"W)akCx&ORv\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"30Y?4C)r\\\"m\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"SfV:|YZhLP\",\n                \"text\": \"prototype\"\n              },\n              {\n                \"name\": \",#c7jZU\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"fwTWoNQti8\",\n                \"text\": \"tS>7rk`;F\"\n              },\n              {\n                \"name\": \"=em7+ZnT<h\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"\",\n                \"text\": \"\\n\"\n              },\n              {\n                \"name\": \"g\",\n                \"text\": \"TN4\"\n              }\n            ],\n            \"remarks\": [\n              \"\",\n              \"prototype\"\n            ],\n            \"returns\": [\n              \"4294967295\"\n            ],\n            \"summary\": []\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"q@YXf\",\n          \"releaseTag\": \"public\",\n          \"type\": {\n            \"kind\": \"intersection\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"0\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"-1\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"ildC8Cy61&\"\n            },\n            {\n              \"name\": \"-1\"\n            },\n            {\n              \"name\": \"7\\\"!l\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \"toString\",\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\ud800\",\n          \"releaseTag\": \"none\",\n          \"type\": {\n            \"elements\": [],\n            \"kind\": \"tuple\",\n            \"readonly\": true\n          },\n          \"typeParameters\": []\n        },\n        {\n          \"canonicalReference\": \"\",\n          \"docs\": {\n            \"deprecated\": [],\n            \"params\": [\n              {\n                \"name\": \"toString\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"__proto__\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"\\ud800\",\n                \"text\": \"\\t\"\n              },\n              {\n                \"name\": \"RQ\",\n                \"text\": \"pR8Ss#BdR(\"\n              },\n              {\n                \"name\": \"4294967295\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"\\\"Uj6vi\",\n                \"text\": \"pL+Ml_hSae\"\n              },\n              {\n                \"name\": \" \",\n                \"text\": \" \"\n              },\n              {\n                \"name\": \"K[uV#($8K%\",\n                \"text\": \"prototype\"\n              },\n              {\n                \"name\": \"\",\n                \"text\": \"\\t\"\n              },\n              {\n                \"name\": \"#-oqM]=t\",\n                \"text\": \"H9M=\"\n              }\n            ],\n            \"remarks\": [\n              \"-1\",\n              \"\",\n              \"\\udc00\",\n              \"-ubH,1/v6=\",\n              \"\",\n              \"4294967295\",\n              \"\",\n              \"\\ud800\",\n              \"\",\n              \"g?pm2\"\n            ],\n            \"returns\": [],\n            \"summary\": []\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"😀\",\n          \"releaseTag\": \"beta\",\n          \"type\": {\n            \"kind\": \"keyword\",\n            \"name\": \"void\"\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \",Rs6aIq)QI\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"😀\"\n            },\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \"\\ud800\"\n            },\n            {\n              \"name\": \"0\"\n            },\n            {\n              \"name\": \"😀\"\n            },\n            {\n              \"name\": \"64-u8\"\n            },\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \"<$j$biT}h-\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \";FS+Y(n\",\n          \"docs\": {\n            \"deprecated\": [\n              \" \",\n              \"__proto__\",\n              \"prototype\",\n              \"\\udc00\",\n              \")ISH^\"\n            ],\n            \"params\": [\n              {\n                \"name\": \"toString\",\n                \"text\": \"😀\"\n              },\n              {\n                \"name\": \"\\ud800\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"yM{\\\"J#+oUR\",\n                \"text\": \"4294967295\"\n              }\n            ],\n            \"remarks\": [],\n            \"returns\": [\n              \"IZRz0d\",\n              \"\",\n              \"\",\n              \"D\\\\<s|vpL`f\",\n              \"W&\",\n              \"Zc\",\n              \"_\\\\;1k152t&\",\n              \"p\",\n              \"tStQ\",\n              \"\\udc00\"\n            ],\n            \"summary\": []\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"😀\",\n          \"releaseTag\": \"none\",\n          \"type\": {\n            \"kind\": \"union\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"%Mwv./{(Ci\"\n            },\n            {\n              \"name\": \"L|T%-Z]\"\n            },\n            {\n              \"name\": \"\\n\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \"\",\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\udc00\",\n          \"type\": {\n            \"args\": [],\n            \"kind\": \"reference\",\n            \"name\": \"\"\n          },\n          \"typeParameters\": []\n        }\n      ],\n      \"path\": \"NV'Vg58kR\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"vEk0i@e?SG\",\n    \"version\": \"U X\"\n  },\n  \"producer\": {\n    \"declarations\": \"0\",\n    \"engine\": \"4294967295\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [],\n  \"package\": {\n    \"name\": \"\",\n    \"version\": \" \"\n  },\n  \"producer\": {\n    \"declarations\": \" dU$E=r8m[\",\n    \"engine\": \"0\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \" dU$E=r8m[\",\n    \"before\": \"0\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \"\",\n        \"NV'Vg58kR\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n"
+      ]
+    },
+    {
+      "input": [
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "__proto__",
+            "declarations": "__proto__"
+          },
+          "package": {
+            "name": "",
+            "version": " "
+          },
+          "entryPoints": []
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "",
+            "declarations": "\udc00"
+          },
+          "package": {
+            "name": "\ud800",
+            "version": ""
+          },
+          "entryPoints": [
+            {
+              "path": "1Xq*GKvJ&k",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "",
+              "items": [],
+              "locals": []
+            },
+            {
+              "path": "\udc00",
+              "items": [],
+              "locals": []
+            }
+          ]
+        },
+        {
+          "schemaVersion": 4,
+          "producer": {
+            "engine": "__proto__",
+            "declarations": "toString"
+          },
+          "package": {
+            "name": "_f",
+            "version": ""
+          },
+          "entryPoints": [
+            {
+              "path": "prototype",
+              "items": [],
+              "locals": [
+                {
+                  "releaseTag": "internal",
+                  "canonicalReference": " ",
+                  "docs": {
+                    "summary": [],
+                    "remarks": [],
+                    "params": [
+                      {
+                        "name": "__proto__",
+                        "text": ""
+                      },
+                      {
+                        "name": " ",
+                        "text": "\ud800"
+                      },
+                      {
+                        "name": "0",
+                        "text": "\u0000"
+                      },
+                      {
+                        "name": "\ud800",
+                        "text": "n-Y"
+                      },
+                      {
+                        "name": "IxVq[#zw/r",
+                        "text": ""
+                      },
+                      {
+                        "name": "4;Rf<=pYE#",
+                        "text": "Z;N^)"
+                      },
+                      {
+                        "name": "-1",
+                        "text": "P&g!_R3#\"p"
+                      },
+                      {
+                        "name": "\udc00",
+                        "text": "\n"
+                      },
+                      {
+                        "name": "0",
+                        "text": ""
+                      }
+                    ],
+                    "returns": [
+                      "<,~[8#vnKp",
+                      "rSBr3",
+                      "",
+                      "14GDq>M]Ra",
+                      "MM,M,TXa",
+                      "",
+                      " ",
+                      "MGG"
+                    ],
+                    "deprecated": [
+                      "d-2p"
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": "\t",
+                  "typeParameters": [
+                    {
+                      "name": "4294967295"
+                    },
+                    {
+                      "name": "4294967295"
+                    },
+                    {
+                      "name": "\ud800"
+                    },
+                    {
+                      "name": "@Z1VsVRvlD"
+                    },
+                    {
+                      "name": "4294967295"
+                    },
+                    {
+                      "name": "\t"
+                    }
+                  ],
+                  "type": {
+                    "kind": "reference",
+                    "name": "jiD2x'E)]+",
+                    "args": [
+                      {
+                        "kind": "array",
+                        "readonly": true,
+                        "element": {
+                          "kind": "literal",
+                          "text": "\t"
+                        }
+                      },
+                      {
+                        "kind": "text",
+                        "text": "\udc00"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "releaseTag": "public",
+                  "canonicalReference": "",
+                  "kind": "typeAlias",
+                  "name": "\"",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "keyword",
+                    "name": "unknown"
+                  }
+                },
+                {
+                  "releaseTag": "internal",
+                  "docs": {
+                    "summary": [
+                      "W d8S=$t q",
+                      "4294967295",
+                      "JD)2:YU"
+                    ],
+                    "remarks": [
+                      "'P!=cnAE",
+                      "AT",
+                      "\t",
+                      "d",
+                      "\t",
+                      "__proto__",
+                      "",
+                      "__proto__",
+                      "__proto__",
+                      "{M749_"
+                    ],
+                    "params": [
+                      {
+                        "name": "eZdi",
+                        "text": "\n"
+                      },
+                      {
+                        "name": "__proto__",
+                        "text": ""
+                      },
+                      {
+                        "name": "😀",
+                        "text": "-1"
+                      },
+                      {
+                        "name": ",[E`3un>g",
+                        "text": "prototype"
+                      }
+                    ],
+                    "returns": [
+                      "",
+                      "__proto__",
+                      " ",
+                      "__proto__",
+                      "4294967295"
+                    ],
+                    "deprecated": [
+                      "\n",
+                      "\t",
+                      "`!6K|l M^R",
+                      "fr",
+                      "_}V$}bv(A3",
+                      "\"$v#I{UI=",
+                      "",
+                      "😀",
+                      "-1",
+                      ""
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": "",
+                  "typeParameters": [
+                    {
+                      "name": ">)H,hz"
+                    },
+                    {
+                      "name": "pS\"e[cdn/b"
+                    },
+                    {
+                      "name": "ti<gGI)8f"
+                    },
+                    {
+                      "name": "\ud800"
+                    },
+                    {
+                      "name": "\n"
+                    },
+                    {
+                      "name": "0"
+                    },
+                    {
+                      "name": ""
+                    },
+                    {
+                      "name": "yCmA,pM.UY"
+                    },
+                    {
+                      "name": ";}?+8@=,YW"
+                    },
+                    {
+                      "name": "\n"
+                    }
+                  ],
+                  "type": {
+                    "kind": "union",
+                    "members": []
+                  }
+                },
+                {
+                  "releaseTag": "beta",
+                  "canonicalReference": "\t",
+                  "docs": {
+                    "summary": [
+                      " ",
+                      "CQ(t%}sf",
+                      "aqK$3)j",
+                      "",
+                      "\udc00",
+                      "",
+                      "o(",
+                      "prototype",
+                      " ",
+                      ""
+                    ],
+                    "remarks": [],
+                    "params": [],
+                    "returns": [
+                      "__proto__",
+                      "",
+                      "\u0000",
+                      "\udc00",
+                      "\udc00",
+                      "",
+                      "0",
+                      "",
+                      "\ud800",
+                      "\t"
+                    ],
+                    "deprecated": [
+                      "",
+                      "YWa(ozZUqt",
+                      ".^C.7Lt",
+                      "rfd2iA",
+                      "0",
+                      "",
+                      "😀"
+                    ]
+                  },
+                  "kind": "typeAlias",
+                  "name": "prototype",
+                  "typeParameters": [],
+                  "type": {
+                    "kind": "intersection",
+                    "members": []
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected": [
+        "{\n  \"entryPoints\": [],\n  \"package\": {\n    \"name\": \"\",\n    \"version\": \" \"\n  },\n  \"producer\": {\n    \"declarations\": \"__proto__\",\n    \"engine\": \"__proto__\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"1Xq*GKvJ&k\"\n    },\n    {\n      \"items\": [],\n      \"locals\": [],\n      \"path\": \"\\udc00\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"\\ud800\",\n    \"version\": \"\"\n  },\n  \"producer\": {\n    \"declarations\": \"\\udc00\",\n    \"engine\": \"\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"entryPoints\": [\n    {\n      \"items\": [],\n      \"locals\": [\n        {\n          \"docs\": {\n            \"deprecated\": [\n              \"\\n\",\n              \"\\t\",\n              \"`!6K|l M^R\",\n              \"fr\",\n              \"_}V$}bv(A3\",\n              \"\\\"$v#I{UI=\",\n              \"\",\n              \"😀\",\n              \"-1\",\n              \"\"\n            ],\n            \"params\": [\n              {\n                \"name\": \"eZdi\",\n                \"text\": \"\\n\"\n              },\n              {\n                \"name\": \"__proto__\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"😀\",\n                \"text\": \"-1\"\n              },\n              {\n                \"name\": \",[E`3un>g\",\n                \"text\": \"prototype\"\n              }\n            ],\n            \"remarks\": [\n              \"'P!=cnAE\",\n              \"AT\",\n              \"\\t\",\n              \"d\",\n              \"\\t\",\n              \"__proto__\",\n              \"\",\n              \"__proto__\",\n              \"__proto__\",\n              \"{M749_\"\n            ],\n            \"returns\": [\n              \"\",\n              \"__proto__\",\n              \" \",\n              \"__proto__\",\n              \"4294967295\"\n            ],\n            \"summary\": [\n              \"W d8S=$t q\",\n              \"4294967295\",\n              \"JD)2:YU\"\n            ]\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"\",\n          \"releaseTag\": \"internal\",\n          \"type\": {\n            \"kind\": \"union\",\n            \"members\": []\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \">)H,hz\"\n            },\n            {\n              \"name\": \"pS\\\"e[cdn/b\"\n            },\n            {\n              \"name\": \"ti<gGI)8f\"\n            },\n            {\n              \"name\": \"\\ud800\"\n            },\n            {\n              \"name\": \"\\n\"\n            },\n            {\n              \"name\": \"0\"\n            },\n            {\n              \"name\": \"\"\n            },\n            {\n              \"name\": \"yCmA,pM.UY\"\n            },\n            {\n              \"name\": \";}?+8@=,YW\"\n            },\n            {\n              \"name\": \"\\n\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \" \",\n          \"docs\": {\n            \"deprecated\": [\n              \"d-2p\"\n            ],\n            \"params\": [\n              {\n                \"name\": \"__proto__\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \" \",\n                \"text\": \"\\ud800\"\n              },\n              {\n                \"name\": \"0\",\n                \"text\": \"\\u0000\"\n              },\n              {\n                \"name\": \"\\ud800\",\n                \"text\": \"n-Y\"\n              },\n              {\n                \"name\": \"IxVq[#zw/r\",\n                \"text\": \"\"\n              },\n              {\n                \"name\": \"4;Rf<=pYE#\",\n                \"text\": \"Z;N^)\"\n              },\n              {\n                \"name\": \"-1\",\n                \"text\": \"P&g!_R3#\\\"p\"\n              },\n              {\n                \"name\": \"\\udc00\",\n                \"text\": \"\\n\"\n              },\n              {\n                \"name\": \"0\",\n                \"text\": \"\"\n              }\n            ],\n            \"remarks\": [],\n            \"returns\": [\n              \"<,~[8#vnKp\",\n              \"rSBr3\",\n              \"\",\n              \"14GDq>M]Ra\",\n              \"MM,M,TXa\",\n              \"\",\n              \" \",\n              \"MGG\"\n            ],\n            \"summary\": []\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\t\",\n          \"releaseTag\": \"internal\",\n          \"type\": {\n            \"args\": [\n              {\n                \"element\": {\n                  \"kind\": \"literal\",\n                  \"text\": \"\\t\"\n                },\n                \"kind\": \"array\",\n                \"readonly\": true\n              },\n              {\n                \"kind\": \"text\",\n                \"text\": \"\\udc00\"\n              }\n            ],\n            \"kind\": \"reference\",\n            \"name\": \"jiD2x'E)]+\"\n          },\n          \"typeParameters\": [\n            {\n              \"name\": \"4294967295\"\n            },\n            {\n              \"name\": \"4294967295\"\n            },\n            {\n              \"name\": \"\\ud800\"\n            },\n            {\n              \"name\": \"@Z1VsVRvlD\"\n            },\n            {\n              \"name\": \"4294967295\"\n            },\n            {\n              \"name\": \"\\t\"\n            }\n          ]\n        },\n        {\n          \"canonicalReference\": \"\",\n          \"kind\": \"typeAlias\",\n          \"name\": \"\\\"\",\n          \"releaseTag\": \"public\",\n          \"type\": {\n            \"kind\": \"keyword\",\n            \"name\": \"unknown\"\n          },\n          \"typeParameters\": []\n        },\n        {\n          \"canonicalReference\": \"\\t\",\n          \"docs\": {\n            \"deprecated\": [\n              \"\",\n              \"YWa(ozZUqt\",\n              \".^C.7Lt\",\n              \"rfd2iA\",\n              \"0\",\n              \"\",\n              \"😀\"\n            ],\n            \"params\": [],\n            \"remarks\": [],\n            \"returns\": [\n              \"__proto__\",\n              \"\",\n              \"\\u0000\",\n              \"\\udc00\",\n              \"\\udc00\",\n              \"\",\n              \"0\",\n              \"\",\n              \"\\ud800\",\n              \"\\t\"\n            ],\n            \"summary\": [\n              \" \",\n              \"CQ(t%}sf\",\n              \"aqK$3)j\",\n              \"\",\n              \"\\udc00\",\n              \"\",\n              \"o(\",\n              \"prototype\",\n              \" \",\n              \"\"\n            ]\n          },\n          \"kind\": \"typeAlias\",\n          \"name\": \"prototype\",\n          \"releaseTag\": \"beta\",\n          \"type\": {\n            \"kind\": \"intersection\",\n            \"members\": []\n          },\n          \"typeParameters\": []\n        }\n      ],\n      \"path\": \"prototype\"\n    }\n  ],\n  \"package\": {\n    \"name\": \"_f\",\n    \"version\": \"\"\n  },\n  \"producer\": {\n    \"declarations\": \"toString\",\n    \"engine\": \"__proto__\"\n  },\n  \"schemaVersion\": 4\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"minor\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"\\udc00\",\n    \"before\": \"__proto__\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \"\",\n        \"1Xq*GKvJ&k\",\n        \"\\udc00\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n",
+        "{\n  \"_tag\": \"Verdict\",\n  \"bump\": \"major\",\n  \"corpusVersion\": \"1.1.0\",\n  \"declarations\": {\n    \"after\": \"toString\",\n    \"before\": \"\\udc00\"\n  },\n  \"engine\": \"@systemfsoftware/api-extractor@0.2.0\",\n  \"findings\": [\n    {\n      \"bump\": \"minor\",\n      \"locations\": [\n        \"prototype\"\n      ],\n      \"next_action\": \"Declare at least a minor bump.\",\n      \"reason_code\": \"ENTRY_POINT_ADDED\",\n      \"rule_id\": \"entry-point-added\"\n    },\n    {\n      \"bump\": \"major\",\n      \"locations\": [\n        \"\",\n        \"1Xq*GKvJ&k\",\n        \"\\udc00\"\n      ],\n      \"next_action\": \"Declare a major bump, or restore the previous surface.\",\n      \"reason_code\": \"ENTRY_POINT_REMOVED\",\n      \"rule_id\": \"entry-point-removed\"\n    }\n  ],\n  \"schemaVersion\": 1\n}\n"
+      ]
+    }
+  ]
+}

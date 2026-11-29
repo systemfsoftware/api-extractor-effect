@@ -262,77 +262,144 @@ const repositoryPackage = Effect.flatMap(Path.Path, (path) =>
   Effect.map(path.fromFileUrl(new URL('../../../packages/api-extractor', import.meta.url)), (root) => path.resolve(root)),
 )
 
-Feature('Both front-ends reduce a package to one model')
+const refusalFrom = (source: FrontEnd.PackageSource) => Effect.map(Effect.flip(FrontEnd.analyse(source)), refusalOf)
+
+Feature('Analysing a package into one model')
   .withLayer(emitters)
-  .live('the compiler fallback emits in process through the TypeScript program handle')
+  .live('the compiler route runs in process without a child process')
   .body(({ scenario }) => {
     scenario(
-      'the fast path and the compiler fallback give the same model and messages, whatever the package tsconfig says about @internal, comments, declarationDir, type roots, types or included files, wherever the package is installed, and when a source or an entry point names a hand-written declaration file',
+      'a committed package whose declarations are already isolated',
       Gherkin.Do.pipe(
-        Given('a committed isolatedDeclarations-clean fixture package')('source', () => isolatedFixture),
-        Given('a package whose tsconfig strips @internal and which exports an @internal constant')('internal', () => internalExportPackage),
-        Given('a package whose tsconfig removes comments and which exports a constant tagged @public')('removeComments', () => removeCommentsPackage),
-        Given('a package whose tsconfig sends declarations to `declarationDir: "types"`')('declarationDir', () => declarationDirPackage),
-        Given('a package whose tsconfig names a global type from its own `typeRoots: ["./types"]`')('typeRoots', () => declaredTypeRootsPackage),
-        Given('a package whose tsconfig names a global type from a dependency in its own node_modules, `types: ["greeting/globals"]`')('nodeModulesTypes', () => nodeModulesTypesPackage),
-        Given('a package installed under a `node_modules` directory whose tsconfig names a global type from a sibling dependency')('underNodeModules', () => underNodeModulesPackage),
-        Given('a package whose tsconfig names no `include`, so every file under it is compiled')('defaultInclude', () => defaultIncludePackage),
-        Given('a package whose source imports a type from a hand-written `shape.d.ts` beside it')('handWritten', () => handWrittenDeclarationPackage),
-        Given('a package whose entry point names a hand-written `index.d.ts` beside an `index.ts` the compiler also compiles')('handWrittenEntry', () => handWrittenEntryPackage),
-        When('each is analysed through the isolated emitter and through the compiler')('analyses', (scope) =>
-          Effect.all({
-            internalExport: throughBothRoutes(scope.internal),
-            removeComments: throughBothRoutes(scope.removeComments),
-            declarationDir: throughBothRoutes(scope.declarationDir),
-            typeRoots: throughBothRoutes(scope.typeRoots),
-            nodeModulesTypes: throughBothRoutes(scope.nodeModulesTypes),
-            underNodeModules: throughBothRoutes(scope.underNodeModules),
-            defaultInclude: throughBothRoutes(scope.defaultInclude),
-            handWritten: throughBothRoutes(scope.handWritten),
-            handWrittenEntry: throughBothRoutes(scope.handWrittenEntry),
-            wroteIntoPackage: writtenInto(scope.declarationDir, 'types'),
-          })
-        ),
-        Then('each pair serialises to the same bytes with the same notes once the producer is set equal, and the compiler writes nothing into the package')((scope, expect) =>
-          expect({
-            internalExport: scope.analyses.internalExport.compiled,
-            internalExports: scope.analyses.internalExport.isolated.exports,
-            removeComments: scope.analyses.removeComments.compiled,
-            taggedNotes: scope.analyses.removeComments.isolated.messages,
-            declarationDir: scope.analyses.declarationDir.compiled,
-            typeRoots: scope.analyses.typeRoots.compiled,
-            nodeModulesTypes: scope.analyses.nodeModulesTypes.compiled,
-            underNodeModules: scope.analyses.underNodeModules.compiled,
-            defaultInclude: scope.analyses.defaultInclude.compiled,
-            handWritten: scope.analyses.handWritten.compiled,
-            handWrittenFiles: scope.analyses.handWritten.compiled.files,
-            handWrittenEntry: scope.analyses.handWrittenEntry.compiled,
-            handWrittenEntryEntries: scope.analyses.handWrittenEntry.compiled.entries,
-            handWrittenEntryExports: scope.analyses.handWrittenEntry.compiled.exports,
-            wroteIntoPackage: scope.analyses.wroteIntoPackage,
-          }).toEqual({
-            internalExport: scope.analyses.internalExport.isolated,
-            internalExports: ['hidden', 'shown'],
-            removeComments: scope.analyses.removeComments.isolated,
-            taggedNotes: [],
-            declarationDir: scope.analyses.declarationDir.isolated,
-            typeRoots: scope.analyses.typeRoots.isolated,
-            nodeModulesTypes: scope.analyses.nodeModulesTypes.isolated,
-            underNodeModules: scope.analyses.underNodeModules.isolated,
-            defaultInclude: scope.analyses.defaultInclude.isolated,
-            handWritten: scope.analyses.handWritten.isolated,
-            handWrittenFiles: ['src/mod.d.ts', 'src/shape.d.ts'],
-            handWrittenEntry: scope.analyses.handWrittenEntry.isolated,
-            handWrittenEntryEntries: [{ exportPath: '.', declarationFile: 'src/index.d.ts' }],
-            handWrittenEntryExports: ['a'],
-            wroteIntoPackage: false,
-          })
-        ),
+        Given('a committed package whose declarations are already isolated')('source', () => isolatedFixture),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the two routes produce the same model and notes')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled }).toEqual({ compiled: scope.analysis.isolated })),
       ),
     )
 
     scenario(
-      'an export with an inferred type routes to the compiler, naming the isolated-declaration diagnostic',
+      'a tsconfig that strips internal declarations still exports the internal constant',
+      Gherkin.Do.pipe(
+        Given('a package whose tsconfig strips @internal and which exports an @internal constant')('source', () => internalExportPackage),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the internal constant is still exported and the two routes agree')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled, exports: scope.analysis.isolated.exports }).toEqual({
+            compiled: scope.analysis.isolated,
+            exports: ['hidden', 'shown'],
+          })),
+      ),
+    )
+
+    scenario(
+      'a tsconfig that removes comments keeps a public tag free of notes',
+      Gherkin.Do.pipe(
+        Given('a package whose tsconfig removes comments and which exports a constant tagged @public')('source', () => removeCommentsPackage),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the public tag draws no note and the two routes agree')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled, taggedNotes: scope.analysis.isolated.messages }).toEqual({
+            compiled: scope.analysis.isolated,
+            taggedNotes: [],
+          })),
+      ),
+    )
+
+    scenario(
+      'a tsconfig that sends declarations to a separate directory writes nothing into the package',
+      Gherkin.Do.pipe(
+        Given('a package whose tsconfig sends declarations to `declarationDir: "types"`')('source', () => declarationDirPackage),
+        When('the package is analysed')('analysis', (scope) =>
+          Effect.all({ routes: throughBothRoutes(scope.source), wroteIntoPackage: writtenInto(scope.source, 'types') })),
+        Then('the two routes agree and the declaration directory is not written into')((scope, expect) =>
+          expect({ compiled: scope.analysis.routes.compiled, wroteIntoPackage: scope.analysis.wroteIntoPackage }).toEqual({
+            compiled: scope.analysis.routes.isolated,
+            wroteIntoPackage: false,
+          })),
+      ),
+    )
+
+    scenario(
+      'a tsconfig that names a global type from its own type roots',
+      Gherkin.Do.pipe(
+        Given('a package whose tsconfig names a global type from its own `typeRoots: ["./types"]`')('source', () => declaredTypeRootsPackage),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the two routes produce the same model and notes')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled }).toEqual({ compiled: scope.analysis.isolated })),
+      ),
+    )
+
+    scenario(
+      'a tsconfig that names a global type from a dependency in the package',
+      Gherkin.Do.pipe(
+        Given('a package whose tsconfig names a global type from a dependency in its own node_modules, `types: ["greeting/globals"]`')(
+          'source',
+          () => nodeModulesTypesPackage,
+        ),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the two routes produce the same model and notes')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled }).toEqual({ compiled: scope.analysis.isolated })),
+      ),
+    )
+
+    scenario(
+      'a package installed under node_modules names a global type from a sibling dependency',
+      Gherkin.Do.pipe(
+        Given('a package installed under a `node_modules` directory whose tsconfig names a global type from a sibling dependency')(
+          'source',
+          () => underNodeModulesPackage,
+        ),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the two routes produce the same model and notes')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled }).toEqual({ compiled: scope.analysis.isolated })),
+      ),
+    )
+
+    scenario(
+      'a tsconfig that names no include compiles every file under the package',
+      Gherkin.Do.pipe(
+        Given('a package whose tsconfig names no `include`, so every file under it is compiled')('source', () => defaultIncludePackage),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the two routes produce the same model and notes')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled }).toEqual({ compiled: scope.analysis.isolated })),
+      ),
+    )
+
+    scenario(
+      'a source that imports a hand-written declaration beside it',
+      Gherkin.Do.pipe(
+        Given('a package whose source imports a type from a hand-written `shape.d.ts` beside it')('source', () => handWrittenDeclarationPackage),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the two routes agree and the hand-written declaration is kept')((scope, expect) =>
+          expect({ compiled: scope.analysis.compiled, files: scope.analysis.compiled.files }).toEqual({
+            compiled: scope.analysis.isolated,
+            files: ['src/mod.d.ts', 'src/shape.d.ts'],
+          })),
+      ),
+    )
+
+    scenario(
+      'an entry point that names a hand-written declaration beside a source',
+      Gherkin.Do.pipe(
+        Given('a package whose entry point names a hand-written `index.d.ts` beside an `index.ts` the compiler also compiles')(
+          'source',
+          () => handWrittenEntryPackage,
+        ),
+        When('the package is analysed')('analysis', (scope) => throughBothRoutes(scope.source)),
+        Then('the two routes agree on the entry point and its export')((scope, expect) =>
+          expect({
+            compiled: scope.analysis.compiled,
+            entries: scope.analysis.compiled.entries,
+            exports: scope.analysis.compiled.exports,
+          }).toEqual({
+            compiled: scope.analysis.isolated,
+            entries: [{ exportPath: '.', declarationFile: 'src/index.d.ts' }],
+            exports: ['a'],
+          })),
+      ),
+    )
+
+    scenario(
+      'an export with an inferred type is modelled from the compiled declarations',
       Gherkin.Do.pipe(
         Given('a package exporting `const ids = [1, 2].map(String)` with no annotation')('source', () =>
           packageWith('inferred-export', 'export const ids = [1, 2].map(String)\n')),
@@ -340,7 +407,7 @@ Feature('Both front-ends reduce a package to one model')
           packageWith('inferred-export-isolated', 'export const ids = [1, 2].map(String)\n', { isolatedDeclarations: true })),
         When('the engine analyses each')('analyses', (scope) =>
           Effect.all({ plain: FrontEnd.analyse(scope.source), declaresIsolated: FrontEnd.analyse(scope.declaresIsolated) })),
-        Then('both took the fallback for TS9010 on `ids`, stamped by the TypeScript 7 compiler, and modelled `ids` as a string array')((scope, expect) =>
+        Then('each took the fallback for TS9010 on `ids`, stamped by the TypeScript 7 compiler, and modelled `ids` as a string array')((scope, expect) =>
           expect({ plain: routedAs(scope.analyses.plain), declaresIsolated: routedAs(scope.analyses.declaresIsolated) }).toMatchObject({
             plain: STRING_ARRAY_FALLBACK,
             declaresIsolated: STRING_ARRAY_FALLBACK,
@@ -350,11 +417,11 @@ Feature('Both front-ends reduce a package to one model')
     )
 
     scenario(
-      'a multi-file package whose second file exports an unannotated value stays on the compiler fallback',
+      'a multi-file package whose second file exports an unannotated value is modelled from the compiled declarations',
       Gherkin.Do.pipe(
         Given('a package whose entry re-exports `inferred` from a second file as `const inferred = [1, 2].map(String)`')('source', () => multiFileFallbackPackage),
         When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
-        Then('the compiler fallback models the inferred array')((scope, expect) =>
+        Then('the fallback models the inferred array')((scope, expect) =>
           expect({
             route: scope.analysis.route._tag,
             producer: scope.analysis.model.producer.declarations,
@@ -368,65 +435,38 @@ Feature('Both front-ends reduce a package to one model')
     )
 
     scenario(
-      'a package the compiler rejects is refused with the diagnostics tsc reported and no model',
+      'a package the compiler rejects is refused with the type errors it reported',
       Gherkin.Do.pipe(
         Given('a package that needs the fallback, assigns a string to a number and a callback taking a string to one taking a number')('source', () =>
           packageWith(
             'type-error',
             "export const ids = [1, 2].map(String)\nexport const count: number = 'one'\nexport const callback: (x: number) => void = (x: string) => {}\n",
           )),
-        Given('a package that needs the fallback and whose unresolved imports make the compiler print a zero-padded, a ten-digit, a sourceless and a filed line')(
-          'forged',
-          () => forgedCodesPackage,
-        ),
-        Given('a package that needs the fallback and has no tsconfig at all')('withoutConfig', () => withoutConfigPackage),
-        Given('a package that needs the fallback and whose tsconfig leaves the entry source out')('excludedEntry', () => excludedEntryPackage),
-        Given('a package that needs the fallback and holds a source file whose name leaves no room for its declaration')(
-          'longName',
-          () => longNamePackage,
-        ),
-        Given('a package whose entry names a source beside it, outside the package')('escaping', () => escapingEntryPackage),
-        Given('a package whose two entry sources share one declaration path')('shared', () => sharedDeclarationPackage),
-        Given('a package whose entry names a source that does not exist')('missing', () => missingEntryPackage),
-        When('the engine analyses each')('refusals', (scope) =>
-          Effect.all({
-            typeError: Effect.map(Effect.flip(FrontEnd.analyse(scope.source)), refusalOf),
-            forged: Effect.map(Effect.flip(FrontEnd.analyse(scope.forged)), refusalOf),
-            withoutConfig: Effect.map(Effect.flip(FrontEnd.analyse(scope.withoutConfig)), refusalOf),
-            excludedEntry: Effect.map(Effect.flip(FrontEnd.analyse(scope.excludedEntry)), refusalOf),
-            longName: Effect.map(Effect.flip(FrontEnd.analyse(scope.longName)), refusalOf),
-            escaping: Effect.map(refusedThrough(scope.escaping), refusalOf),
-            shared: Effect.map(refusedThrough(scope.shared), refusalOf),
-            missing: Effect.map(Effect.flip(FrontEnd.analyse(scope.missing)), refusalOf),
-          })),
-        Then("each is refused with the compiler's own diagnostics, the spelled lines stay inside their message, and the entry outside the package, the shared declaration and the missing source come back without a code")((scope, expect) =>
-          expect({
-            typeError: scope.refusals.typeError.error,
-            forged: scope.refusals.forged.error,
-            forgedLines: scope.refusals.forged.lines,
-            withoutConfig: scope.refusals.withoutConfig.error,
-            excludedEntry: scope.refusals.excludedEntry.error,
-            longName: scope.refusals.longName.error,
-            escaping: scope.refusals.escaping.error,
-            shared: scope.refusals.shared.error,
-            missing: scope.refusals.missing.error,
-            files: { longName: scope.refusals.longName.files },
-            codes: {
-              excludedEntry: scope.refusals.excludedEntry.codes,
-              longName: scope.refusals.longName.codes,
-              escaping: scope.refusals.escaping.codes,
-              shared: scope.refusals.shared.codes,
-              missing: scope.refusals.missing.codes,
-            },
-          }).toMatchObject({
-            typeError: {
+        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
+        Then('the package is refused with both type errors')((scope, expect) =>
+          expect(scope.refusal).toMatchObject({
+            error: {
               _tag: 'CompilerRejected',
               diagnostics: [
                 { _tag: 'Reported', file: 'src/mod.ts', code: 2322 },
                 { _tag: 'Reported', file: 'src/mod.ts', code: 2322, message: expect.stringContaining("\n  Types of parameters 'x' and 'x' are incompatible.") },
               ],
             },
-            forged: {
+          })),
+      ),
+    )
+
+    scenario(
+      'error lines spelled inside a module specifier stay inside their own message',
+      Gherkin.Do.pipe(
+        Given('a package that needs the fallback and whose unresolved imports make the compiler print a zero-padded, a ten-digit, a sourceless and a filed line')(
+          'source',
+          () => forgedCodesPackage,
+        ),
+        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
+        Then('each spelled line stays inside the message of its unresolved import')((scope, expect) =>
+          expect({ error: scope.refusal.error, lines: scope.refusal.lines }).toMatchObject({
+            error: {
               _tag: 'CompilerRejected',
               diagnostics: [
                 expect.objectContaining({ file: 'src/mod.ts', code: 2882, message: expect.stringContaining("error TS007: spelled by a module specifier'.") }),
@@ -435,30 +475,109 @@ Feature('Both front-ends reduce a package to one model')
                 expect.objectContaining({ file: 'src/mod.ts', code: 2882, message: expect.stringContaining('src/mod.ts(1,1): error TS4321: spelled by a module specifier') }),
               ],
             },
-            forgedLines: [
+            lines: [
               "error TS007: spelled by a module specifier'.",
               "error TS1000000000: spelled by a module specifier'.",
               "error TS1234: spelled by a module specifier'.",
               'src/mod.ts(1,1): error TS4321: spelled by a module specifier',
             ],
-            withoutConfig: { _tag: 'CompilerRejected', diagnostics: expect.arrayContaining([expect.objectContaining({ code: 5083 })]) },
-            excludedEntry: { _tag: 'CompilerRejected', diagnostics: [{ _tag: 'Note', file: 'src/mod.d.ts', message: 'the compiler emitted no declaration for this entry point' }] },
-            longName: { _tag: 'CompilerRejected', diagnostics: [{ message: expect.stringContaining('error TS5033') }] },
-            escaping: { _tag: 'CompilerRejected', diagnostics: [{ _tag: 'Note', file: '../shared/mod.ts', message: expect.stringContaining('resolves outside the package') }] },
-            shared: {
-              _tag: 'CompilerRejected',
-              diagnostics: [{ _tag: 'Note', file: 'src/mod.d.ts', message: expect.stringContaining('the entry points . and ./mod share the declaration file src/mod.d.ts') }],
-            },
-            missing: { _tag: 'CompilerRejected', diagnostics: [{ _tag: 'Note', file: 'src/mod.ts', message: expect.stringContaining('does not exist') }] },
-            files: { longName: [undefined] },
-            codes: { excludedEntry: [undefined], longName: [undefined], escaping: [undefined], shared: [undefined], missing: [undefined] },
-          })
-        ),
+          })),
       ),
     )
 
     scenario(
-      'this repository package is declined by isolated declarations and modelled from its real files through the compiler fallback',
+      'a package with no tsconfig at all is refused by the compiler',
+      Gherkin.Do.pipe(
+        Given('a package that needs the fallback and has no tsconfig at all')('source', () => withoutConfigPackage),
+        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
+        Then('it is refused with the compiler warning about a missing config')((scope, expect) =>
+          expect(scope.refusal.error).toMatchObject({
+            _tag: 'CompilerRejected',
+            diagnostics: expect.arrayContaining([expect.objectContaining({ code: 5083 })]),
+          })),
+      ),
+    )
+
+    scenario(
+      'a tsconfig that leaves the entry source out is refused',
+      Gherkin.Do.pipe(
+        Given('a package that needs the fallback and whose tsconfig leaves the entry source out')('source', () => excludedEntryPackage),
+        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
+        Then('the entry point is refused because no declaration was emitted for it')((scope, expect) =>
+          expect({ error: scope.refusal.error, codes: scope.refusal.codes }).toMatchObject({
+            error: {
+              _tag: 'CompilerRejected',
+              diagnostics: [{ _tag: 'Note', file: 'src/mod.d.ts', message: 'the compiler emitted no declaration for this entry point' }],
+            },
+            codes: [undefined],
+          })),
+      ),
+    )
+
+    scenario(
+      'a source file whose name leaves no room for its declaration is refused',
+      Gherkin.Do.pipe(
+        Given('a package that needs the fallback and holds a source file whose name leaves no room for its declaration')('source', () => longNamePackage),
+        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
+        Then('the compiler reports that it cannot write the declaration')((scope, expect) =>
+          expect({ error: scope.refusal.error, files: scope.refusal.files, codes: scope.refusal.codes }).toMatchObject({
+            error: { _tag: 'CompilerRejected', diagnostics: [{ message: expect.stringContaining('error TS5033') }] },
+            files: [undefined],
+            codes: [undefined],
+          })),
+      ),
+    )
+
+    scenario(
+      'an entry point that names a source outside the package is refused',
+      Gherkin.Do.pipe(
+        Given('a package whose entry names a source beside it, outside the package')('source', () => escapingEntryPackage),
+        When('the package is analysed')('refusal', (scope) => Effect.map(refusedThrough(scope.source), refusalOf)),
+        Then('the entry is refused because the source resolves outside the package')((scope, expect) =>
+          expect({ error: scope.refusal.error, codes: scope.refusal.codes }).toMatchObject({
+            error: {
+              _tag: 'CompilerRejected',
+              diagnostics: [{ _tag: 'Note', file: '../shared/mod.ts', message: expect.stringContaining('resolves outside the package') }],
+            },
+            codes: [undefined],
+          })),
+      ),
+    )
+
+    scenario(
+      'two entry points that share one declaration file are refused',
+      Gherkin.Do.pipe(
+        Given('a package whose two entry sources share one declaration path')('source', () => sharedDeclarationPackage),
+        When('the package is analysed')('refusal', (scope) => Effect.map(refusedThrough(scope.source), refusalOf)),
+        Then('the package is refused because both entry points would write one declaration file')((scope, expect) =>
+          expect({ error: scope.refusal.error, codes: scope.refusal.codes }).toMatchObject({
+            error: {
+              _tag: 'CompilerRejected',
+              diagnostics: [{ _tag: 'Note', file: 'src/mod.d.ts', message: expect.stringContaining('the entry points . and ./mod share the declaration file src/mod.d.ts') }],
+            },
+            codes: [undefined],
+          })),
+      ),
+    )
+
+    scenario(
+      'an entry point that names a source that does not exist is refused',
+      Gherkin.Do.pipe(
+        Given('a package whose entry names a source that does not exist')('source', () => missingEntryPackage),
+        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
+        Then('the entry is refused because its source does not exist')((scope, expect) =>
+          expect({ error: scope.refusal.error, codes: scope.refusal.codes }).toMatchObject({
+            error: {
+              _tag: 'CompilerRejected',
+              diagnostics: [{ _tag: 'Note', file: 'src/mod.ts', message: expect.stringContaining('does not exist') }],
+            },
+            codes: [undefined],
+          })),
+      ),
+    )
+
+    scenario(
+      'this repository package is modelled from its real files',
       Gherkin.Do.pipe(
         Given('this repository package')('source', () => Effect.flatMap(repositoryPackage, (packageRoot) => FrontEnd.readPackage({ packageRoot }))),
         When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
