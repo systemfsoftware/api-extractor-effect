@@ -19,11 +19,11 @@ Feature('A package is routed to the front-end its declarations allow')
   .live('the emitters read real package files from disk')
   .body(({ scenario }) => {
     scenario(
-      'this repository package is declined by isolated declarations under oxc-transform 0.160 and the compiler fallback yields the same version 2 model',
+      'this repository package is accepted by isolated declarations under oxc-transform 0.160 and yields the version 2 model',
       Gherkin.Do.pipe(
         Given('a committed isolatedDeclarations-clean fixture package')('source', () => Effect.flatMap(fixtureRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
         When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
-        Then('it took the compiler fallback and the model round-trips through the version 2 schema')((scope, expect) =>
+        Then('it took the fast path and the model round-trips through the version 2 schema')((scope, expect) =>
           expect({
             route: scope.analysis.route._tag,
             producer: scope.analysis.model.producer.declarations,
@@ -31,8 +31,8 @@ Feature('A package is routed to the front-end its declarations allow')
             exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
             decoded: ApiModel.decode(ApiModel.encode(scope.analysis.model)),
           }).toEqual({
-            route: 'Fallback',
-            producer: FrontEnd.TYPESCRIPT_PRODUCER,
+            route: 'FastPath',
+            producer: FrontEnd.OXC_TRANSFORM_PRODUCER,
             entryPoints: ['.'],
             exports: ['namespace:archive', 'namespace:ledger', 'namespace:shapes', 'namespace:tokens'],
             decoded: scope.analysis.model,

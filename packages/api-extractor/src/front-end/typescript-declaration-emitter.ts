@@ -2,14 +2,14 @@ import { Array as Arr, Effect, FileSystem, HashMap, HashSet, Layer, Option, Path
 import type { PlatformError } from 'effect/PlatformError'
 import type { Diagnostic as ApiDiagnostic, RawCompilerOptions } from 'typescript/async'
 import typescriptManifest from 'typescript/package.json' with { type: 'json' }
-import { closeDeclarations, entryPointDeclarations, missingEntryDeclarations, relativeWithin, sharedDeclarations, type EntryDeclaration, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.ts'
-import { CompilerEmitter, type CompilerEmitterId, type DeclarationEmitter } from './declaration-emitter.service.ts'
-import { type DeclarationParser } from './declaration-parser.service.ts'
-import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.ts'
-import { CompilerRejected, CompilerUnavailable, UnsupportedDeclaration } from './front-end-error.schema.ts'
-import { isDeclarationFile, readPackageFile } from './package-file.ts'
-import { type OpenedProgram, type ProgramHandle, isErrorDiagnostic, openProgram } from './typescript-program.handle.ts'
-import { ProgramFiles } from './typescript-program-files.service.ts'
+import { closeDeclarations, entryPointDeclarations, missingEntryDeclarations, relativeWithin, sharedDeclarations, type EntryDeclaration, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.js'
+import { CompilerEmitter, type CompilerEmitterId, type DeclarationEmitter } from './declaration-emitter.service.js'
+import { type DeclarationParser } from './declaration-parser.service.js'
+import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.js'
+import { CompilerRejected, CompilerUnavailable, UnsupportedDeclaration } from './front-end-error.schema.js'
+import { isDeclarationFile, readPackageFile } from './package-file.js'
+import { type OpenedProgram, type ProgramHandle, isErrorDiagnostic, openProgram } from './typescript-program.handle.js'
+import { ProgramFiles } from './typescript-program-files.service.js'
 
 export const TYPESCRIPT_PRODUCER: string = `typescript@${typescriptManifest.version}`
 

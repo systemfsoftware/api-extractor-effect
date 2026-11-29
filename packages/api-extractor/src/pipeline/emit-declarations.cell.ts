@@ -1,8 +1,8 @@
 import { Effect, FileSystem, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import type { Declarations } from '../front-end/declarations.schema.ts'
-import type { ExtractionSpec } from '../input/extraction-input.service.ts'
-import { type BundledEntry, RollupBundler, type RollupBundlerId, type RollupEntryRequest, type RollupRejected } from '../output/rollup-bundler.service.ts'
+import type { Declarations } from '../front-end/declarations.schema.js'
+import type { ExtractionSpec } from '../input/extraction-input.service.js'
+import { type BundledEntry, RollupBundler, type RollupBundlerId, type RollupEntryRequest, type RollupRejected } from '../output/rollup-bundler.service.js'
 
 const TEMP_FOLDER = 'temp'
 const ROLLUP_FOLDER = 'rollup-declarations'

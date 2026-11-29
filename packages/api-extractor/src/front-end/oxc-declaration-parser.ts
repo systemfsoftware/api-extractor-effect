@@ -1,6 +1,6 @@
 import { Array as Arr, Effect, Layer } from 'effect'
-import { DeclarationParser, type DeclarationParserId } from './declaration-parser.service.ts'
-import { refuse } from './declaration-graph.ts'
+import { DeclarationParser, type DeclarationParserId } from './declaration-parser.service.js'
+import { refuse } from './declaration-graph.js'
 
 export const layer: Layer.Layer<DeclarationParserId> = Layer.effect(
   DeclarationParser,

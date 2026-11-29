@@ -1,6 +1,6 @@
 import { Context, type Effect } from 'effect'
 import type { Comment, Program, VisitorObject } from 'oxc-parser'
-import type { UnsupportedDeclaration } from './front-end-error.schema.ts'
+import type { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 export type ParsedDeclarations = {
   readonly program: Program

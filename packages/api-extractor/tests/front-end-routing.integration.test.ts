@@ -1,8 +1,8 @@
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { jsonText } from './__fixtures__/json-text.ts'
-import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.ts'
+import { jsonText } from './__fixtures__/json-text.js'
+import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.js'
 
 const Feature = makeFeature({ it })
 

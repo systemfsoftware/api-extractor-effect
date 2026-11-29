@@ -20,9 +20,9 @@ import {
   type VariableDeclaration,
   type VariableDeclarator,
 } from 'oxc-parser'
-import type { DeclarationFile, Declarations, SourceEntryPoint } from './declarations.schema.ts'
-import { UnsupportedDeclaration } from './front-end-error.schema.ts'
-import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.ts'
+import type { DeclarationFile, Declarations, SourceEntryPoint } from './declarations.schema.js'
+import { UnsupportedDeclaration } from './front-end-error.schema.js'
+import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.js'
 
 const RELATIVE_SPECIFIER = /^\.\.?(\/|$)/
 const SCRIPT_EXTENSION = /\.(?:d\.)?([mc]?)[tj]sx?$/

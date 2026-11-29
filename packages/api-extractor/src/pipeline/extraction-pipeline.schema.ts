@@ -1,8 +1,8 @@
-import type { ApiModel } from '../model/api-model.schema.ts'
-import type { ExtractionSpec } from '../input/extraction-input.service.ts'
-import type { AnalysisMessage } from '../front-end/analysis-message.schema.ts'
-import type { ReportOutcome } from './report-outcome.schema.ts'
-import type { RollupVariantName } from '../output/release-trimming.ts'
+import type { ApiModel } from '../model/api-model.schema.js'
+import type { ExtractionSpec } from '../input/extraction-input.service.js'
+import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
+import type { ReportOutcome } from './report-outcome.schema.js'
+import type { RollupVariantName } from '../output/release-trimming.js'
 
 export type ExtractPackageRequest = {
   readonly folder: string

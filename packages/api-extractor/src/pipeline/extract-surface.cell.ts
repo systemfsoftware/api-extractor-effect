@@ -1,21 +1,21 @@
 import { Array as Arr, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { TSDocConfigFile } from '@microsoft/tsdoc-config'
 import type { PlatformError } from 'effect/PlatformError'
-import type { ApiModel } from '../model/api-model.schema.ts'
-import { analyseWith } from '../front-end/analyse.ts'
-import { messageRoutingOf, reportWarnings } from '../front-end/message-reporting.ts'
-import type { CompilerEmitterId, IsolatedEmitterId } from '../front-end/declaration-emitter.service.ts'
-import { DeclarationParser, type DeclarationParserId } from '../front-end/declaration-parser.service.ts'
-import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from '../front-end/front-end-error.schema.ts'
-import type { ExtractionSpec } from '../input/extraction-input.service.ts'
-import { formatApiReport, type ReportVariant } from '../output/api-report.ts'
-import { formatDocModel } from '../output/doc-model.ts'
-import { type RollupVariantName, tagTreeOf, type TagTree, trimBundle } from '../output/release-trimming.ts'
-import { formatTsdocMetadata } from '../output/tsdoc-metadata.ts'
-import type { RollupBundlerId, RollupRejected } from '../output/rollup-bundler.service.ts'
-import { bundledDeclarations } from './emit-declarations.cell.ts'
-import type { ExtractedSurface, ReportVariantText, RollupText } from './extraction-pipeline.schema.ts'
-import { ReportOutcomeCommand, type ReportOutcome, reportOutcomeFor } from './report-outcome.schema.ts'
+import type { ApiModel } from '../model/api-model.schema.js'
+import { analyseWith } from '../front-end/analyse.js'
+import { messageRoutingOf, reportWarnings } from '../front-end/message-reporting.js'
+import type { CompilerEmitterId, IsolatedEmitterId } from '../front-end/declaration-emitter.service.js'
+import { DeclarationParser, type DeclarationParserId } from '../front-end/declaration-parser.service.js'
+import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from '../front-end/front-end-error.schema.js'
+import type { ExtractionSpec } from '../input/extraction-input.service.js'
+import { formatApiReport, type ReportVariant } from '../output/api-report.js'
+import { formatDocModel } from '../output/doc-model.js'
+import { type RollupVariantName, tagTreeOf, type TagTree, trimBundle } from '../output/release-trimming.js'
+import { formatTsdocMetadata } from '../output/tsdoc-metadata.js'
+import type { RollupBundlerId, RollupRejected } from '../output/rollup-bundler.service.js'
+import { bundledDeclarations } from './emit-declarations.cell.js'
+import type { ExtractedSurface, ReportVariantText, RollupText } from './extraction-pipeline.schema.js'
+import { ReportOutcomeCommand, type ReportOutcome, reportOutcomeFor } from './report-outcome.schema.js'
 
 export type SurfaceError = CompilerRejected | CompilerUnavailable | NotIsolated | UnsupportedDeclaration | RollupRejected | PlatformError
 
@@ -48,7 +48,7 @@ export type ReportVariantRequest = {
   readonly spec: ExtractionSpec
   readonly local: boolean
   readonly model: ApiModel
-  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.ts').AnalysisMessage>
+  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.js').AnalysisMessage>
   readonly variant: { readonly kind: string; readonly fileName: string }
 }
 
@@ -71,7 +71,7 @@ export type ReportsRequest = {
   readonly spec: ExtractionSpec
   readonly local: boolean
   readonly model: ApiModel
-  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.ts').AnalysisMessage>
+  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.js').AnalysisMessage>
 }
 
 const reportTextsOf = (path: Path.Path) => (request: ReportsRequest): Effect.Effect<ReadonlyArray<ReportVariantText>, PlatformError, FileSystem.FileSystem> =>

@@ -1,6 +1,6 @@
 import { Array as Arr, Order, Schema } from 'effect'
-import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.ts'
-import { canonicalKey, type Json } from '../canonical-json.schema.ts'
+import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
+import { canonicalKey, type Json } from '../canonical-json.schema.js'
 
 const KEYWORD_NAMES = [
   'any',

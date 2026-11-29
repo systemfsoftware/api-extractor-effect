@@ -38,11 +38,11 @@ import {
   typeParameterNames,
   TypePrinting,
   type TypeContext,
-} from './canonical-type-text.ts'
-import { refuse } from './declaration-graph.ts'
-import { type ItemMeta, metaAt } from './doc-comment.ts'
-import type { DocComment, ReleaseTag } from '../model/doc-comment.schema.ts'
-import { UnsupportedDeclaration } from './front-end-error.schema.ts'
+} from './canonical-type-text.js'
+import { refuse } from './declaration-graph.js'
+import { type ItemMeta, metaAt } from './doc-comment.js'
+import type { DocComment, ReleaseTag } from '../model/doc-comment.schema.js'
+import { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 const { bindingName, canonicalTypeText, inValueSpace, referenceTargetFor, withNamesInScope } = TypePrinting
 

@@ -30,14 +30,14 @@ import {
   type TSTypeQuery,
   type TSTypeReference,
 } from 'oxc-parser'
-import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.ts'
-import { typeParameterNames } from './canonical-type-text.ts'
-import type { Declared, Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.ts'
-import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveFile, resolveName } from './declaration-graph.ts'
-import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.ts'
-import type { Declarations } from './declarations.schema.ts'
-import { linksOf } from './doc-comment.ts'
-import type { UnsupportedDeclaration } from './front-end-error.schema.ts'
+import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.js'
+import { typeParameterNames } from './canonical-type-text.js'
+import type { Declared, Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.js'
+import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveFile, resolveName } from './declaration-graph.js'
+import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.js'
+import type { Declarations } from './declarations.schema.js'
+import { linksOf } from './doc-comment.js'
+import type { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 type ReleaseTag = 'internal' | 'alpha' | 'beta' | 'public'
 

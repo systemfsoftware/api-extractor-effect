@@ -1,7 +1,7 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Effect } from 'effect'
-import { declarations } from './__fixtures__/declarations.ts'
+import { declarations } from './__fixtures__/declarations.js'
 
 const Feature = makeFeature({ it })
 

@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect'
-import { type BundledEntry, type RollupBundlerShape, RollupBundler } from './rollup-bundler.service.ts'
+import { type BundledEntry, type RollupBundlerShape, RollupBundler } from './rollup-bundler.service.js'
 
 type RolldownFn = typeof import('rolldown').rolldown
 

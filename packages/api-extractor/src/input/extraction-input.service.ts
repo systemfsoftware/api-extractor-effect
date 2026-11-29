@@ -3,10 +3,10 @@ import { Context, type Effect } from 'effect'
 import type { FileSystem } from 'effect/FileSystem'
 import type { Path } from 'effect/Path'
 import type { PlatformError } from 'effect/PlatformError'
-import type { PackageSource } from '../front-end/declarations.schema.ts'
-import type { ManifestRejected, NoSourceEntry } from '../front-end/front-end-error.schema.ts'
-import { type EnumMemberOrder, type MessageReportingTable, type NewlineKind, type ReleaseTagName, type ReportVariantKind } from './api-extractor-file.schema.ts'
-import type { ConfigRejected } from './extraction-input-error.schema.ts'
+import type { PackageSource } from '../front-end/declarations.schema.js'
+import type { ManifestRejected, NoSourceEntry } from '../front-end/front-end-error.schema.js'
+import { type EnumMemberOrder, type MessageReportingTable, type NewlineKind, type ReleaseTagName, type ReportVariantKind } from './api-extractor-file.schema.js'
+import type { ConfigRejected } from './extraction-input-error.schema.js'
 
 export type ReportVariant = { readonly kind: ReportVariantKind; readonly fileName: string }
 

@@ -5,9 +5,8 @@ import { Extractor as OurExtractor, FrontEnd } from '@systemfsoftware/api-extrac
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { fileURLToPath } from 'node:url'
-import { compiledDeclarations } from './__fixtures__/tsc.ts'
-import { jsonText } from './__fixtures__/json-text.ts'
+import { compiledDeclarations } from './__fixtures__/tsc.js'
+import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 
@@ -257,7 +256,7 @@ const messageIdsOf = (root: string) =>
     return { ours: idsOf(outcome.messages.map((message) => message.messageId)), upstream: idsOf(upstreamIds) }
   })
 
-const cliPath = fileURLToPath(new URL('../../../packages/api-extractor/dist/cli.mjs', import.meta.url))
+const cliPath = new URL('../../../packages/api-extractor/dist/cli.mjs', import.meta.url).pathname
 
 const cliExitOf = (root: string) =>
   Effect.gen(function* () {

@@ -1,6 +1,6 @@
-import type { AnalysisMessage } from '../front-end/analysis-message.schema.ts'
-import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.ts'
-import type { MessageSettings } from '../input/extraction-input.service.ts'
+import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
+import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
+import type { MessageSettings } from '../input/extraction-input.service.js'
 
 export type MessageRouting = {
   readonly ruleFor: (messageId: string) => MessageReportingRule

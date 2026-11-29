@@ -1,8 +1,8 @@
 import { Effect, FileSystem, Match, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import type { ExtractPackageOutcome, ExtractedSurface } from './extraction-pipeline.schema.ts'
-import { messageCounts, messageRoutingOf, reportedMessages } from '../front-end/message-reporting.ts'
-import { type ReportOutcome } from './report-outcome.schema.ts'
+import type { ExtractPackageOutcome, ExtractedSurface } from './extraction-pipeline.schema.js'
+import { messageCounts, messageRoutingOf, reportedMessages } from '../front-end/message-reporting.js'
+import { type ReportOutcome } from './report-outcome.schema.js'
 
 const writeFile = (path: Path.Path) => (written: { readonly file: string; readonly text: string }): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {

@@ -1,7 +1,7 @@
 import { Array as Arr, Cause, Exit, Order, Schema } from 'effect'
-import { canonicalKey, type Json } from '../canonical-json.schema.ts'
-import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.ts'
-import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.ts'
+import { canonicalKey, type Json } from '../canonical-json.schema.js'
+import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
+import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
 /** The model's wire version. Any change to the model schema bumps it. */
 export const ModelVersion: Schema.Literal<3> = Schema.Literal(3)

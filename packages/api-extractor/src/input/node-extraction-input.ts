@@ -1,14 +1,14 @@
 import { Array as Arr, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import type { CompilerOverride, PackageSource, SourceEntryPoint } from '../front-end/declarations.schema.ts'
-import { type ManifestRejected, NoSourceEntry } from '../front-end/front-end-error.schema.ts'
-import { readPackage } from '../front-end/read-package.ts'
-import { ApiExtractorFile, type EnumMemberOrder, type NewlineKind, type ReleaseTagName, type ReportVariantKind } from './api-extractor-file.schema.ts'
-import { extendsPathOf, nearestWith, type Platform, readJson, rejected } from './config-file.ts'
-import { DEFAULTS, NO_CONFIG, isJsonArray, isJsonObject, mergeJson, resolveConfigPaths, stringAt, valueAt } from './config-merge.ts'
-import { ConfigRejected } from './extraction-input-error.schema.ts'
-import { ExtractionInput, type ExtractionSpec, type LoadExtractionInputRequest, type MessageSettings, type ReportVariant, type RollupSettings } from './extraction-input.service.ts'
-import { TSDOC_FILE_NAME, tsdocConfigurationOf } from './tsdoc-configuration.ts'
+import type { CompilerOverride, PackageSource, SourceEntryPoint } from '../front-end/declarations.schema.js'
+import { type ManifestRejected, NoSourceEntry } from '../front-end/front-end-error.schema.js'
+import { readPackage } from '../front-end/read-package.js'
+import { ApiExtractorFile, type EnumMemberOrder, type NewlineKind, type ReleaseTagName, type ReportVariantKind } from './api-extractor-file.schema.js'
+import { extendsPathOf, nearestWith, type Platform, readJson, rejected } from './config-file.js'
+import { DEFAULTS, NO_CONFIG, isJsonArray, isJsonObject, mergeJson, resolveConfigPaths, stringAt, valueAt } from './config-merge.js'
+import { ConfigRejected } from './extraction-input-error.schema.js'
+import { ExtractionInput, type ExtractionSpec, type LoadExtractionInputRequest, type MessageSettings, type ReportVariant, type RollupSettings } from './extraction-input.service.js'
+import { TSDOC_FILE_NAME, tsdocConfigurationOf } from './tsdoc-configuration.js'
 
 type JsonObject = Schema.JsonObject
 

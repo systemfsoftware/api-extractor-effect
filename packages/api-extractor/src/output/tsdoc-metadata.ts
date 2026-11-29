@@ -1,5 +1,5 @@
-import { canonicalJson, type Json } from '../canonical-json.schema.ts'
-import { ENGINE } from '../version.ts'
+import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import { ENGINE } from '../version.js'
 
 const TSDOC_VERSION = '0.12'
 const TOOL_PACKAGE = '@systemfsoftware/api-extractor'

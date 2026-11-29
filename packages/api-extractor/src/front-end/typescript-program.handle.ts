@@ -2,7 +2,7 @@ import { Handle } from '@systemfsoftware/effect-cell-types'
 import { Effect, type Schema, type Scope } from 'effect'
 import type { Diagnostic, DocumentIdentifier, EmitOutput, ParsedCommandLine, Program, RawCompilerOptions } from 'typescript/async'
 import type { FileSystemCallbacks } from 'typescript/fs'
-import { CompilerUnavailable } from './front-end-error.schema.ts'
+import { CompilerUnavailable } from './front-end-error.schema.js'
 
 export const TypeId: unique symbol = Symbol.for('~systemfsoftware/api-extractor/TypeScriptProgram')
 

@@ -1,8 +1,8 @@
 import { Effect, FileSystem, Function as Fn, Match, Option, Path, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import { isAbsent } from '../front-end/package-file.ts'
-import { type JsonObject, isJsonObject } from './config-merge.ts'
-import { ConfigRejected } from './extraction-input-error.schema.ts'
+import { isAbsent } from '../front-end/package-file.js'
+import { type JsonObject, isJsonObject } from './config-merge.js'
+import { ConfigRejected } from './extraction-input-error.schema.js'
 
 export type Platform = FileSystem.FileSystem | Path.Path
 

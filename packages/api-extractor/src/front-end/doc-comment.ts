@@ -17,9 +17,9 @@ import {
 } from '@microsoft/tsdoc'
 import { Array as Arr, HashMap, Match, Option, Predicate } from 'effect'
 import type { Comment } from 'oxc-parser'
-import type { DocComment, DocParam, ReleaseTag } from '../model/doc-comment.schema.ts'
-import type { TypeContext } from './canonical-type-text.ts'
-import type { FileScope } from './declaration-graph.ts'
+import type { DocComment, DocParam, ReleaseTag } from '../model/doc-comment.schema.js'
+import type { TypeContext } from './canonical-type-text.js'
+import type { FileScope } from './declaration-graph.js'
 
 const configuration: TSDocConfiguration = new TSDocConfiguration()
 

@@ -1,5 +1,5 @@
 import { Array as Arr, Option, Predicate, Schema } from 'effect'
-import type { ApiItem, ApiModel } from '../model/api-model.schema.ts'
+import type { ApiItem, ApiModel } from '../model/api-model.schema.js'
 import type { Comment, Statement } from 'oxc-parser'
 
 export type RollupVariantName = 'alpha' | 'beta' | 'public'

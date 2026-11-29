@@ -4,7 +4,7 @@ import { ApiItem, ApiItemKind } from '@microsoft/api-extractor-model'
 import { ApiJsonSchemaVersion, DeserializerContext } from '@microsoft/api-extractor-model/lib/model/DeserializerContext'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Effect, Layer, Schema } from 'effect'
-import { jsonObjectTextSchema } from './__fixtures__/json-object.fixture.ts'
+import { jsonObjectTextSchema } from './__fixtures__/json-object.fixture.js'
 
 const Feature = makeFeature({ it })
 

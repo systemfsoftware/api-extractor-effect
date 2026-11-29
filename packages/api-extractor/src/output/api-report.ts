@@ -1,7 +1,7 @@
 import { Array as Arr, Match, Option, Order } from 'effect'
-import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.ts'
-import type { Member, Parameter, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.ts'
-import { sortByKey, sortByName } from '../model/member-order.ts'
+import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.js'
+import type { Member, Parameter, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.js'
+import { sortByKey, sortByName } from '../model/member-order.js'
 
 export type ReportVariant = 'alpha' | 'beta' | 'complete' | 'public'
 

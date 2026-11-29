@@ -1,17 +1,17 @@
 import { Effect, FileSystem, Layer, Option, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { NodeServices, NodeRuntime } from '@effect/platform-node'
-import { canonicalJson } from './canonical-json.schema.ts'
-import { layer as declarationParserLayer } from './front-end/oxc-declaration-parser.ts'
-import { layer as isolatedEmitterLayer } from './front-end/oxc-isolated-emitter.ts'
-import { layer as compilerEmitterLayer } from './front-end/typescript-declaration-emitter.ts'
-import { operatingSystemFiles } from './front-end/typescript-program-files.service.ts'
-import type { CompilerUnavailable } from './front-end/front-end-error.schema.ts'
-import { layer as extractionInputLayer } from './input/node-extraction-input.ts'
-import { extractPackage } from './pipeline/extract-package.blueprint.ts'
-import type { ExtractPackageError } from './pipeline/extract-package.blueprint.ts'
-import type { ExtractPackageOutcome } from './pipeline/extraction-pipeline.schema.ts'
-import { layer as rollupBundlerLayer } from './output/rolldown-rollup-bundler.ts'
+import { canonicalJson } from './canonical-json.schema.js'
+import { layer as declarationParserLayer } from './front-end/oxc-declaration-parser.js'
+import { layer as isolatedEmitterLayer } from './front-end/oxc-isolated-emitter.js'
+import { layer as compilerEmitterLayer } from './front-end/typescript-declaration-emitter.js'
+import { operatingSystemFiles } from './front-end/typescript-program-files.layer.js'
+import type { CompilerUnavailable } from './front-end/front-end-error.schema.js'
+import { layer as extractionInputLayer } from './input/node-extraction-input.js'
+import { extractPackage } from './pipeline/extract-package.blueprint.js'
+import type { ExtractPackageError } from './pipeline/extract-package.blueprint.js'
+import type { ExtractPackageOutcome } from './pipeline/extraction-pipeline.schema.js'
+import { layer as rollupBundlerLayer } from './output/rolldown-rollup-bundler.js'
 
 const CONFIG_FILE_NAME = 'api-extractor.json'
 
@@ -45,7 +45,7 @@ const inputLive = extractionInputLayer.pipe(Layer.provide(services))
 const bundlerLive = rollupBundlerLayer.pipe(Layer.provide(services))
 const isolatedLive = isolatedEmitterLayer.pipe(Layer.provide(Layer.merge(services, parserLive)))
 const compilerLive = compilerEmitterLayer.pipe(Layer.provide(Layer.mergeAll(services, parserLive, operatingSystemFiles)))
-const platformLayer: Layer.Layer<import('./pipeline/extract-package.blueprint.ts').ExtractPackageServices, CompilerUnavailable | { readonly issue: string }, never> = Layer.mergeAll(
+const platformLayer: Layer.Layer<import('./pipeline/extract-package.blueprint.js').ExtractPackageServices, CompilerUnavailable | { readonly issue: string }, never> = Layer.mergeAll(
   services,
   parserLive,
   inputLive,

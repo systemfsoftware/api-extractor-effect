@@ -2,8 +2,8 @@ import { NodeServices } from '@effect/platform-node'
 import { Extractor as OurExtractor, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { compiledDeclarations, tscDiagnostics } from './__fixtures__/tsc.ts'
-import { jsonText } from './__fixtures__/json-text.ts'
+import { compiledDeclarations, tscDiagnostics } from './__fixtures__/tsc.js'
+import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 

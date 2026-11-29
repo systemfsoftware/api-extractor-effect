@@ -1,10 +1,10 @@
 import { Match, Option } from 'effect'
-import { canonicalJson, type Json } from '../canonical-json.schema.ts'
-import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.ts'
-import type { Member, Parameter, Signature, TypeParameter } from '../model/type-expr.schema.ts'
-import { sortByKey, sortByName } from '../model/member-order.ts'
-import { ENGINE } from '../version.ts'
-import { typeText } from './api-report.ts'
+import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.js'
+import type { Member, Parameter, Signature, TypeParameter } from '../model/type-expr.schema.js'
+import { sortByKey, sortByName } from '../model/member-order.js'
+import { ENGINE } from '../version.js'
+import { typeText } from './api-report.js'
 
 export type DocModelRequest = {
   readonly model: ApiModel

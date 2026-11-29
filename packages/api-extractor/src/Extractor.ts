@@ -1,4 +1,4 @@
-export { layer as extractionInputLayer } from './input/node-extraction-input.ts'
+export { layer as extractionInputLayer } from './input/node-extraction-input.js'
 export {
   type ApiReportSettings,
   type DocModelSettings,
@@ -11,4 +11,4 @@ export {
   type ReportVariant,
   type RollupSettings,
   type TsdocMetadataSettings,
-} from './input/extraction-input.service.ts'
+} from './input/extraction-input.service.js'
