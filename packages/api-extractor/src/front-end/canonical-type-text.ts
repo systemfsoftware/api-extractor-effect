@@ -69,6 +69,7 @@ export type TypeContext = {
   readonly namesInScope: HashSet.HashSet<string>
   readonly valuesInScope: HashSet.HashSet<string>
   readonly tsdocConfiguration: TSDocConfiguration | undefined
+  readonly enumMemberOrder: 'by-name' | 'preserve'
 }
 
 const withNamesInScope = (context: TypeContext, names: ReadonlyArray<string>): TypeContext => ({

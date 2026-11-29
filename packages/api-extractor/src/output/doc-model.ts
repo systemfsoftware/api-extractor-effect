@@ -2,6 +2,7 @@ import { Match, Option } from 'effect'
 import { canonicalJson, type Json } from '../canonical-json.schema.ts'
 import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.ts'
 import type { Member, Parameter, Signature, TypeParameter } from '../model/type-expr.schema.ts'
+import { sortByKey, sortByName } from '../model/member-order.ts'
 import { ENGINE } from '../version.ts'
 import { typeText } from './api-report.ts'
 
@@ -151,11 +152,13 @@ const memberJsons = (member: Member, container: 'class' | 'interface'): Readonly
 
 const enumMemberJson = (member: { readonly name: string }): Json => jsonObject({ kind: 'EnumMember', name: member.name, canonicalReference: '' })
 
+const memberSortName = (member: Member): string => ('name' in member ? member.name : '')
+
 const classMembersJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'class' }): Json[] =>
-  item.members.filter(visibleMember(request)).flatMap((member) => memberJsons(member, 'class'))
+  sortByKey(memberSortName)(item.members.filter(visibleMember(request))).flatMap((member) => memberJsons(member, 'class'))
 
 const interfaceMembersJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'interface' }): Json[] =>
-  item.members.filter(visibleMember(request)).flatMap((member) => memberJsons(member, 'interface'))
+  sortByKey(memberSortName)(item.members.filter(visibleMember(request))).flatMap((member) => memberJsons(member, 'interface'))
 
 const baseOfFunction = (item: ApiItem & { readonly kind: 'function' }) => (signature: Signature, index: number): Json =>
   jsonObject({ ...itemBaseJson(item, 'Function'), ...signatureFieldsOf(signature, index + 1, item.name) })
@@ -210,17 +213,8 @@ const classJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind
     excerptTokens: tokenOf(`class ${item.name}`),
   })
 
-const ORDER_BY_LESS: Readonly<Record<string, number>> = { true: -1, false: 1 }
-
-const orderOf = (less: boolean): number => Option.getOrElse(Option.fromNullishOr(ORDER_BY_LESS[String(less)]), () => 0)
-
-const compareNames = (left: { readonly name: string }, right: { readonly name: string }): number =>
-  left.name === right.name ? 0 : orderOf(left.name < right.name)
-
-const sortedMembers = (members: ReadonlyArray<{ readonly name: string }>) => [...members].sort(compareNames)
-
 const orderedEnumMembers = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'enum' }) =>
-  request.enumMemberOrder === 'by-name' ? sortedMembers(item.members) : item.members
+  request.enumMemberOrder === 'by-name' ? sortByName(item.members) : item.members
 
 const enumJson = (request: DocModelRequest) => (item: ApiItem & { readonly kind: 'enum' }): Json =>
   jsonObject({
@@ -248,7 +242,7 @@ const namespaceJson = (request: DocModelRequest) => (item: ApiItem & { readonly 
     ...itemBaseJson(item, 'Namespace'),
     name: item.name,
     excerptTokens: tokenOf(`namespace ${item.name}`),
-    members: item.items.filter(visibleItem(request)).flatMap(itemJsons(request)),
+    members: sortByName(item.items.filter(visibleItem(request))).flatMap(itemJsons(request)),
   })
 
 const tagIsListed = (request: DocModelRequest) => (tag: string): boolean => (request.releaseTagsToTrim ?? []).includes(tag)
@@ -265,7 +259,7 @@ const entryPointJson = (request: DocModelRequest) => (entry: EntryPoint): Json =
     kind: 'EntryPoint',
     canonicalReference: `${request.model.package.name}!`,
     name: '',
-    members: entry.items.filter(visibleItem(request)).flatMap(itemJsons(request)),
+    members: sortByName(entry.items.filter(visibleItem(request))).flatMap(itemJsons(request)),
   })
 
 const toolVersionOfEngine = (): string => ENGINE.replace(`${TOOL_PACKAGE}@`, '')

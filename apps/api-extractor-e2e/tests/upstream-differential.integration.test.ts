@@ -3,7 +3,9 @@ import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
 import { NodeServices } from '@effect/platform-node'
 import { Extractor as OurExtractor, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, FileSystem, Layer, Path } from 'effect'
+import { Effect, FileSystem, Layer, Path, Stream } from 'effect'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import { fileURLToPath } from 'node:url'
 import { compiledDeclarations } from './__fixtures__/tsc.ts'
 import { jsonText } from './__fixtures__/json-text.ts'
 
@@ -46,6 +48,18 @@ export declare class Box {
   value: string;
   /** @internal */
   hidden(): void;
+}
+
+export declare interface Members {
+  zeta: string;
+  _private: number;
+  Alpha: boolean;
+}
+
+export declare class Ordered {
+  zeta(): void;
+  _private: number;
+  Alpha: string;
 }
 `
 
@@ -243,6 +257,17 @@ const messageIdsOf = (root: string) =>
     return { ours: idsOf(outcome.messages.map((message) => message.messageId)), upstream: idsOf(upstreamIds) }
   })
 
+const cliPath = fileURLToPath(new URL('../../../packages/api-extractor/dist/cli.mjs', import.meta.url))
+
+const cliExitOf = (root: string) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const handle = yield* spawner.spawn(ChildProcess.make(process.execPath, [cliPath, 'run', root], { cwd: root }))
+    yield* Stream.decodeText(handle.stdout).pipe(Stream.mkString)
+    yield* Stream.decodeText(handle.stderr).pipe(Stream.mkString)
+    return yield* handle.exitCode
+  })
+
 const reportWorkflowFactsOf = (root: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
@@ -254,6 +279,7 @@ const reportWorkflowFactsOf = (root: string) =>
     const outcome = yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: false })
     const oursLeftReport = yield* fileSystem.readFileString(report)
     const tempWritten = yield* fileSystem.exists(temp)
+    const oursExit = yield* cliExitOf(root)
     const upstream = Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
       localBuild: false,
       showVerboseMessages: false,
@@ -262,6 +288,7 @@ const reportWorkflowFactsOf = (root: string) =>
     const upstreamLeftReport = yield* fileSystem.readFileString(report)
     return {
       oursChanged: outcome.reportChanged,
+      oursFailed: oursExit !== 0,
       oursLeftReport,
       tempWritten,
       upstreamSucceeded: upstream.succeeded,
@@ -272,6 +299,8 @@ const reportWorkflowFactsOf = (root: string) =>
 type ModelFacts = {
   readonly overloads: number
   readonly enumMembers: ReadonlyArray<string>
+  readonly orderedMembers: ReadonlyArray<string>
+  readonly interfaceMembers: ReadonlyArray<string>
 }
 
 const factsOf = (model: ApiPackage): ModelFacts => {
@@ -279,7 +308,11 @@ const factsOf = (model: ApiPackage): ModelFacts => {
   const overloads = members.filter((member) => member.displayName === 'overloaded').length
   const mode = members.find((member) => member.displayName === 'Mode')
   const enumMembers = mode === undefined ? [] : mode.members.map((member) => member.displayName)
-  return { overloads, enumMembers }
+  const ordered = members.find((member) => member.displayName === 'Ordered')
+  const orderedMembers = ordered === undefined ? [] : ordered.members.map((member) => member.displayName)
+  const iface = members.find((member) => member.displayName === 'Members')
+  const interfaceMembers = iface === undefined ? [] : iface.members.map((member) => member.displayName)
+  return { overloads, enumMembers, orderedMembers, interfaceMembers }
 }
 
 const modelFactsOf = (root: string) =>
@@ -318,8 +351,8 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
           }).toEqual({
             upstreamSucceeded: true,
             reportMatches: true,
-            publicExports: ['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded'],
-            upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded'],
+            publicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded'],
+            upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded'],
           })),
       ),
     )
@@ -360,11 +393,12 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
         Then('both report a change and neither rewrites the stale report')((scope, expect) =>
           expect({
             oursChanged: scope.facts.oursChanged,
+            oursFailed: scope.facts.oursFailed,
             oursUntouched: scope.facts.oursLeftReport === 'stale report\n',
             tempWritten: scope.facts.tempWritten,
             upstreamFailed: scope.facts.upstreamSucceeded === false,
             upstreamUntouched: scope.facts.upstreamLeftReport === 'stale report\n',
-          }).toEqual({ oursChanged: true, oursUntouched: true, tempWritten: true, upstreamFailed: true, upstreamUntouched: true })),
+          }).toEqual({ oursChanged: true, oursFailed: true, oursUntouched: true, tempWritten: true, upstreamFailed: true, upstreamUntouched: true })),
       ),
     )
 
@@ -392,7 +426,7 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
           }),
         ),
         Then('the deserialised names are the public and beta exports')((scope, expect) =>
-          expect(scope.model).toEqual(['Box', 'Counter', 'Helpers', 'Mode', 'increment', 'overloaded', 'preview'])),
+          expect(scope.model).toEqual(['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'preview'])),
       ),
     )
   })

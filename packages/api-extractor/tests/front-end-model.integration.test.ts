@@ -274,7 +274,7 @@ Feature('Building a package API model from its declaration text')
             decoded: 3,
             namespaces: ['ns'],
             version: { constant: true, type: { kind: 'literal', text: '"1.0.0"' } },
-            mode: { kind: 'enum', const: true, members: [{ name: 'On', value: '"on"' }, { name: 'Off', value: '"off"' }] },
+            mode: { kind: 'enum', const: true, members: [{ name: 'Off', value: '"off"' }, { name: 'On', value: '"on"' }] },
           })),
       ),
     )
@@ -420,7 +420,6 @@ Feature('Building a package API model from its declaration text')
               { kind: 'reference', name: 'Marker', args: [] },
             ],
             members: [
-              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
               { kind: 'method', name: 'count', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'number' } }] },
               {
                 kind: 'method',
@@ -434,6 +433,7 @@ Feature('Building a package API model from its declaration text')
                   },
                 ],
               },
+              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
             ],
           })),
       ),
@@ -469,7 +469,6 @@ Feature('Building a package API model from its declaration text')
             extends: [{ kind: 'reference', name: 'Base', args: [{ kind: 'reference', name: 'A', args: [] }] }],
             implements: [{ kind: 'reference', name: 'Marker', args: [] }],
             members: [
-              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
               {
                 kind: 'method',
                 name: 'constructor',
@@ -482,7 +481,6 @@ Feature('Building a package API model from its declaration text')
                   },
                 ],
               },
-              { kind: 'property', name: 'first', optional: false, readonly: true, type: { kind: 'reference', name: 'A', args: [] } },
               {
                 kind: 'method',
                 name: 'create',
@@ -495,6 +493,8 @@ Feature('Building a package API model from its declaration text')
                   },
                 ],
               },
+              { kind: 'property', name: 'first', optional: false, readonly: true, type: { kind: 'reference', name: 'A', args: [] } },
+              { kind: 'property', name: 'size', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
             ],
           })),
       ),
@@ -520,7 +520,7 @@ Feature('Building a package API model from its declaration text')
             ]),
           )),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
-        Then('the class carries the static field, the auto-accessor and the accessor pair, in source order, and no member for the private field or the static block')((scope, expect) =>
+        Then('the class carries the static field, the auto-accessor and the accessor pair in alphabetical order, and no member for the private field or the static block')((scope, expect) =>
           expect(itemOf(scope.model, '.', 'C', 'class')).toEqual({
             kind: 'class',
             name: 'C',
@@ -531,9 +531,9 @@ Feature('Building a package API model from its declaration text')
             extends: [],
             implements: [],
             members: [
-              { kind: 'property', name: 'static s', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!C#static s:member' },
               { kind: 'property', name: 'a', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!C#a:member' },
               { kind: 'property', name: 'g', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!C#g:member' },
+              { kind: 'property', name: 'static s', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' }, releaseTag: 'none', canonicalReference: 'fixture!C#static s:member' },
             ],
           })),
       ),
@@ -796,7 +796,6 @@ Feature('Building a package API model from its declaration text')
             kind: 'interface',
             name: 'Callable',
             members: [
-              { kind: 'property', name: '[key: string]', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
               {
                 kind: 'call',
                 signature: {
@@ -805,6 +804,7 @@ Feature('Building a package API model from its declaration text')
                   returns: { kind: 'reference', name: 'A', args: [] },
                 },
               },
+              { kind: 'property', name: '[key: string]', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
               {
                 kind: 'method',
                 name: 'new',
@@ -1092,20 +1092,20 @@ Feature('Building a package API model from its declaration text')
         Given('an entry declaring `protected p`, `protected static q`, `abstract m`, `protected abstract get n`, `abstract x`, `abstract accessor a`, a public `get w` with a `protected set w`, `private static z`, `public r` and `protected constructor` in one class')('declarations', () =>
           Effect.succeed(declarations([['index.d.ts', 'export declare abstract class C {\n  protected p: string\n  protected static q: number\n  abstract m(): void\n  protected abstract get n(): number\n  abstract x: string\n  abstract accessor a: number\n  get w(): number\n  protected set w(v: number)\n  private static z: number\n  public r: string\n  protected constructor()\n}\n']]))),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
-        Then('every restricted member is named with its modifiers in written order, `public r` as the plain name, and `w` reads publicly while only a subclass writes it')((scope, expect) =>
+        Then('every restricted member is named with its modifiers and sorted alphabetically, `public r` as the plain name, and `w` reads publicly while only a subclass writes it')((scope, expect) =>
           expect(itemOf(scope.model, '.', 'C', 'class')).toMatchObject({
             kind: 'class', name: 'C', abstract: true, typeParameters: [], extends: [], implements: [],
             members: [
+              { kind: 'property', name: 'abstract a', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
+              { kind: 'method', name: 'abstract m', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'void' } }] },
+              { kind: 'property', name: 'abstract x', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
+              { kind: 'property', name: 'protected abstract n', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
+              { kind: 'method', name: 'protected constructor', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'any' } }] },
               { kind: 'property', name: 'protected p', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
               { kind: 'property', name: 'protected static q', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'method', name: 'abstract m', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'void' } }] },
-              { kind: 'property', name: 'protected abstract n', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'property', name: 'abstract x', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
-              { kind: 'property', name: 'abstract a', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
-              { kind: 'property', name: 'w', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
               { kind: 'property', name: 'protected w', optional: false, readonly: false, type: { kind: 'keyword', name: 'number' } },
               { kind: 'property', name: 'r', optional: false, readonly: false, type: { kind: 'keyword', name: 'string' } },
-              { kind: 'method', name: 'protected constructor', optional: false, signatures: [{ typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'any' } }] },
+              { kind: 'property', name: 'w', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
             ],
           })),
       ),

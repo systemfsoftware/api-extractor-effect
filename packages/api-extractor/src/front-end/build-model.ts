@@ -28,6 +28,7 @@ import {
 import type { Member, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.ts'
 import { ENGINE } from '../version.ts'
 import { literalTextOf, type Naming, type TypeContext, typeParameterNames, TypePrinting } from './canonical-type-text.ts'
+import { sortByKey, sortByName } from '../model/member-order.ts'
 import type { TSDocConfiguration } from '@microsoft/tsdoc'
 import { declarationGraph, declaredOf, exportedNames, exportedSymbol, exportOrigin, grouped, namespaceSpacesOf, refuse, statementsIn, type Declaration, type Declared, type DeclarationGraph, type EntryDeclaration } from './declaration-graph.ts'
 import { DeclarationParser } from './declaration-parser.service.ts'
@@ -360,6 +361,8 @@ const functionItemOf = (
       ),
   })
 
+const memberSortName = (member: Member): string => ('name' in member ? member.name : '')
+
 const interfaceItemOf = (
   context: TypeContext,
   nodes: ReadonlyArray<TSInterfaceDeclaration>,
@@ -376,7 +379,7 @@ const interfaceItemOf = (
           const typeParameters = yield* typeParametersOf(inner, first.typeParameters)
           const extending = yield* Effect.forEach(present, (node) => Effect.forEach(node.extends, (heritage) => heritageOf(inner, heritage)))
           const members = yield* Effect.forEach(present, (node) => membersOf(inner, node.body.body))
-          const item: ApiItem = Object.assign({}, meta, { kind: 'interface' as const, name, typeParameters, extends: extending.flat(), members: members.flat() })
+          const item: ApiItem = Object.assign({}, meta, { kind: 'interface' as const, name, typeParameters, extends: extending.flat(), members: sortByKey(memberSortName)(members.flat()) })
           return item
         }),
       ),
@@ -414,7 +417,7 @@ const classItemOf = (
             typeParameters,
             extends: extended,
             implements: implemented,
-            members,
+            members: sortByKey(memberSortName)(members),
           })
           return item
         }),
@@ -514,7 +517,7 @@ const enumMembersOf = (
     Effect.forEach(nodes.flatMap((node) => node.body.members), (member) => enumMemberOf(context, member)),
     (members) =>
       Option.match(duplicatedMemberName(members), {
-        onNone: () => Effect.succeed(members),
+        onNone: () => Effect.succeed(context.enumMemberOrder === 'preserve' ? members : sortByName(members)),
         onSome: (name) => refuse(context.file, `enum member \`${name}\` declared twice`),
       }),
   )
@@ -679,7 +682,7 @@ const buildReachableLocals = (
   return drain()
 }
 
-const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageName: string, tsdocConfiguration?: TSDocConfiguration): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
+const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageName: string, tsdocConfiguration: TSDocConfiguration | undefined, enumMemberOrder: 'by-name' | 'preserve'): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
   Effect.gen(function* () {
     const file = entry.declarationFile
     const exported = exportedNames(graph, file)
@@ -687,7 +690,7 @@ const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageNam
     const reachable = yield* Ref.make(HashMap.empty<string, LocalDeclaration>())
     const built = yield* Ref.make(HashMap.empty<string, TypeAliasItem>())
     const naming: Naming = { localNameOf: (at, name, declarations) => localNameOf(reachable, index, at, name, declarations) }
-    const contextFor = (at: string): TypeContext => ({ graph, file: at, naming, namesInScope: HashSet.empty(), valuesInScope: HashSet.empty(), tsdocConfiguration })
+    const contextFor = (at: string): TypeContext => ({ graph, file: at, naming, namesInScope: HashSet.empty(), valuesInScope: HashSet.empty(), tsdocConfiguration, enumMemberOrder })
     const items = yield* Effect.forEach(exported, (name) => itemsForExport(graph, contextFor, file, name, HashSet.empty()))
     yield* buildReachableLocals(contextFor, reachable, built)
     const rename = assignNames(exported, yield* Ref.get(reachable))
@@ -701,10 +704,11 @@ export type ModelOfGraphRequest = {
   readonly producer: Declarations['producer']
   readonly package: Declarations['package']
   readonly tsdocConfiguration: TSDocConfiguration | undefined
+  readonly enumMemberOrder: 'by-name' | 'preserve' | undefined
 }
 
 export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
-  Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry, request.package.name, request.tsdocConfiguration)), (entryPoints) =>
+  Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry, request.package.name, request.tsdocConfiguration, request.enumMemberOrder ?? 'by-name')), (entryPoints) =>
     sortModel({
       schemaVersion: API_MODEL_SCHEMA_VERSION,
       producer: { engine: ENGINE, declarations: request.producer },
@@ -715,5 +719,5 @@ export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiMod
 
 export const buildModel = (declarations: Declarations): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
   Effect.flatMap(declarationGraph(declarations), (graph) =>
-    modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: undefined }),
+    modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: undefined, enumMemberOrder: 'by-name' }),
   )

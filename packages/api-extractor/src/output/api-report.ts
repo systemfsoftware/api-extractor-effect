@@ -1,6 +1,7 @@
 import { Array as Arr, Match, Option, Order } from 'effect'
 import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.ts'
 import type { Member, Parameter, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.ts'
+import { sortByKey, sortByName } from '../model/member-order.ts'
 
 export type ReportVariant = 'alpha' | 'beta' | 'complete' | 'public'
 
@@ -145,9 +146,10 @@ const memberVisible = (request: ApiReportRequest) => (member: Member): boolean =
 
 const memberWarningName = (itemName: string) => (member: Member): string => ('name' in member ? `${itemName}.${member.name}` : itemName)
 
+const memberSortName = (member: Member): string => ('name' in member ? member.name : '')
+
 const membersBodyOf = (request: ApiReportRequest) => (itemName: string) => (members: ReadonlyArray<Member>): ReadonlyArray<string> =>
-  members
-    .filter(memberVisible(request))
+  sortByKey(memberSortName)(members.filter(memberVisible(request)))
     .flatMap((member) => [
       ...warningLinesFor(request)(memberWarningName(itemName)(member)).map((line) => `${INDENT}${line}`),
       ...memberLinesOf(member).map((line) => `${INDENT}${line}`),
@@ -172,14 +174,7 @@ const classLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly 
 const enumMemberLine = (member: { readonly name: string; readonly value?: string }): string =>
   `${INDENT}${member.value === undefined ? member.name : `${member.name} = ${member.value}`},`
 
-const ORDER_BY_LESS: Readonly<Record<string, number>> = { true: -1, false: 1 }
-
-const orderOf = (less: boolean): number => Option.getOrElse(Option.fromNullishOr(ORDER_BY_LESS[String(less)]), () => 0)
-
-const compareNames = (left: { readonly name: string }, right: { readonly name: string }): number =>
-  left.name === right.name ? 0 : orderOf(left.name < right.name)
-
-const sortedMembers = (members: ReadonlyArray<{ readonly name: string }>) => [...members].sort(compareNames)
+const sortedMembers = sortByName
 
 const orderedMembersOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'enum' }) =>
   request.enumMemberOrder === 'preserve' ? item.members : sortedMembers(item.members)
@@ -221,7 +216,7 @@ const tagFooterOf = (request: ApiReportRequest, item: ApiItem): ReadonlyArray<st
 
 const namespaceLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'namespace' }): ReadonlyArray<string> => [
   `export declare namespace ${item.name} {`,
-  ...item.items.filter(visibleUnder(request)).flatMap((nested) => itemBlockOf(request)(nested).map((line) => `${INDENT}${line}`)),
+  ...sortByName(item.items.filter(visibleUnder(request))).flatMap((nested) => itemBlockOf(request)(nested).map((line) => `${INDENT}${line}`)),
   '}',
 ]
 

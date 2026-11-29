@@ -38,7 +38,7 @@ const routed = (source: PackageSource): Effect.Effect<Routed, CompilerRejected |
     )
   })
 
-export type AnalyseOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath: string; readonly tsdocConfiguration?: TSDocConfiguration }
+export type AnalyseOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath: string; readonly tsdocConfiguration?: TSDocConfiguration; readonly enumMemberOrder?: 'by-name' | 'preserve' }
 
 const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, mainEntryPointFilePath: '' }
 
@@ -50,7 +50,7 @@ export const analyseWith =
     const graph = yield* declarationGraph(declarations)
     const analysis: Analysis = {
       route,
-      model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration }),
+      model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration, enumMemberOrder: options.enumMemberOrder }),
       messages: yield* messagesOfGraphWith(options)(graph),
       declarations,
     }
