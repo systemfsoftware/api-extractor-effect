@@ -13,7 +13,6 @@ export type ApiReportRequest = {
   readonly tagsToReport?: { readonly [tag: string]: boolean }
   readonly includeForgottenExports?: boolean
   readonly warnings?: ReadonlyArray<ReportWarning>
-  readonly enumMemberOrder?: 'by-name' | 'preserve'
 }
 
 const PUBLIC_RANK = 3
@@ -176,12 +175,11 @@ const enumMemberLine = (member: { readonly name: string; readonly value?: string
 
 const sortedMembers = sortByName
 
-const orderedMembersOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'enum' }) =>
-  request.enumMemberOrder === 'preserve' ? item.members : sortedMembers(item.members)
+const orderedMembersOf = (item: ApiItem & { readonly kind: 'enum' }) => sortedMembers(item.members)
 
-const enumLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => [
+const enumLinesOf = (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => [
   `export declare ${item.const ? 'const ' : ''}enum ${item.name} {`,
-  ...orderedMembersOf(request)(item).map(enumMemberLine),
+  ...orderedMembersOf(item).map(enumMemberLine),
   '}',
 ]
 
@@ -227,7 +225,7 @@ const itemLinesOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArra
     Match.when({ kind: 'typeAlias' }, typeAliasLinesOf),
     Match.when({ kind: 'interface' }, interfaceLinesOf(request)),
     Match.when({ kind: 'class' }, classLinesOf(request)),
-    Match.when({ kind: 'enum' }, enumLinesOf(request)),
+    Match.when({ kind: 'enum' }, enumLinesOf),
     Match.when({ kind: 'namespace' }, namespaceLinesOf(request)),
     Match.exhaustive,
   )
