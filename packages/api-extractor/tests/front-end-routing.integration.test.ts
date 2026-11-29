@@ -1,4 +1,4 @@
-import { FrontEnd } from '@systemfsoftware/api-extractor'
+import { FrontEnd, Json } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
 import { jsonText } from './__fixtures__/json-text.js'
@@ -13,7 +13,7 @@ const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compiler
   Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, memory.layer, memoryPath)),
 )
 
-const packageOf = (manifest: object, sources: Record<string, string>) =>
+const packageOf = (manifest: Json.Json, sources: Record<string, string>) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path

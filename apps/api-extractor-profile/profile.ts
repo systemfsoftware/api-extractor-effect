@@ -44,7 +44,7 @@ interface Subject {
   readonly workspaceRoot: string
 }
 
-interface Timing {
+type Timing = {
   readonly coldMs: number
   readonly warmMedianMs: number
 }
@@ -253,12 +253,12 @@ const PHASES = [
 ] as const
 type Phase = (typeof PHASES)[number]
 
-interface Cleanliness {
+type Cleanliness = {
   readonly diagnostics: number
   readonly clean: boolean
 }
 
-interface PackageProfile {
+type PackageProfile = {
   readonly name: string
   readonly version: string
   readonly origin: Subject['origin']
@@ -274,7 +274,7 @@ interface PackageProfile {
   readonly phases: Readonly<Record<Phase, Timing>>
 }
 
-interface FrontEndOutcome {
+type FrontEndOutcome = {
   readonly route: 'FastPath' | 'Fallback' | 'refused'
   readonly outcome: string
   readonly items: number
@@ -407,7 +407,7 @@ const versionOf = (specifier: string) =>
     return manifest.version
   })
 
-interface Report {
+type Report = {
   readonly corpus: { readonly repository: string; readonly commit: string }
   readonly ownPackage: { readonly repository: string; readonly commit: string }
   readonly host: { readonly cpu: string; readonly cores: number; readonly platform: string; readonly node: string }

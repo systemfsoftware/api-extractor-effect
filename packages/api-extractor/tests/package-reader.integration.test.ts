@@ -1,4 +1,4 @@
-import { FrontEnd } from '@systemfsoftware/api-extractor'
+import { FrontEnd, Json } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
 import { jsonText } from './__fixtures__/json-text.js'
@@ -18,7 +18,7 @@ const writeSource = (root: string) =>
       yield* fileSystem.writeFileString(target, text)
     })
 
-const packageOf = (exports: object, sources: Record<string, string>) =>
+const packageOf = (exports: Json.Json, sources: Record<string, string>) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path

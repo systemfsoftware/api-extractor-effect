@@ -4,4 +4,4 @@ import { RuleCorpus, type RuleCorpus as RuleCorpusType } from './corpus.schema.j
 
 // The shipped corpus is repository source, checked by this package's tests, so a
 // corpus that does not decode is a defect; module load is where it surfaces.
-export const defaultCorpus: RuleCorpusType = Effect.runSync(Schema.decodeEffect(RuleCorpus)(corpusV1))
+export const defaultCorpus: RuleCorpusType = Effect.runSync(Schema.decodeUnknownEffect(RuleCorpus)(corpusV1))

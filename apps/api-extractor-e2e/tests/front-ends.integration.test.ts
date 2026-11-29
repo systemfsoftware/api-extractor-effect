@@ -1,5 +1,5 @@
 import { NodeServices } from '@effect/platform-node'
-import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
+import { ApiModel, FrontEnd, Json } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Match, Option, Path, Schema } from 'effect'
 import { jsonText } from './__fixtures__/json-text.js'
@@ -31,7 +31,7 @@ const manifestWith = (name: string, exports: Readonly<Record<string, string>>): 
     exports: Object.fromEntries(Object.entries(exports).map(([exportPath, source]) => [exportPath, { [SOURCE_CONDITION]: source }])),
   })
 
-const fallingBackPackage = (name: string, exports: Readonly<Record<string, string>>, files: Readonly<Record<string, string>>, tsconfig?: object) =>
+const fallingBackPackage = (name: string, exports: Readonly<Record<string, string>>, files: Readonly<Record<string, string>>, tsconfig?: Json.Json) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -47,7 +47,7 @@ const fallingBackPackage = (name: string, exports: Readonly<Record<string, strin
     return yield* FrontEnd.readPackage({ packageRoot: root })
   })
 
-const packageWith = (name: string, source: string, compilerOptions: object = {}) =>
+const packageWith = (name: string, source: string, compilerOptions: Readonly<Record<string, Json.Json>> = {}) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
