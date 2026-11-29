@@ -3,7 +3,7 @@ import { type BundledEntry, type RollupBundlerShape, RollupBundler } from './rol
 
 type RolldownFn = typeof import('rolldown').rolldown
 
-type DtsFn = typeof import('rolldown-plugin-dts').dts
+type DtsFn = typeof import('@systemfsoftware/rolldown-plugin-dts').dts
 
 type RolldownBundle = Awaited<ReturnType<RolldownFn>>
 
@@ -60,8 +60,8 @@ export const layer: Layer.Layer<RollupBundler, { readonly issue: string }> = Lay
       catch: (error) => ({ issue: `rolldown did not load: ${error instanceof Error ? error.message : "unknown error"}` }),
     })
     const dtsModule = yield* Effect.tryPromise({
-      try: () => import('rolldown-plugin-dts'),
-      catch: (error) => ({ issue: `rolldown-plugin-dts did not load: ${error instanceof Error ? error.message : "unknown error"}` }),
+      try: () => import('@systemfsoftware/rolldown-plugin-dts'),
+      catch: (error) => ({ issue: `@systemfsoftware/rolldown-plugin-dts did not load: ${error instanceof Error ? error.message : "unknown error"}` }),
     })
     return runBundles(rolldownModule.rolldown, dtsModule.dts)
   }),

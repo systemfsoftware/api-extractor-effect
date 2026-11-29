@@ -43,9 +43,8 @@ that gap.
 The owner ruling of 2026-11-28 puts the remaining lowering work in the org fork:
 `systemfsoftware/rolldown-plugin-dts`, published as `@systemfsoftware/rolldown-plugin-dts`. This
 repository adds no sentinel re-exports and never rewrites the lowered namespace; its
-`release-trimming.ts` only trims by release tag. U7 ships on `rolldown-plugin-dts` 0.30.2 behind the
-bundler adapter, so swapping to the fork's release is a one-line dependency change once it publishes
-(pnpm-release-management needs single-package support first). The memberless `export * as Ns` case
+`release-trimming.ts` only trims by release tag. U7 depends on the fork release
+`@systemfsoftware/rolldown-plugin-dts` 0.30.3 behind the bundler adapter. The memberless `export * as Ns` case
 (TS2304) gets no workaround: it belongs to the fork's lowering.
 
 ## What the probes established on rolldown-plugin-dts 0.30.2 / rolldown 1.3.3

@@ -32,14 +32,14 @@
     "mutation": "stryker run"
   },
   "dependencies": {
+    "@effect/platform-node": "catalog:",
     "@microsoft/tsdoc": "catalog:",
     "@microsoft/tsdoc-config": "0.18.3",
     "@systemfsoftware/effect-cell-types": "^12.2.4",
+    "@systemfsoftware/rolldown-plugin-dts": "0.30.3",
     "oxc-parser": "catalog:",
     "oxc-transform": "catalog:",
-    "rolldown": "1.3.3",
-    "rolldown-plugin-dts": "0.30.2",
-    "@effect/platform-node": "catalog:"
+    "rolldown": "1.3.3"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "catalog:",
