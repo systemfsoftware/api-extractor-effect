@@ -5,6 +5,7 @@ import { Arbitrary, Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Models, ProbeReport, type ProbeResult } from '../models.schema.ts'
 import { outputsOf } from '../outputs.ts'
+import { jsonText } from './__fixtures__/json-text.ts'
 
 interface Environment {
   readonly LC_ALL: string
@@ -64,7 +65,7 @@ const violations = ({ environment, expected, result }: ProbeRun): ReadonlyArray<
   if (result.cwd !== environment.cwd) {
     problems.push(`${environment.LC_ALL} resolved directory ${result.cwd} instead of ${environment.cwd}`)
   }
-  if (JSON.stringify(result.outputs) !== JSON.stringify(expected)) {
+  if (jsonText(result.outputs) !== jsonText(expected)) {
     problems.push(`${environment.LC_ALL} wrote different bytes than the host process`)
   }
   return problems
@@ -88,7 +89,7 @@ Feature('Locale-independent API model bytes')
             const probePath = yield* path.fromFileUrl(new URL('../probe.ts', import.meta.url))
             const environments = environmentsFor(elsewhere)
             const runs = yield* Effect.forEach(scope.sample, (models) => {
-              const input = JSON.stringify(models.map(ApiModel.encode))
+              const input = jsonText(models.map(ApiModel.encode))
               const expected = outputsOf(models)
               return Effect.forEach(
                 environments,

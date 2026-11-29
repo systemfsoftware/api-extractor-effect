@@ -4,8 +4,7 @@
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "stripInternal": true,
-    "isolatedDeclarations": true
+    "stripInternal": true
   },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"]

@@ -1,4 +1,4 @@
-import { Array as Arr, Order, Schema } from 'effect'
+import { Array as Arr, Cause, Exit, Order, Schema } from 'effect'
 import { canonicalKey, type Json } from '../canonical-json.schema.ts'
 import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.ts'
 
@@ -154,10 +154,22 @@ export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({
 })
 
 /** Decodes a JSON value (e.g. parsed JSON) into a model; rejects any other `schemaVersion`. */
-export const decodeApiModel: (input: Json) => ApiModel = Schema.decodeUnknownSync(ApiModel)
+export const decodeApiModel: (input: Json) => ApiModel = (input) =>
+  Exit.match(Schema.decodeUnknownExit(ApiModel)(input), {
+    onFailure: (cause) => {
+      throw Cause.squash(cause)
+    },
+    onSuccess: (model) => model,
+  })
 
 /** The model as a JSON value. */
-export const encodeApiModel: (model: ApiModel) => Json = Schema.encodeSync(ApiModel)
+export const encodeApiModel: (model: ApiModel) => Json = (model) =>
+  Exit.match(Schema.encodeExit(ApiModel)(model), {
+    onFailure: (cause) => {
+      throw Cause.squash(cause)
+    },
+    onSuccess: (encoded) => encoded,
+  })
 
 /** By name; items sharing a name (a value beside a type) by kind, then by content, so input order never shows. */
 const itemOrder: Order.Order<ApiItem> = Order.combineAll([

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { jsonText } from './json-text.ts'
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -87,8 +88,8 @@ export const upstreamPairs = (declarations: FrontEnd.Declarations): ReadonlyArra
   const root = mkdtempSync(join(tmpdir(), 'upstream-messages-'))
   try {
     symlinkSync(join(packageRoot, 'node_modules'), join(root, 'node_modules'), 'dir')
-    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: declarations.package.name, version: declarations.package.version }))
-    writeFileSync(join(root, 'tsconfig.json'), JSON.stringify(TSCONFIG))
+    writeFileSync(join(root, 'package.json'), jsonText({ name: declarations.package.name, version: declarations.package.version }))
+    writeFileSync(join(root, 'tsconfig.json'), jsonText(TSCONFIG))
     writtenFiles(root, declarations)
     return sortedPairs(runExtractor(root, declarations.entryPoints[0]?.declarationFile ?? 'index.d.ts'))
   } finally {

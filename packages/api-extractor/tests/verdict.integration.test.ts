@@ -1,7 +1,7 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { ApiModel, Verdict } from '@systemfsoftware/api-extractor'
 import { Array as Arr, Effect, Layer, Option, Result } from 'effect'
-import { decodeVerdict, effect, empty, functionItem, ref, signature, union, withEntryPoints, withExport } from './__fixtures__/surfaces.ts'
+import { decodeVerdict, effect, empty, functionItem, ref, rootedWith, signature, union, withEntryPoints, withExport } from './__fixtures__/surfaces.ts'
 
 type Model = ApiModel.ApiModel
 type Item = ApiModel.ApiItem
@@ -28,6 +28,15 @@ const ambiguous: Verdict.RuleCorpus = {
   rules: [...Verdict.defaultCorpus.rules, { ...first, rule_id: `${first.rule_id}-copy` }],
 }
 const sharedMatch = [first.match.kind, first.match.position ?? '*', first.match.channel ?? '*', first.match.direction ?? '*'].join('|')
+const unclassifiedId: Verdict.RuleCorpus = {
+  ...Verdict.defaultCorpus,
+  rules: [...Verdict.defaultCorpus.rules, { ...Verdict.UNCLASSIFIED, match: { kind: 'export-added', position: 'out' } }],
+}
+const untypedCorpus: Verdict.RuleCorpus = {
+  ...Verdict.defaultCorpus,
+  rules: Verdict.defaultCorpus.rules.filter((rule) => rule.match.kind !== 'type-changed'),
+}
+const named = (name: string, type: ReturnType<typeof ref>): Item => ({ kind: 'function', name, signatures: [signature([], type)] })
 
 Feature('The verdict cell judges two surfaces and refuses the ones it cannot')
   .withLayer(Layer.empty)
@@ -71,11 +80,13 @@ Feature('The verdict cell judges two surfaces and refuses the ones it cannot')
         Gherkin.Do.pipe(
           Given('a surface repeating a key and one keeping it distinct')('row', () => Effect.sync(() => row)),
           When('the verdict cell judges each in turn')('outcome', (scope) =>
-            Effect.flatMap(Effect.flip(Verdict.cell.run({ before: scope.row.repeated, after })), (repeated) =>
-              Effect.map(Verdict.cell.run({ before: scope.row.distinct, after }), (document) => ({
+            Effect.zipWith(
+              Effect.flip(Verdict.cell.run({ before: scope.row.repeated, after })),
+              Verdict.cell.run({ before: scope.row.distinct, after }),
+              (repeated, document) => ({
                 repeated,
                 distinct: Result.getOrThrow(decodeVerdict(document)),
-              })),
+              }),
             ),
           ),
           Then('the repeated surface is refused and the distinct one is judged')((scope, expect) =>
@@ -93,6 +104,59 @@ Feature('The verdict cell judges two surfaces and refuses the ones it cannot')
         ),
         Then('the corpus is refused naming the tie')((scope, expect) =>
           expect(scope.refusal).toMatchObject({ _tag: 'RuleCorpusRejected', ambiguities: [`two rules match ${sharedMatch}`] }),
+        ),
+      ),
+    )
+
+    scenario(
+      'a corpus rule taking the fallback id is refused',
+      Gherkin.Do.pipe(
+        Given('a corpus carrying a rule with the unclassified id')('surfaces', () => Effect.sync(() => ({ before, after, corpus: unclassifiedId }))),
+        When('the verdict cell judges the surfaces against it')('refusal', (scope) =>
+          Effect.flip(Verdict.cell.run({ before: scope.surfaces.before, after: scope.surfaces.after, corpus: scope.surfaces.corpus })),
+        ),
+        Then('the corpus is refused naming the reserved id')((scope, expect) =>
+          expect(scope.refusal).toMatchObject({
+            _tag: 'RuleCorpusRejected',
+            ambiguities: [`rule id ${Verdict.UNCLASSIFIED.rule_id} is reserved for unclassified changes`],
+          }),
+        ),
+      ),
+    )
+
+    scenario(
+      'a change the corpus has no rule for is major and named unclassified',
+      Gherkin.Do.pipe(
+        Given('a corpus without its type-changed rules and two surfaces whose returned error channel gains a tag')('surfaces', () =>
+          Effect.sync(() => ({ before, after, corpus: untypedCorpus })),
+        ),
+        When('the verdict cell judges them')('verdict', (scope) =>
+          Effect.map(Verdict.cell.run(scope.surfaces), (document) => Result.getOrThrow(decodeVerdict(document)))),
+        Then('the verdict is a major unclassified change at the widened channel')((scope, expect) =>
+          expect(scope.verdict).toMatchObject({
+            bump: 'major',
+            findings: [{ reason_code: 'UNCLASSIFIED_CHANGE', locations: ['.:target/signature[0]/returns/E'] }],
+          }),
+        ),
+      ),
+    )
+
+    scenario(
+      'a major change and a minor change together keep the higher bump',
+      Gherkin.Do.pipe(
+        Given('one surface dropping an export while gaining another')('surfaces', () =>
+          Effect.sync(() => ({
+            before: rootedWith(empty, [named('f', ref('A')), named('g', ref('B'))]),
+            after: rootedWith(empty, [named('g', ref('B')), named('h', ref('C'))]),
+          })),
+        ),
+        When('the verdict cell judges them')('verdict', (scope) =>
+          Effect.map(Verdict.cell.run(scope.surfaces), (document) => Result.getOrThrow(decodeVerdict(document)))),
+        Then('the verdict keeps the major bump and reports both changes')((scope, expect) =>
+          expect(scope.verdict).toMatchObject({
+            bump: 'major',
+            findings: [{ reason_code: 'EXPORT_ADDED' }, { reason_code: 'EXPORT_REMOVED' }],
+          }),
         ),
       ),
     )

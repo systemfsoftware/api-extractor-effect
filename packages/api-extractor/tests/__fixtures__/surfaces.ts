@@ -9,6 +9,8 @@ type EntryPoint = ApiModel.EntryPoint
 type TypeAliasItem = ApiModel.TypeAliasItem
 type Model = ApiModel.ApiModel
 
+export const extraTags = Schema.Array(Schema.String).check(Schema.isMaxLength(2))
+
 export const ref = (name: string, ...args: ReadonlyArray<TypeExpr>): TypeExpr => ({ kind: 'reference', name, args })
 export const never: TypeExpr = { kind: 'keyword', name: 'never' }
 export const voidType: TypeExpr = { kind: 'keyword', name: 'void' }

@@ -2,6 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Match, Option, Path } from 'effect'
+import { jsonText } from './__fixtures__/json-text.ts'
 
 const Feature = makeFeature({ it })
 
@@ -15,7 +16,7 @@ const STANDALONE_TSCONFIG = {
 const SOURCE_CONDITION = FrontEnd.FAMILY_SOURCE_CONDITION
 
 const manifestWith = (name: string, exports: Readonly<Record<string, string>>): string =>
-  JSON.stringify({
+  jsonText({
     name,
     version: '1.0.0',
     type: 'module',
@@ -33,7 +34,7 @@ const fallingBackPackage = (name: string, exports: Readonly<Record<string, strin
       Effect.andThen(fileSystem.makeDirectory(path.dirname(path.join(root, file)), { recursive: true }), fileSystem.writeFileString(path.join(root, file), text)))
     yield* Option.match(Option.fromNullishOr(tsconfig), {
       onNone: () => Effect.void,
-      onSome: (config) => fileSystem.writeFileString(path.join(root, 'tsconfig.json'), JSON.stringify(config)),
+      onSome: (config) => fileSystem.writeFileString(path.join(root, 'tsconfig.json'), jsonText(config)),
     })
     return yield* FrontEnd.readPackage({ packageRoot: root })
   })
@@ -44,10 +45,10 @@ const packageWith = (name: string, source: string, compilerOptions: object = {})
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: `front-ends-${name}-` })
     yield* fileSystem.makeDirectory(path.join(root, 'src'))
-    yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', exports: { '.': { [SOURCE_CONDITION]: './src/mod.ts' } } }))
+    yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText({ name, version: '1.0.0', type: 'module', exports: { '.': { [SOURCE_CONDITION]: './src/mod.ts' } } }))
     yield* fileSystem.writeFileString(
       path.join(root, 'tsconfig.json'),
-      JSON.stringify({ ...STANDALONE_TSCONFIG, compilerOptions: { ...STANDALONE_TSCONFIG.compilerOptions, ...compilerOptions } }),
+      jsonText({ ...STANDALONE_TSCONFIG, compilerOptions: { ...STANDALONE_TSCONFIG.compilerOptions, ...compilerOptions } }),
     )
     yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), source)
     return yield* FrontEnd.readPackage({ packageRoot: root })
@@ -69,7 +70,7 @@ const declaredTypeRootsPackage = fallingBackPackage(
   {
     'src/mod.ts': 'export const greeting: Greeting = { text: "hi" }\n',
     'types/greeting/index.d.ts': 'declare interface Greeting { readonly text: string }\n',
-    'types/greeting/package.json': JSON.stringify({ name: 'greeting', types: 'index.d.ts' }),
+    'types/greeting/package.json': jsonText({ name: 'greeting', types: 'index.d.ts' }),
   },
   { ...STANDALONE_TSCONFIG, compilerOptions: { ...STANDALONE_TSCONFIG.compilerOptions, types: ['greeting'], typeRoots: ['./types'] } },
 )
@@ -79,7 +80,7 @@ const nodeModulesTypesPackage = fallingBackPackage(
   { '.': './src/mod.ts' },
   {
     'src/mod.ts': 'export const greeting: Greeting = { text: "hi" }\n',
-    'node_modules/greeting/package.json': JSON.stringify({ name: 'greeting', version: '1.0.0', exports: { './globals': { types: './globals.d.ts' } } }),
+    'node_modules/greeting/package.json': jsonText({ name: 'greeting', version: '1.0.0', exports: { './globals': { types: './globals.d.ts' } } }),
     'node_modules/greeting/globals.d.ts': 'declare interface Greeting { readonly text: string }\n',
   },
   { ...STANDALONE_TSCONFIG, compilerOptions: { ...STANDALONE_TSCONFIG.compilerOptions, types: ['greeting/globals'] } },
@@ -91,10 +92,10 @@ const underNodeModulesPackage = Effect.gen(function* () {
   const parent = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'front-ends-under-node-modules-' })
   const packageRoot = path.join(parent, 'node_modules', 'installed')
   const files: Readonly<Record<string, string>> = {
-    'node_modules/greeting/package.json': JSON.stringify({ name: 'greeting', version: '1.0.0', exports: { './globals': { types: './globals.d.ts' } } }),
+    'node_modules/greeting/package.json': jsonText({ name: 'greeting', version: '1.0.0', exports: { './globals': { types: './globals.d.ts' } } }),
     'node_modules/greeting/globals.d.ts': 'declare interface Greeting { readonly text: string }\n',
     'node_modules/installed/package.json': manifestWith('installed', { '.': './src/mod.ts' }),
-    'node_modules/installed/tsconfig.json': JSON.stringify({ ...STANDALONE_TSCONFIG, compilerOptions: { ...STANDALONE_TSCONFIG.compilerOptions, types: ['greeting/globals'] } }),
+    'node_modules/installed/tsconfig.json': jsonText({ ...STANDALONE_TSCONFIG, compilerOptions: { ...STANDALONE_TSCONFIG.compilerOptions, types: ['greeting/globals'] } }),
     'node_modules/installed/src/mod.ts': 'export const greeting: Greeting = { text: "hi" }\n',
   }
   yield* Effect.forEach(Object.entries(files), ([file, text]) =>
@@ -166,7 +167,7 @@ const escapingEntryPackage = Effect.gen(function* () {
   yield* fileSystem.writeFileString(path.join(root, 'shared', 'mod.ts'), 'export const shared: number = 1\n')
   yield* fileSystem.writeFileString(path.join(root, 'package', 'src', 'mod.ts'), 'export const own: number = 1\n')
   yield* fileSystem.writeFileString(path.join(root, 'package', 'package.json'), manifestWith('escaping-entry', { '.': '../shared/mod.ts' }))
-  yield* fileSystem.writeFileString(path.join(root, 'package', 'tsconfig.json'), JSON.stringify(STANDALONE_TSCONFIG))
+  yield* fileSystem.writeFileString(path.join(root, 'package', 'tsconfig.json'), jsonText(STANDALONE_TSCONFIG))
   return yield* FrontEnd.readPackage({ packageRoot })
 })
 
@@ -219,9 +220,9 @@ const refusedThrough = (source: FrontEnd.PackageSource) =>
 const writtenInto = (source: FrontEnd.PackageSource, directory: string) =>
   Effect.flatMap(Path.Path, (path) => Effect.flatMap(FileSystem.FileSystem, (fileSystem) => fileSystem.exists(path.join(source.packageRoot, directory))))
 
-const thisPackage = Effect.gen(function* () {
+const isolatedFixture = Effect.gen(function* () {
   const path = yield* Path.Path
-  const root = yield* path.fromFileUrl(new URL('../../../packages/api-extractor', import.meta.url))
+  const root = yield* path.fromFileUrl(new URL('../../../packages/api-extractor/tests/__fixtures__/isolated-package', import.meta.url))
   return yield* FrontEnd.readPackage({ packageRoot: root })
 })
 
@@ -251,7 +252,7 @@ Feature('Both front-ends reduce a package to one model')
     scenario(
       'the fast path and the compiler fallback give the same model and messages, whatever the package tsconfig says about @internal, comments, declarationDir, type roots, types or included files, wherever the package is installed, and when a source or an entry point names a hand-written declaration file',
       Gherkin.Do.pipe(
-        Given('this isolatedDeclarations-clean package')('source', () => thisPackage),
+        Given('a committed isolatedDeclarations-clean fixture package')('source', () => isolatedFixture),
         Given('a package whose tsconfig strips @internal and which exports an @internal constant')('internal', () => internalExportPackage),
         Given('a package whose tsconfig removes comments and which exports a constant tagged @public')('removeComments', () => removeCommentsPackage),
         Given('a package whose tsconfig sends declarations to `declarationDir: "types"`')('declarationDir', () => declarationDirPackage),

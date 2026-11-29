@@ -10,6 +10,7 @@ import {
   never,
   parameter,
   ref,
+  rootedWith,
   signature,
   TARGET,
   union,
@@ -50,10 +51,19 @@ const object = (...members: ReadonlyArray<Member>): TypeExpr => ({ kind: 'object
 const enumItem = (...members: ReadonlyArray<string>): Item => ({ kind: 'enum', name: TARGET, const: false, members: members.map((name) => ({ name })) })
 const valuedEnum = (value: string, isConst = false): Item => ({ kind: 'enum', name: TARGET, const: isConst, members: [{ name: 'A', value }] })
 const variable = (constant: boolean, type: TypeExpr): Item => ({ kind: 'variable', name: TARGET, constant, type })
+const typeAlias = (type: TypeExpr): Item => ({ kind: 'typeAlias', name: TARGET, typeParameters: [], type })
 const returning = (type: TypeExpr) => functionItem(signature([], type))
 const taking = (type: TypeExpr) => functionItem(signature([parameter('self', type)], voidType))
 const callback = (...parameters: ReadonlyArray<Parameter>) => taking(fn(signature(parameters, voidType)))
 const layer = (requirements: TypeExpr) => returning(ref('Layer', ref('S'), never, requirements))
+const constrainedBy = (err: TypeExpr): Model =>
+  withEntryPoints(empty, [
+    {
+      path: '.',
+      items: [functionItem({ typeParameters: [{ name: 'T', constraint: ref('Err') }], parameters: [parameter('t', ref('T'))], returns: voidType })],
+      locals: [{ kind: 'typeAlias', name: 'Err', typeParameters: [], type: err }],
+    },
+  ])
 const restParameter: Parameter = { name: 'rest', type: ref('Arr'), optional: false, rest: true }
 const either = union([ref('A'), ref('B')])
 const channels = {
@@ -131,10 +141,13 @@ const rows: ReadonlyArray<Row> = [
   ['a base class becomes an implemented interface', classItem({ extends: [ref('Base')] }), classItem({ implements: [ref('Base')] }), 'major', 'HERITAGE_CHANGED'],
   ['an implemented interface is dropped', classItem({ implements: [ref('Iface')] }), classItem(), 'major', 'HERITAGE_CHANGED'],
   ['a type parameter is added', classItem(), classItem({ typeParameters: [{ name: 'T' }] }), 'major', 'TYPE_PARAMETERS_CHANGED'],
+  ['a type parameter constraint changes through a local alias', constrainedBy(ref('A')), constrainedBy(either), 'major', 'TYPE_PARAMETERS_CHANGED'],
   ['an enum member is removed', enumItem('A', 'B'), enumItem('A'), 'major', 'ENUM_MEMBER_REMOVED'],
   ['an enum member is added', enumItem('A'), enumItem('A', 'B'), 'minor', 'ENUM_MEMBER_ADDED'],
   ['an enum member value changes', valuedEnum('1'), valuedEnum('2'), 'major', 'ENUM_MEMBER_VALUE_CHANGED'],
   ['an enum becomes a const enum', valuedEnum('1'), valuedEnum('1', true), 'major', 'ENUM_CONST_CHANGED'],
+  ['a function export becomes a variable beside a same-name type', rootedWith(empty, [returning(ref('A')), typeAlias(ref('B'))]), rootedWith(empty, [variable(true, ref('A')), typeAlias(ref('B'))]), 'major', 'EXPORT_KIND_CHANGED'],
+  ['the type half of a value and a type sharing a name changes', rootedWith(empty, [returning(ref('A')), typeAlias(ref('B'))]), rootedWith(empty, [returning(ref('A')), typeAlias(ref('C'))]), 'major', 'TYPE_CHANGED'],
   ['a return type is replaced by an unrelated one', returning(ref('A')), returning(ref('B')), 'major', 'TYPE_CHANGED'],
   ['a return type widens', returning(ref('A')), returning(either), 'major', 'TYPE_WIDENED_IN_OUTPUT'],
   ['a return type narrows', returning(either), returning(ref('A')), 'minor', 'TYPE_NARROWED_IN_OUTPUT'],
