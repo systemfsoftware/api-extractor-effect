@@ -18,7 +18,7 @@ jobs:
   # A pull request runs the affected lint, typecheck and build, then attw; a Mergify queue draft and main run the
   # whole workspace and its tests. One job, so the runner and Nix setup are paid once.
   checks:
-    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@2d696dc8dca6bdfe13d0f1ff604cbd497dc3672a
+    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@792546a4de5952aa04713a07afffdaf3694e8553
     with:
       commitlint: false
       changeset: true
@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
             extra-substituters = https://nix.systemfsoftware.com
