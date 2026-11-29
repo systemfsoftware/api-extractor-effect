@@ -3,9 +3,9 @@
 [![npm](https://img.shields.io/npm/v/@systemfsoftware/api-extractor)](https://www.npmjs.com/package/@systemfsoftware/api-extractor)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/systemfsoftware/api-extractor-effect/blob/main/LICENSE)
 
-`@systemfsoftware/api-extractor` is an API Extractor for TypeScript packages that also judges the semver bump. It is the replacement for `@microsoft/api-extractor` when the public API is Effect: a new tagged error on a returned `Effect` is a major change, not an invisible edit to a signature string.
+`@systemfsoftware/api-extractor` reads a TypeScript package's public API and judges the semver bump. A new tagged error on a returned `Effect` is a major change, not an invisible edit to a signature string.
 
-It writes the same four files Microsoft's tool writes from an unchanged `api-extractor.json`: the `.api.md` report, the release-trimmed `.d.ts` rollups, the `.api.json` doc model and `tsdoc-metadata.json`. The same library compares two versions of the API and returns a verdict document.
+From an unchanged `api-extractor.json` it writes the `.api.md` report, the release-trimmed `.d.ts` rollups, the `.api.json` doc model and `tsdoc-metadata.json`. Those outputs are compared against `@microsoft/api-extractor`. The same library compares two versions of the API and returns a verdict document.
 
 ## Install
 
@@ -193,6 +193,4 @@ The config left `projectFolder` as `<lookup>`, and neither the package nor a par
 
 ## License
 
-Apache-2.0. The grant is [LICENSE](https://github.com/systemfsoftware/api-extractor-effect/blob/main/LICENSE). The upstream MIT notice for portions derived from `@microsoft/api-extractor` 7.59.1 is in [NOTICE](https://github.com/systemfsoftware/api-extractor-effect/blob/main/NOTICE).
-
-Releases published to npm through 0.2.0 are MIT.
+Apache-2.0. See [LICENSE](https://github.com/systemfsoftware/api-extractor-effect/blob/main/LICENSE).
