@@ -1,7 +1,7 @@
 # api-extractor-effect
 
 [![CI](https://img.shields.io/github/actions/workflow/status/systemfsoftware/api-extractor-effect/ci.yml?branch=main&label=CI)](https://github.com/systemfsoftware/api-extractor-effect/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 `@systemfsoftware/api-extractor` reads a TypeScript package's public API, writes the same four outputs as Microsoft's API Extractor from an unchanged `api-extractor.json`, compares two versions of the API, and tells you the semver bump the change needs. It understands Effect: adding a tagged error to the `E` channel of a function that returns an `Effect` is a major bump, because callers must now handle the new error. Every output is byte-identical across locales, time zones and hosts.
 
@@ -180,4 +180,4 @@ Development setup and checks: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The behaviour is checked against `@microsoft/api-extractor` 7.59.1, whose notice is reproduced in the same file.
+Apache-2.0. See [LICENSE](LICENSE). The behaviour is checked against `@microsoft/api-extractor` 7.59.1, whose MIT notice is reproduced in [NOTICE](NOTICE).

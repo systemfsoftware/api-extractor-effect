@@ -25,9 +25,9 @@ nix develop --command pnpm --filter api-extractor-profile profile <systemfsoftwa
 
 ## Provenance
 
-This repository is MIT-licensed. The behaviour oracle is `@microsoft/api-extractor`
+This repository is Apache-2.0-licensed. The behaviour oracle is `@microsoft/api-extractor`
 7.59.1 (`microsoft/rushstack` `apps/api-extractor` at
 `bc4cd29cc4984cef267437565bf681582948285e`), whose MIT notice is reproduced in
-[`LICENSE`](LICENSE). A file derived from upstream, or from systemfsoftware PR #552,
+[`NOTICE`](NOTICE). A file derived from upstream, or from systemfsoftware PR #552,
 names its origin (repository, path and commit) in a header comment. No file in the
 current tree is derived from either.
