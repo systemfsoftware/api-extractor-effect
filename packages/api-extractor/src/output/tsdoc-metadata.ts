@@ -1,4 +1,5 @@
-import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import { type Result } from 'effect'
+import { canonicalJson, type CanonicalJsonRejected, type Json } from '../canonical-json.schema.js'
 import { ENGINE } from '../version.js'
 
 const TSDOC_VERSION = '0.12'
@@ -13,4 +14,4 @@ export const tsdocMetadataJson = (): Json => ({
   toolPackages: [toolPackageJson()],
 })
 
-export const formatTsdocMetadata = (): string => canonicalJson(tsdocMetadataJson())
+export const formatTsdocMetadata = (): Result.Result<string, CanonicalJsonRejected> => canonicalJson(tsdocMetadataJson())

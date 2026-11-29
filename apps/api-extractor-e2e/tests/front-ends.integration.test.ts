@@ -1,7 +1,7 @@
 import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, FileSystem, Layer, Match, Option, Path } from 'effect'
+import { Effect, FileSystem, Layer, Match, Option, Path, Schema } from 'effect'
 import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
@@ -17,6 +17,11 @@ const STANDALONE_TSCONFIG = {
 }
 
 const SOURCE_CONDITION = FrontEnd.FAMILY_SOURCE_CONDITION
+
+const roundTripped = (model: ApiModel.ApiModel): ApiModel.ApiModel =>
+  Effect.runSync(
+    Effect.flatMap(Schema.encodeEffect(ApiModel.ApiModelFromJsonText)(model), (text) => Schema.decodeEffect(ApiModel.ApiModelFromJsonText)(text)),
+  )
 
 const manifestWith = (name: string, exports: Readonly<Record<string, string>>): string =>
   jsonText({
@@ -244,7 +249,7 @@ const analysedThrough = <E, Id>(emitter: Effect.Effect<FrontEnd.DeclarationEmitt
     const declarations = yield* (yield* emitter).emit(source)
     const model = yield* FrontEnd.buildModel({ ...declarations, producer: 'one producer' })
     return {
-      bytes: ApiModel.serialise(model),
+      bytes: yield* ApiModel.serialise(model),
       exports: model.entryPoints.flatMap((entry) => entry.items.map((item) => item.name)),
       messages: yield* FrontEnd.resolveMessages(declarations),
       files: declarations.files.map((file) => file.path),
@@ -587,7 +592,7 @@ Feature('Analysing a package into one model')
             producer: scope.analysis.model.producer.declarations,
             entryPoints: scope.analysis.model.entryPoints.map((entry) => entry.path),
             exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
-            decoded: ApiModel.decode(ApiModel.encode(scope.analysis.model)),
+            decoded: roundTripped(scope.analysis.model),
           }).toEqual({
             route: 'Fallback',
             producer: FrontEnd.TYPESCRIPT_PRODUCER,

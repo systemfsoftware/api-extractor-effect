@@ -1,55 +1,14 @@
 import { Match, Predicate, Schema, SchemaTransformation } from 'effect'
+import { canonicalJsonTextOf } from '../canonical-json.schema.js'
+import { ExportConditions, ExportExcluded, ExportFallbacks, ExportPath, ExportTarget } from './export-target.schema.js'
 
+/** npm's own `exports` grammar: a path, `null`, an ordered fallback list, or a condition map. */
 type EncodedConditions = { readonly [condition: string]: EncodedExportTarget }
 
-export type EncodedExportTarget = string | null | ReadonlyArray<EncodedExportTarget> | EncodedConditions
+type EncodedExportTarget = string | null | ReadonlyArray<EncodedExportTarget> | EncodedConditions
 
 const EncodedExportTarget: Schema.Codec<EncodedExportTarget> = Schema.suspend((): Schema.Codec<EncodedExportTarget> =>
   Schema.Union([Schema.String, Schema.Null, Schema.Array(EncodedExportTarget), Schema.Record(Schema.String, EncodedExportTarget)]),
-).annotate({ recursionBudget: { maxDepth: 6, depthSize: 'small' } })
-
-const PathTag = { _tag: 'Path' } as const
-type PathTag = typeof PathTag
-
-const ConditionsTag = { _tag: 'Conditions' } as const
-type ConditionsTag = typeof ConditionsTag
-
-const FallbacksTag = { _tag: 'Fallbacks' } as const
-type FallbacksTag = typeof FallbacksTag
-
-const ExcludedTag = { _tag: 'Excluded' } as const
-type ExcludedTag = typeof ExcludedTag
-
-interface ExportPath extends PathTag {
-  readonly path: string
-}
-
-interface ExportConditions extends ConditionsTag {
-  readonly conditions: { readonly [condition: string]: ExportTarget }
-}
-
-interface ExportFallbacks extends FallbacksTag {
-  readonly targets: ReadonlyArray<ExportTarget>
-}
-
-interface ExportExcluded extends ExcludedTag {}
-
-export type ExportTarget = ExportPath | ExportConditions | ExportFallbacks | ExportExcluded
-
-const ExportPath: Schema.Codec<ExportPath> = Schema.TaggedStruct('Path', { path: Schema.String })
-
-const ExportExcluded: Schema.Codec<ExportExcluded> = Schema.TaggedStruct('Excluded', {})
-
-const ExportConditions: Schema.Codec<ExportConditions> = Schema.suspend((): Schema.Codec<ExportConditions> =>
-  Schema.TaggedStruct('Conditions', { conditions: Schema.Record(Schema.String, ExportTarget) }),
-)
-
-const ExportFallbacks: Schema.Codec<ExportFallbacks> = Schema.suspend((): Schema.Codec<ExportFallbacks> =>
-  Schema.TaggedStruct('Fallbacks', { targets: Schema.Array(ExportTarget) }),
-)
-
-export const ExportTarget: Schema.Codec<ExportTarget> = Schema.suspend((): Schema.Codec<ExportTarget> =>
-  Schema.Union([ExportPath, ExportConditions, ExportFallbacks, ExportExcluded]),
 ).annotate({ recursionBudget: { maxDepth: 6, depthSize: 'small' } })
 
 const isEncodedArray = (target: EncodedExportTarget): target is ReadonlyArray<EncodedExportTarget> => Array.isArray(target)
@@ -82,19 +41,30 @@ function encodedOf(target: ExportTarget): EncodedExportTarget {
   )
 }
 
-export const ExportTargetCodec: Schema.Codec<ExportTarget, EncodedExportTarget> = EncodedExportTarget.pipe(
+/**
+ * npm `exports` → `ExportTarget`: decode reads any key order, encode writes the
+ * grammar back. The condition map keeps its declared order; the front-end asks
+ * for one named condition rather than npm's first-match resolution, so the
+ * domain does not model that order.
+ */
+export const ExportTargetFromPackageExports: Schema.Codec<ExportTarget, EncodedExportTarget> = EncodedExportTarget.pipe(
   Schema.decodeTo(ExportTarget, SchemaTransformation.transform<ExportTarget, EncodedExportTarget>({ decode: exportTargetOf, encode: encodedOf })),
 )
 
 type PackageManifestFields = {
   readonly name: Schema.String
   readonly version: Schema.String
-  readonly exports: Schema.optionalKey<Schema.Union<readonly [Schema.String, Schema.$Record<Schema.String, typeof ExportTargetCodec>]>>
+  readonly exports: Schema.optionalKey<Schema.Union<readonly [Schema.String, Schema.$Record<Schema.String, typeof ExportTargetFromPackageExports>]>>
 }
 
 export const PackageManifest: Schema.Struct<PackageManifestFields> = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
-  exports: Schema.optionalKey(Schema.Union([Schema.String, Schema.Record(Schema.String, ExportTargetCodec)])),
+  exports: Schema.optionalKey(Schema.Union([Schema.String, Schema.Record(Schema.String, ExportTargetFromPackageExports)])),
 })
 export type PackageManifest = typeof PackageManifest.Type
+
+export type PackageManifestFromJsonText = Schema.Codec<PackageManifest, string>
+
+/** package.json's encoding: decode accepts any key order, encode writes canonical bytes. */
+export const PackageManifestFromJsonText: PackageManifestFromJsonText = canonicalJsonTextOf(PackageManifest)

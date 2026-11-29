@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Layer, Option, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { NodeServices, NodeRuntime } from '@effect/platform-node'
-import { canonicalJson } from './canonical-json.schema.js'
+import { canonicalJson, type CanonicalJsonRejected } from './canonical-json.schema.js'
 import { layer as declarationParserLayer } from './front-end/oxc-declaration-parser.js'
 import { layer as isolatedEmitterLayer } from './front-end/oxc-isolated-emitter.js'
 import { layer as compilerEmitterLayer } from './front-end/typescript-declaration-emitter.js'
@@ -84,7 +84,7 @@ const parsedArguments = (argv: ReadonlyArray<string>): ParsedArguments => {
   return { command, folder: folderOf(command)(positionals), configFile: configFileOf(argv), local: argv.includes('--local') }
 }
 
-const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
+const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, PlatformError | CanonicalJsonRejected, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const file = path.join(folder, CONFIG_FILE_NAME)
@@ -95,7 +95,8 @@ const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, Pl
         process.exitCode = 1
       })
     }
-    yield* fileSystem.writeFileString(file, `${canonicalJson(DEFAULT_CONFIG)}\n`)
+    const text = yield* Effect.fromResult(canonicalJson(DEFAULT_CONFIG))
+    yield* fileSystem.writeFileString(file, text)
     yield* Effect.sync(() => process.stdout.write(`Writing configuration file: ${file}\n`))
   })
 

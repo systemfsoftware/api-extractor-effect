@@ -1,5 +1,4 @@
-import { Result, Schema } from 'effect'
+import { Json } from '@systemfsoftware/api-extractor'
+import { Result } from 'effect'
 
-const codec = Schema.fromJsonString(Schema.Unknown)
-
-export const jsonText = (value: object): string => Result.getOrThrow(Schema.encodeResult(codec)(value))
+export const jsonText = (value: object): string => Result.getOrThrow(Json.canonicalJson(value))

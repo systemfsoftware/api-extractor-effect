@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Function as Fn, Match, Option, Path, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
+import { JsonFromJsonText } from '../canonical-json.schema.js'
 import { isAbsent } from '../front-end/package-file.js'
 import { type JsonObject, isJsonObject } from './config-merge.js'
 import { ConfigRejected } from './extraction-input-error.schema.js'
@@ -11,7 +12,7 @@ export const rejected: {
   (issue: string): (configFile: string) => ConfigRejected
 } = Fn.dual(2, (configFile: string, issue: string): ConfigRejected => new ConfigRejected({ configFile, issue }))
 
-const jsonTextCodec = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))
+const jsonTextCodec = Schema.decodeEffect(JsonFromJsonText)
 
 const parseJson = (configFile: string, text: string): Effect.Effect<JsonObject, ConfigRejected> =>
   jsonTextCodec(text).pipe(

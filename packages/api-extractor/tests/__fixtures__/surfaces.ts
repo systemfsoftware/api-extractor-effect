@@ -94,7 +94,7 @@ export const empty: Model = rooted({
   entryPoints: [],
 })
 
-export const decodeVerdict = (document: string) => Schema.decodeResult(Schema.fromJsonString(Verdict.Verdict))(document)
+export const decodeVerdict = (document: string) => Schema.decodeResult(Verdict.VerdictFromJsonText)(document)
 
 export const rootedWith: {
   (model: Model, items: ReadonlyArray<ApiItem>, locals?: ReadonlyArray<TypeAliasItem>): Model
