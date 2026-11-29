@@ -1,6 +1,6 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { ApiModel } from '@systemfsoftware/api-extractor'
-import { Arbitrary, Effect, Layer, Schema } from 'effect'
+import { ApiModel, Json } from '@systemfsoftware/api-extractor'
+import { Arbitrary, Effect, Layer, Result, Schema } from 'effect'
 import { empty, functionItem, ref, rootedWith, signature } from './__fixtures__/surfaces.js'
 
 type Model = ApiModel.ApiModel
@@ -87,6 +87,21 @@ Feature('The serialised model is a canonical, versioned form of the surface')
         ),
         When('each model is serialised to canonical bytes')('bytes', (scope) => bytePairs(scope.models.left, scope.models.right)),
         Then('the two byte strings are equal')((scope, expect) => expect(scope.bytes.left).toBe(scope.bytes.right)),
+      ),
+    )
+
+    scenario(
+      'a JSON object written with its keys in either order gives the same canonical text',
+      Gherkin.Do.pipe(
+        Given('one nested object built with its keys in opposite orders')('objects', () =>
+          Effect.sync(() => ({ left: { b: 1, a: { d: true, c: null } }, right: { a: { c: null, d: true }, b: 1 } })),
+        ),
+        When('each is written as canonical JSON')('texts', (scope) =>
+          Effect.sync(() => ({ left: Json.canonicalJson(scope.objects.left), right: Json.canonicalJson(scope.objects.right) })),
+        ),
+        Then('both texts list the keys in code-unit order')((scope, expect) =>
+          expect([scope.texts.left, scope.texts.right]).toEqual([0, 1].map(() => Result.succeed('{\n  "a": {\n    "c": null,\n    "d": true\n  },\n  "b": 1\n}\n'))),
+        ),
       ),
     )
 

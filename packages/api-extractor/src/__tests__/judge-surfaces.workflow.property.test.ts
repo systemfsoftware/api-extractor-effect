@@ -1,6 +1,6 @@
 import { describe } from '@systemfsoftware/vitest'
 import { Result } from 'effect'
-import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import { canonicalKey, type Json } from '../canonical-json.schema.js'
 import { judgeSurfaces } from '../judge-surfaces.workflow.js'
 import type { ApiItem, ApiModel } from '../model/api-model.schema.js'
 import type { TypeExpr } from '../model/type-expr.schema.js'
@@ -37,7 +37,7 @@ const located = (result: Judged) =>
     ? { bump: result.success.bump, findings: result.success.findings.map((finding) => [finding.reason_code, finding.locations]) }
     : { refused: result.failure.ambiguities }
 
-const same = (left: Json, right: Json): boolean => canonicalJson(left) === canonicalJson(right)
+const same = (left: Json, right: Json): boolean => canonicalKey(left) === canonicalKey(right)
 const verdict = (bump: Bump, ...findings: ReadonlyArray<readonly [string, ReadonlyArray<string>]>) => ({ bump, findings })
 
 const surface = (item: ApiItem): ApiModel => rootedWith(empty, [item])
