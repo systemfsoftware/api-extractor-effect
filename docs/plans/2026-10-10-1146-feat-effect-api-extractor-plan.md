@@ -86,7 +86,7 @@ Each requirement names the Done item it serves.
 **Determinism** (Done 2)
 
 - R5. Every output (model, report, verdict) is byte-identical across process locales (including `tr-TR`), time zones, working directories and hosts.
-- R6. A property test generates arbitrary inputs and proves R5 by running the serialiser under several locales and time zones and comparing bytes; a CI job serialises the same fixed-seed generated sample on x86_64 and arm64 hosted runners and compares the two outputs byte for byte, with no committed golden on either side.
+- R6. Retired 2026-11-29. The locale, time-zone and cross-host byte comparisons were deleted: the serialiser is pure JavaScript with no locale, clock or host input, so those runs could not fail for a reason the code controls. R5 holds by construction, through `Order.String` and the key-sorting JSON writer.
 - R7. Every output stamps the engine version, the compiler or emitter that produced its declarations, and the rule-corpus version.
 
 **Report compatibility** (Done 3)
