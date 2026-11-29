@@ -104,3 +104,12 @@ export const rootedWith: {
   (model: Model, items: ReadonlyArray<ApiItem>, locals: ReadonlyArray<TypeAliasItem> = []): Model =>
     withEntryPoints(model, [...model.entryPoints.filter((entry) => entry.path !== '.'), { path: '.', items, locals }]),
 )
+
+export const Relation = Schema.Literals(['equal', 'superset', 'subset', 'incomparable'])
+export type Relation = typeof Relation.Type
+
+export const Placement = Schema.Literals(['output', 'input', 'callback'])
+export type Placement = typeof Placement.Type
+
+export const tagDraw = Schema.Tuple([Relation, Schema.Array(Schema.String), Schema.Array(Schema.String), Placement])
+export type TagDraw = typeof tagDraw.Type
