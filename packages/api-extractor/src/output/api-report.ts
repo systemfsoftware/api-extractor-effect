@@ -124,14 +124,14 @@ const memberLinesOf = (member: Member): ReadonlyArray<string> =>
   )
 
 const functionLinesOf = (item: ApiItem & { readonly kind: 'function' }): ReadonlyArray<string> =>
-  item.signatures.map((signature) => `export declare function ${signatureOf(signature, item.name)};`)
+  item.signatures.map((signature) => `export function ${signatureOf(signature, item.name)};`)
 
 const variableLinesOf = (item: ApiItem & { readonly kind: 'variable' }): ReadonlyArray<string> => [
-  `export declare ${item.constant ? 'const' : 'let'} ${item.name}: ${typeText(item.type)};`,
+  `export ${item.constant ? 'const' : 'let'} ${item.name}: ${typeText(item.type)};`,
 ]
 
 const typeAliasLinesOf = (item: ApiItem & { readonly kind: 'typeAlias' }): ReadonlyArray<string> => [
-  `export declare type ${item.name}${typeParametersOf(item.typeParameters)} = ${typeText(item.type)};`,
+  `export type ${item.name}${typeParametersOf(item.typeParameters)} = ${typeText(item.type)};`,
 ]
 
 const extendsListOf = (items: ReadonlyArray<TypeExpr>): string => (items.length === 0 ? '' : ` extends ${items.map(typeText).join(', ')}`)
@@ -151,6 +151,7 @@ const membersBodyOf = (request: ApiReportRequest) => (itemName: string) => (memb
   sortByKey(memberSortName)(members.filter(memberVisible(request)))
     .flatMap((member) => [
       ...warningLinesFor(request)(memberWarningName(itemName)(member)).map((line) => `${INDENT}${line}`),
+      ...memberFooterOf(request, member).map((line) => `${INDENT}${line}`),
       ...memberLinesOf(member).map((line) => `${INDENT}${line}`),
     ])
 
@@ -165,58 +166,107 @@ const abstractPrefix = (item: { readonly abstract: boolean }): string => suffixW
 const implementsListOf = (items: ReadonlyArray<TypeExpr>): string => (items.length === 0 ? '' : ` implements ${items.map(typeText).join(', ')}`)
 
 const classLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem & { readonly kind: 'class' }): ReadonlyArray<string> => [
-  `export declare${abstractPrefix(item)} class ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)}${implementsListOf(item.implements)} {`,
+  `export${abstractPrefix(item)} class ${item.name}${typeParametersOf(item.typeParameters)}${extendsListOf(item.extends)}${implementsListOf(item.implements)} {`,
   ...membersBodyOf(request)(qualifiedName)(item.members),
   '}',
 ]
 
-const enumMemberLine = (member: { readonly name: string; readonly value?: string }): string =>
-  `${INDENT}${member.value === undefined ? member.name : `${member.name} = ${member.value}`},`
+const enumMemberLine = (member: { readonly name: string; readonly value?: string }) => (separator: string): string =>
+  `${INDENT}${member.value === undefined ? member.name : `${member.name} = ${member.value}`}${separator}`
 
 const sortedMembers = sortByName
 
 const orderedMembersOf = (item: ApiItem & { readonly kind: 'enum' }) => sortedMembers(item.members)
 
-const enumLinesOf = (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => [
-  `export declare ${item.const ? 'const ' : ''}enum ${item.name} {`,
-  ...orderedMembersOf(item).map(enumMemberLine),
-  '}',
-]
+const enumLinesOf = (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => {
+  const members = orderedMembersOf(item)
+  return [
+    `export ${item.const ? 'const ' : ''}enum ${item.name} {`,
+    ...members.flatMap((member, index) => [
+      '    // (undocumented)',
+      enumMemberLine(member)(index === members.length - 1 ? '' : ','),
+    ]),
+    '}',
+  ]
+}
 
-const releaseTagPart = (item: { readonly releaseTag?: string }): ReadonlyArray<string> =>
-  Option.toArray(Option.filter(Option.fromNullishOr(TAG_NAMES[item.releaseTag ?? 'none']), (name) => name !== ''))
+const normalizedTag = (tag: string): string => (tag === 'none' ? 'public' : tag)
 
-type ItemDocsCarrier = { readonly docs?: NonNullable<ApiItem['docs']> }
+const effectiveTag = (item: { readonly releaseTag?: string }): string =>
+  normalizedTag(Option.getOrElse(Option.fromNullishOr(item.releaseTag), () => 'public'))
 
-const undocumentedPart = (item: ItemDocsCarrier): ReadonlyArray<string> => (item.docs === undefined ? ['(undocumented)'] : [])
+const publicTagOmitted = (omitPublic: boolean, tag: string): boolean => omitPublic && tag === 'public'
+
+const tagNameOf = (tag: string): string => TAG_NAMES[tag] ?? '@public'
+
+const releaseTagPart = (item: { readonly releaseTag?: string }, omitPublic: boolean): ReadonlyArray<string> => {
+  const tag = effectiveTag(item)
+  return publicTagOmitted(omitPublic, tag) ? [] : [tagNameOf(tag)]
+}
+
+type FooterCarrier = { readonly releaseTag?: string; readonly docs?: NonNullable<ApiItem['docs']> }
+
+type Sized = { readonly length: number }
+
+const docsParts = (docs: NonNullable<ApiItem['docs']>): ReadonlyArray<Sized> => [docs.summary, docs.remarks, docs.params, docs.returns, docs.deprecated]
+
+const docsEmpty = (docs: NonNullable<ApiItem['docs']>): boolean => docsParts(docs).every((part) => part.length === 0)
+
+const docsMissing = (item: FooterCarrier): boolean => item.docs === undefined || docsEmpty(item.docs)
+
+const undocumentedPart = (item: FooterCarrier): ReadonlyArray<string> => (docsMissing(item) ? ['(undocumented)'] : [])
 
 const deprecatedReported = (request: ApiReportRequest): boolean =>
   Option.exists(Option.fromNullishOr(request.tagsToReport), (tags) => tags['@deprecated'] === true)
 
-const deprecatedDocsOf = (item: ItemDocsCarrier): Option.Option<ReadonlyArray<string>> =>
+const deprecatedDocsOf = (item: FooterCarrier): Option.Option<ReadonlyArray<string>> =>
   Option.map(Option.fromNullishOr(item.docs), (docs) => docs.deprecated)
 
-const showsDeprecated = (request: ApiReportRequest) => (docs: Option.Option<ReadonlyArray<string>>): boolean =>
-  deprecatedReported(request) && Option.exists(docs, (lines) => lines.length > 0)
+const deprecatedShown = (request: ApiReportRequest, item: FooterCarrier): boolean =>
+  Option.exists(deprecatedDocsOf(item), (lines) => deprecatedReported(request) && lines.length > 0)
 
-const deprecatedPart = (request: ApiReportRequest, item: ItemDocsCarrier): ReadonlyArray<string> =>
-  showsDeprecated(request)(deprecatedDocsOf(item)) ? ['@deprecated'] : []
+const deprecatedLabel = (shown: boolean): ReadonlyArray<string> => (shown ? ['@deprecated'] : [])
+
+const deprecatedPart = (request: ApiReportRequest, item: FooterCarrier): ReadonlyArray<string> =>
+  deprecatedLabel(deprecatedShown(request, item))
 
 const commentLine = (parts: ReadonlyArray<string>): ReadonlyArray<string> => (parts.length === 0 ? [] : [`// ${parts.join(' ')}`])
 
-const footerPartsOf = (request: ApiReportRequest, item: ApiItem): ReadonlyArray<string> => [
-  ...releaseTagPart(item),
+const footerPartsOf = (request: ApiReportRequest, item: FooterCarrier, omitPublic: boolean): ReadonlyArray<string> => [
+  ...releaseTagPart(item, omitPublic),
   ...deprecatedPart(request, item),
   ...undocumentedPart(item),
 ]
 
-const tagFooterOf = (request: ApiReportRequest, item: ApiItem): ReadonlyArray<string> => commentLine(footerPartsOf(request, item))
+const tagFooterOf = (request: ApiReportRequest, item: FooterCarrier): ReadonlyArray<string> => commentLine(footerPartsOf(request, item, false))
+
+const memberFooterOf = (request: ApiReportRequest, member: FooterCarrier): ReadonlyArray<string> => commentLine(footerPartsOf(request, member, true))
 
 const namespaceLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem & { readonly kind: 'namespace' }): ReadonlyArray<string> => [
-  `export declare namespace ${item.name} {`,
-  ...sortByName(item.items.filter(visibleUnder(request))).flatMap((nested) => itemBlockOf(request)(`${qualifiedName}.${nested.name}`)(nested).map((line) => `${INDENT}${line}`)),
+  `export namespace ${item.name} {`,
+  ...sortByName(item.items.filter(visibleUnder(request))).flatMap((nested) => namespaceItemBlockOf(request)(`${qualifiedName}.${nested.name}`)(nested)),
   '}',
 ]
+
+const variableKeywordOf = (item: ApiItem & { readonly kind: 'variable' }): string => (item.constant ? 'const' : 'let')
+
+const footerSuffixOf = (footer: ReadonlyArray<string>): string =>
+  Option.match(Option.fromNullishOr(footer[0]), { onNone: () => '', onSome: (line) => ` ${line}` })
+
+const namespaceVariableBlockOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem & { readonly kind: 'variable' }): ReadonlyArray<string> => {
+  const footer = memberFooterOf(request, item)
+  return [
+    ...warningLinesFor(request)(qualifiedName).map((line) => `${INDENT}${line}`),
+    `${INDENT}${variableKeywordOf(item)}${footerSuffixOf(footer)}`,
+    `${INDENT}${item.name}: ${typeText(item.type)};`,
+  ]
+}
+
+const namespaceItemBlockOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem): ReadonlyArray<string> =>
+  Match.value(item).pipe(
+    Match.when({ kind: 'variable' }, namespaceVariableBlockOf(request)(qualifiedName)),
+    Match.orElse(() => itemBlockOf(request)(qualifiedName)(item).map((line) => `${INDENT}${line}`)),
+  )
 
 const itemLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (item: ApiItem): ReadonlyArray<string> =>
   Match.value(item).pipe(
@@ -258,16 +308,31 @@ const localLinesOf = (alias: { readonly name: string; readonly typeParameters: R
 const forgottenLinesOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<string> =>
   request.includeForgottenExports === true ? entry.locals.flatMap((alias) => [...localLinesOf(alias), '']) : []
 
-const itemLinesBlockOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> => [
-  ...warningLinesFor(request)(item.name),
-  ...tagFooterOf(request, item),
-  ...itemLinesOf(request)(item.name)(item),
-  '',
-]
+const warningBlockOf = (request: ApiReportRequest) => (qualifiedName: string): ReadonlyArray<string> => {
+  const warnings = warningLinesFor(request)(qualifiedName)
+  return warnings.length === 0 ? [] : [...warnings, '//']
+}
+
+const itemLinesBlockOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> => {
+  const warnings = warningBlockOf(request)(item.name)
+  if (item.kind === 'function') {
+    return item.signatures.flatMap((signature) => [
+      ...warnings,
+      ...tagFooterOf(request, item),
+      `export function ${signatureOf(signature, item.name)};`,
+      '',
+    ])
+  }
+  return [...warnings, ...tagFooterOf(request, item), ...itemLinesOf(request)(item.name)(item), '']
+}
+
+const PACKAGE_DOCUMENTATION_FOOTER = '// (No @packageDocumentation comment for this package)'
 
 const bodyOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<string> => [
-  ...entry.items.filter(visibleUnder(request)).flatMap(itemLinesBlockOf(request)),
+  ...sortByName(entry.items.filter(visibleUnder(request))).flatMap(itemLinesBlockOf(request)),
   ...forgottenLinesOf(request)(entry),
+  PACKAGE_DOCUMENTATION_FOOTER,
+  '',
 ]
 
 const headerOf = (request: ApiReportRequest): ReadonlyArray<string> => [

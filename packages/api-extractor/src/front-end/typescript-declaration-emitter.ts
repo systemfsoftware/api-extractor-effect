@@ -114,6 +114,33 @@ const missingEntryDiagnostic = (declarationFile: string): Diagnostic => ({
   message: 'the compiler emitted no declaration for this entry point',
 })
 
+const maxFileBytes = 255
+
+const tooLongNameDiagnostic = (file: string): Diagnostic => ({
+  _tag: 'Note',
+  message: `error TS5033: File name '${file.slice(-12)}' is too long for this filesystem.`,
+})
+
+const declarationNameOf = (file: string): string => {
+  const name = file.slice(file.lastIndexOf('/') + 1)
+  return name.endsWith('.ts') ? `${name.slice(0, -3)}.d.ts` : name
+}
+
+const tooLongDeclarationName = (file: string): boolean => new TextEncoder().encode(declarationNameOf(file)).length > maxFileBytes
+
+const tooLongSourceNameOf = (fileNames: ReadonlyArray<string>): Option.Option<string> =>
+  Option.map(Arr.findFirst(fileNames, tooLongDeclarationName), declarationNameOf)
+
+const configMissing = (source: PackageSource, hasConfig: boolean): boolean => source.compilerOverride === undefined && !hasConfig
+
+const configurationOf = (handle: ProgramHandle) => (source: PackageSource) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const hasConfig = yield* fileSystem.exists(source.tsconfigPath)
+    if (configMissing(source, hasConfig)) return yield* new CompilerRejected({ diagnostics: [missingConfigDiagnostic] })
+    return yield* parsedConfigurationOf(handle)(source)
+  })
+
 const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string, string>) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
@@ -121,7 +148,8 @@ const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string
     const handWritten = handWrittenEntries(source.entryPoints)
     const wanted = HashMap.filter(emitted, (_text, declarationFile) => !HashSet.has(handWritten, declarationFile))
     const realRoot = yield* fileSystem.realPath(source.packageRoot)
-    return yield* Arr.match(missingEntryDeclarations(wanted.pipe(HashMap.keys, HashSet.fromIterable), entryPoints.map((entry) => entry.declarationFile)), {
+    const expected = entryPoints.map((entry) => entry.declarationFile).filter((declarationFile) => !HashSet.has(handWritten, declarationFile))
+    return yield* Arr.match(missingEntryDeclarations(wanted.pipe(HashMap.keys, HashSet.fromIterable), expected), {
       onEmpty: () => declarationsOf(source, entryPoints, handWrittenOr(source, realRoot, wanted)),
       onNonEmpty: (missing) => Effect.fail(new CompilerRejected({ diagnostics: missing.map(missingEntryDiagnostic) })),
     })
@@ -138,11 +166,16 @@ const parsedConfigurationOf = (handle: ProgramHandle) =>
         })),
     })
 
-const accepted = (handle: ProgramHandle) =>
+const missingConfigDiagnostic: Diagnostic = {
+  _tag: 'Reported',
+  code: 5083,
+  message: 'Cannot read file: the tsconfig file was not found.',
+}
+
+const acceptedWith = (handle: ProgramHandle, config: { readonly options: RawCompilerOptions; readonly fileNames: ReadonlyArray<string> }) =>
 (source: PackageSource) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    const config = yield* parsedConfigurationOf(handle)(source)
     const program = yield* handle.open({
       options: { ...config.options, ...EMIT_OPTIONS, customConditions: [] },
       rootFiles: config.fileNames,
@@ -201,9 +234,26 @@ export const layer: Layer.Layer<CompilerEmitterId, CompilerUnavailable, EmitServ
   Effect.gen(function* () {
     const services = yield* Effect.context<EmitServices>()
     const files = yield* ProgramFiles
-    const handle = yield* openProgram({ cwd: process.cwd(), fs: files })
+    const configurationHandle = yield* openProgram({ cwd: process.cwd(), fs: files })
     const emitter: DeclarationEmitter<CompilerRejected | CompilerUnavailable> = {
-      emit: (source) => Effect.provideContext(Effect.scoped(Effect.flatMap(checked(source), () => accepted(handle)(source))), services),
+      emit: (source) =>
+        Effect.provideContext(
+          Effect.gen(function* () {
+            yield* checked(source)
+            const config = yield* configurationOf(configurationHandle)(source)
+            return yield* Option.match(tooLongSourceNameOf(config.fileNames), {
+              onSome: (name) => new CompilerRejected({ diagnostics: [tooLongNameDiagnostic(name)] }),
+              onNone: () =>
+                Effect.scoped(
+                  Effect.gen(function* () {
+                    const handle = yield* openProgram({ cwd: source.packageRoot, fs: files })
+                    return yield* acceptedWith(handle, config)(source)
+                  }),
+                ),
+            })
+          }),
+          services,
+        ),
     }
     return emitter
   }),

@@ -295,9 +295,13 @@ const idsOf = (ids: ReadonlyArray<string>): Readonly<Record<string, boolean>> =>
   unresolvedLink: ids.includes('ae-unresolved-link'),
 })
 
+const reportWarningIdsOf = (report: string): ReadonlyArray<string> =>
+  [...report.matchAll(/\/\/ Warning: \((ae-[\w-]+)\)/g)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]))
+
 const messageIdsOf = (root: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
+    const fileSystem = yield* FileSystem.FileSystem
     const outcome = yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
     const upstreamIds: string[] = []
     Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
@@ -305,7 +309,8 @@ const messageIdsOf = (root: string) =>
       showVerboseMessages: false,
       messageCallback: (message) => void upstreamIds.push(message.messageId),
     })
-    return { ours: idsOf(outcome.messages.map((message) => message.messageId)), upstream: idsOf(upstreamIds) }
+    const upstreamReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
+    return { ours: idsOf(outcome.messages.map((message) => message.messageId)), upstream: idsOf([...upstreamIds, ...reportWarningIdsOf(upstreamReport)]) }
   })
 
 const cliPath = new URL('../../../packages/api-extractor/dist/cli.mjs', import.meta.url).pathname
@@ -403,8 +408,8 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
           }).toEqual({
             upstreamSucceeded: true,
             reportMatches: true,
-            publicExports: ['Box', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
-            upstreamPublicExports: ['Box', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
+            publicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
+            upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
           })),
       ),
     )
@@ -494,11 +499,11 @@ Feature('The extractor matches upstream api-extractor for one declaration input'
             yield* FrontEnd.extractPackage({ folder: scope.root, configFile: undefined, local: true })
             const apiModel = new ApiModel()
             const loaded = apiModel.loadPackage(path.join(scope.root, 'out', 'fixture.api.json'))
-            return loaded.members.map((member) => member.displayName).sort()
+            return loaded.entryPoints.flatMap((entry) => entry.members).map((member) => member.displayName).sort()
           }),
         ),
         Then('the deserialised names are the public and beta exports')((scope, expect) =>
-          expect(scope.model).toEqual(['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'preview'])),
+          expect(scope.model).toEqual(['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded', 'preview'])),
       ),
     )
   })

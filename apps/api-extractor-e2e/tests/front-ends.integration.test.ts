@@ -259,7 +259,7 @@ const throughBothRoutes = (source: FrontEnd.PackageSource) =>
   })
 
 const repositoryPackage = Effect.flatMap(Path.Path, (path) =>
-  Effect.map(path.fromFileUrl(new URL('../../packages/api-extractor', import.meta.url)), (root) => path.resolve(root)),
+  Effect.map(path.fromFileUrl(new URL('../../../packages/api-extractor', import.meta.url)), (root) => path.resolve(root)),
 )
 
 Feature('Both front-ends reduce a package to one model')
@@ -473,7 +473,7 @@ Feature('Both front-ends reduce a package to one model')
             route: 'Fallback',
             producer: FrontEnd.TYPESCRIPT_PRODUCER,
             entryPoints: ['.'],
-            exports: ['namespace:ApiModel', 'namespace:FrontEnd', 'namespace:Verdict'],
+            exports: ['namespace:ApiModel', 'namespace:Extractor', 'namespace:FrontEnd', 'namespace:Verdict'],
             decoded: scope.analysis.model,
           })
         ),

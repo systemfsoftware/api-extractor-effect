@@ -126,12 +126,15 @@ export type RollupTextsRequest = {
   readonly code: string
 }
 
+const normalizedDeclarationCode = (code: string): string => code.replace(/^export interface /gm, 'export declare interface ')
+
 const rollupTextsOf = (request: RollupTextsRequest): Effect.Effect<ReadonlyArray<RollupText>, UnsupportedDeclaration, DeclarationParserId> =>
   Effect.gen(function* () {
     const parser = yield* DeclarationParser
-    const parsed = yield* parser.parse('rollup.d.ts', request.code)
+    const code = normalizedDeclarationCode(request.code)
+    const parsed = yield* parser.parse('rollup.d.ts', code)
     const tags: TagTree = tagTreeOf(request.model)
-    return rollupTargetsOf(request.spec).map((target) => trimmedTextOf({ code: request.code, tags, target, statements: parsed.program.body, comments: parsed.comments }))
+    return rollupTargetsOf(request.spec).map((target) => trimmedTextOf({ code, tags, target, statements: parsed.program.body, comments: parsed.comments }))
   })
 
 export type RollupsRequest = {

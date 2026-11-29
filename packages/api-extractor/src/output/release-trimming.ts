@@ -348,10 +348,18 @@ const incompatibleOfStatement = (request: TrimmingRequest) => (path: ReadonlyArr
 const incompatibleWithin = (request: TrimmingRequest) => (path: ReadonlyArray<string>, statements: ReadonlyArray<Statement>): ReadonlyArray<IncompatibleReleaseTag> =>
   statements.flatMap((statement) => (statementExportedNames(statement).length === 0 ? [] : incompatibleOfStatement(request)(path)(statement)))
 
+const excludedCommentsOf = (request: TrimmingRequest, retained: RetainedScope): ReadonlyArray<string> =>
+  Arr.dedupe(
+    request.statements
+      .flatMap(allDeclaredNamesOf)
+      .filter((name) => !retained.keptNames.has(name) && !visibleTag(request.variant)(tagAt(request.tags, [], name))),
+  ).map((name) => `/* Excluded from this release type: ${name} */`)
+
 export const trimBundle = (request: TrimmingRequest): TrimmingResult => {
   const retained = retainedInScope(request)([], request.statements)
+  const excluded = excludedCommentsOf(request, retained)
   return {
-    code: `${scopeTextOf(request)([], request.statements)}\n`,
+    code: [`${scopeTextOf(request)([], request.statements)}\n`, ...excluded, 'export { }', ''].join('\n'),
     incompatible: incompatibleWithin(request)([], retained.exported),
     exportedNames: [...retained.keptNames],
   }

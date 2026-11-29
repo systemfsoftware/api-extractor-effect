@@ -166,7 +166,7 @@ Feature('Trimming a declaration bundle by release tag')
         Then('only the visible specifier, nested member and reachable helper remain')((scope, expect) =>
           expect({
             keepsA: scope.trimmed.code.includes('keepsA'),
-            dropsB: scope.trimmed.code.includes('dropsB'),
+            dropsB: scope.trimmed.code.includes('declare function dropsB'),
             deepPublic: scope.trimmed.code.includes('deepPublic'),
             deepBeta: scope.trimmed.code.includes('deepBeta'),
             dead: scope.trimmed.code.includes('Dead'),
