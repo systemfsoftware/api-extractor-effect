@@ -10,12 +10,12 @@ From an unchanged `api-extractor.json` it writes the `.api.md` report, the relea
 ## Install
 
 ```sh
-npm install @systemfsoftware/api-extractor
+npm install @systemfsoftware/api-extractor @effect/platform-node
 ```
 
 Node must be `^22.12.0`, `^24.0.0`, or `>=26.0.0`. The package declares two peers and does not install them: `effect@^4.1.7` and `typescript@>=7.1.0-beta <8`. Install those from your own project so one copy is shared.
 
-`pnpm add @systemfsoftware/api-extractor` is the same install if the project already uses pnpm. pnpm does not install peers for you.
+`pnpm add @systemfsoftware/api-extractor @effect/platform-node` is the same install if the project already uses pnpm.
 
 ## Quick start
 
@@ -49,7 +49,7 @@ const program = Effect.gen(function* () {
 await Effect.runPromise(program);
 ```
 
-`before` and `after` are package roots. The document below is what that program writes for two copies of the committed `isolated-package` fixture. Both copies export `loadUser`. The `after` copy also exports `Timeout`, and its `loadUser` returns `Effect.Effect<{ readonly id: string }, NotFound | Timeout, never>` instead of `NotFound`. Both copies took the isolated-declarations path. The engine stamp is this package's `name@version`.
+`before` and `after` are package roots. Each is a temporary folder whose `package.json` has an `exports` entry for `"."` with the `@systemfsoftware/source` condition pointing at `./src/mod.ts`. `before/src/mod.ts` declares a `NotFound` tagged error class (an `Error` subclass with a `_tag` field) and `export const loadUser = (id: string): Effect.Effect<{ readonly id: string }, NotFound>`. `after/src/mod.ts` adds an exported `Timeout` tagged error class, and its `loadUser` returns `Effect.Effect<{ readonly id: string }, NotFound | Timeout>`. The document below is what the quick-start program writes for those two packages. Both took the isolated-declarations path. The engine stamp is this package's `name@version`.
 
 ```json
 {
@@ -133,17 +133,22 @@ On a successful `run --local` the process prints `<package name> <version>: wrot
 
 `api-extractor init` in an empty directory prints `Writing configuration file:` and the absolute path of the new `api-extractor.json`, then exits 0. A second `init` in that directory prints `<path> already exists` on stderr and exits 1.
 
-`api-extractor run --local` against a copy of the committed `isolated-package` fixture, after adding `tsconfig.json` (the default project-folder lookup looks for that name; the fixture ships `tsconfig.build.json`) and an `api-extractor.json` that enables the report, the doc model, the untrimmed and public rollups and TSDoc metadata, prints:
+`api-extractor run --local` against a copy of the committed `isolated-package` fixture. In the copy, `tsconfig.json` is a copy of `tsconfig.build.json`, because the default project-folder lookup looks for that name. `api-extractor init` writes `api-extractor.json`, which enables the report, the doc model, the untrimmed and public rollups and TSDoc metadata. Delete its `mainEntryPointFilePath` line: `init` sets it to `lib/index.d.ts`, which this source-only fixture does not build, and the run stops with `the "mainEntryPointFilePath" path does not exist`. Without that line the entry points come from the export map. The run prints this to stdout:
 
 ```text
-TypeScript Go is experimental. Some options will be unavailable.
 Emit types with TypeScript Go
-ae-forgotten-export: archive.sealedOf
-ae-missing-release-tag: shapes.draftSummary
 paper-lantern 1.0.0: wrote 6 artifact(s)
 ```
 
-That run exits 0. The report folder and the temp folder were the same path, so the report was written twice and five files were left: `temp/paper-lantern.api.md`, `temp/paper-lantern.api.json`, `dist/paper-lantern.d.ts`, `dist/paper-lantern-public.d.ts` and `tsdoc-metadata.json`.
+and this to stderr:
+
+```text
+TypeScript Go is experimental. Some options will be unavailable.
+ae-forgotten-export: archive.sealedOf
+ae-missing-release-tag: shapes.draftSummary
+```
+
+It exits 0 and leaves five files in the copy: `temp/paper-lantern.api.md`, `temp/paper-lantern.api.json`, `dist/paper-lantern.d.ts`, `dist/paper-lantern-public.d.ts` and `tsdoc-metadata.json`. The report folder and the temp folder are the same path here, so the report is written twice; the six writes leave five files.
 
 ## What it writes
 
@@ -157,7 +162,7 @@ From the configuration `init` writes, a run produces:
 | Public rollup | `<projectFolder>/dist/<unscopedPackageName>-public.d.ts` |
 | TSDoc metadata | `tsdoc-metadata.json` beside the types entry, or in the package root when the manifest has none |
 
-`newlineKind` defaults to `crlf` when a config file is present, and to `lf` when the package has no config file. `reportTempFolder` is where a changed report is staged before it replaces the committed file.
+`newlineKind` defaults to `crlf` when a config file is present, and to `lf` when the package has no config file. `reportTempFolder` receives every generated report on each run, whether or not it changed. `reportFolder` receives the report only with `--local`, and only when it changed.
 
 Rollups are bundled, then trimmed by release tag into the untrimmed, alpha, beta and public variants whose paths are non-empty. The same pipeline is `FrontEnd.extractPackage` for a caller that already has the services.
 
