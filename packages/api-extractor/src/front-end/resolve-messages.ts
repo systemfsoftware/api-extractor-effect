@@ -20,12 +20,12 @@ import {
   type TSTypeReference,
   Visitor,
 } from 'oxc-parser'
-import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.ts'
-import { typeParameterNames } from './canonical-type-text.ts'
-import type { Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.ts'
-import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveName } from './declaration-graph.ts'
-import type { Declarations } from './declarations.schema.ts'
-import type { UnsupportedDeclaration } from './front-end-error.schema.ts'
+import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.js'
+import { typeParameterNames } from './canonical-type-text.js'
+import type { Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.js'
+import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveName } from './declaration-graph.js'
+import type { Declarations } from './declarations.schema.js'
+import type { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 type ReleaseTag = 'internal' | 'alpha' | 'beta' | 'public'
 

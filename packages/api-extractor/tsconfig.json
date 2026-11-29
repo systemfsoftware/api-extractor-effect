@@ -1,26 +1,8 @@
 {
-  "extends": "@systemfsoftware/tsconfig/tsc/no-dom/library",
-  "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "allowImportingTsExtensions": true,
-    "rewriteRelativeImportExtensions": true,
-    "erasableSyntaxOnly": true,
-    "rootDir": ".",
-    "types": [
-      "node"
-    ],
-    "customConditions": ["@systemfsoftware/source"],
-    "noUnusedLocals": true,
-    "noUnusedParameters": true
-  },
-  "include": [
-    "src",
-    "tests",
-    "oxlint.config.ts",
-    "stryker.config.ts",
-    "tsdown.config.ts",
-    "vitest.config.ts"
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
+    }
   ]
 }

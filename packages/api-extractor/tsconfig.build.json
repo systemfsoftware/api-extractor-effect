@@ -1,6 +1,7 @@
 {
-  "extends": "./tsconfig.json",
+  "extends": "./tsconfig.node.json",
   "compilerOptions": {
+    "composite": false,
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,

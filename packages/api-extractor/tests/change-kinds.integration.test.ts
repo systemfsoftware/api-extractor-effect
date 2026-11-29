@@ -17,7 +17,7 @@ import {
   voidType,
   withEntryPoints,
   withExport,
-} from './__fixtures__/surfaces.ts'
+} from './__fixtures__/surfaces.js'
 
 type Model = ApiModel.ApiModel
 type Item = ApiModel.ApiItem

@@ -1,5 +1,5 @@
 import { Array as Arr, Function, Order, Schema } from 'effect'
-import { canonicalKey } from '../canonical-json.schema.ts'
+import { canonicalKey } from '../canonical-json.schema.js'
 import type {
   ApiItem,
   ApiModel,
@@ -12,7 +12,7 @@ import type {
   NamespaceItem,
   TypeAliasItem,
   VariableItem,
-} from '../model/api-model.schema.ts'
+} from '../model/api-model.schema.js'
 import {
   type ArrayType,
   type FunctionType,
@@ -27,9 +27,9 @@ import {
   type TypeExpr,
   type TypeParameter,
   typeKey,
-} from '../model/type-expr.schema.ts'
-import { type Direction, direction } from './direction.schema.ts'
-import { type ChannelType, compose, flip, type Position } from './position.schema.ts'
+} from '../model/type-expr.schema.js'
+import { type Direction, direction } from './direction.schema.js'
+import { type ChannelType, compose, flip, type Position } from './position.schema.js'
 
 const CHANGE_KINDS = [
   'entry-point-added',

@@ -2,7 +2,7 @@ import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/ef
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Effect, Layer } from 'effect'
 import { isolatedDeclarationSync } from 'oxc-transform'
-import { builtOf, declarations, entryAt, itemOf, itemsNamed, type Model } from './__fixtures__/declarations.ts'
+import { builtOf, declarations, entryAt, itemOf, itemsNamed, type Model } from './__fixtures__/declarations.js'
 
 const Feature = makeFeature({ it })
 

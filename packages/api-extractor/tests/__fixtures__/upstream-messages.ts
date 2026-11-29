@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { jsonText } from './json-text.ts'
+import { jsonText } from './json-text.js'
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url))
 

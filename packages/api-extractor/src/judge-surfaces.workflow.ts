@@ -1,9 +1,9 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { Array as Arr, Result } from 'effect'
-import { diffModels } from './diff/change.schema.ts'
-import { ambiguitiesOf } from './rules/corpus.schema.ts'
-import { bumpOf, findingsOf } from './rules/finding.schema.ts'
-import { AmbiguousRuleCorpus, CompareSurfaces, Verdict, VERDICT_SCHEMA_VERSION } from './verdict.schema.ts'
+import { diffModels } from './diff/change.schema.js'
+import { ambiguitiesOf } from './rules/corpus.schema.js'
+import { bumpOf, findingsOf } from './rules/finding.schema.js'
+import { AmbiguousRuleCorpus, CompareSurfaces, Verdict, VERDICT_SCHEMA_VERSION } from './verdict.schema.js'
 
 /**
  * The verdict decision: every change between two surfaces, classified by the

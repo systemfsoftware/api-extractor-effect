@@ -1,7 +1,7 @@
 import { NodeServices } from '@effect/platform-node'
 import { Effect, Schema, Stdio, Stream } from 'effect'
-import { ModelsJson } from './models.schema.ts'
-import { outputsOf } from './outputs.ts'
+import { ModelsJson } from './models.schema.js'
+import { outputsOf } from './outputs.js'
 
 const program = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio

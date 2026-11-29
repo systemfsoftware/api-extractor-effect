@@ -2,11 +2,11 @@ import { Array as Arr, Effect, FileSystem, HashMap, HashSet, Layer, Match, Optio
 import type { PlatformError } from 'effect/PlatformError'
 import { isolatedDeclarationSync } from 'oxc-transform'
 import oxcTransformManifest from 'oxc-transform/package.json' with { type: 'json' }
-import { closeDeclarations, declarationPathOf, entryPointDeclarations, missingEntryDeclarations, sharedDeclarations, sourceCandidatesOf, type ClosureResult, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.ts'
-import { type DeclarationEmitter, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.ts'
-import type { DeclarationFile, Declarations, Diagnostic, PackageSource } from './declarations.schema.ts'
-import { NotIsolated, type UnsupportedDeclaration } from './front-end-error.schema.ts'
-import { isDeclarationFile, readPackageFile } from './package-file.ts'
+import { closeDeclarations, declarationPathOf, entryPointDeclarations, missingEntryDeclarations, sharedDeclarations, sourceCandidatesOf, type ClosureResult, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.js'
+import { type DeclarationEmitter, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
+import type { DeclarationFile, Declarations, Diagnostic, PackageSource } from './declarations.schema.js'
+import { NotIsolated, type UnsupportedDeclaration } from './front-end-error.schema.js'
+import { isDeclarationFile, readPackageFile } from './package-file.js'
 
 export const OXC_TRANSFORM_PRODUCER: string = `oxc-transform@${oxcTransformManifest.version}`
 

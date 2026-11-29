@@ -1,12 +1,12 @@
 import { describe } from '@systemfsoftware/vitest'
 import { Array as Arr, Option, Order, Result, Schema } from 'effect'
-import { canonicalJson, type Json } from '../canonical-json.schema.ts'
-import { judgeSurfaces } from '../judge-surfaces.workflow.ts'
-import { ApiItem, ApiModel } from '../model/api-model.schema.ts'
-import { type Signature, TypeExpr } from '../model/type-expr.schema.ts'
-import { type Bump, type Rule, type RuleCorpus, UNCLASSIFIED } from '../rules/corpus.schema.ts'
-import { defaultCorpus } from '../rules/default-corpus.ts'
-import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verdict.schema.ts'
+import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import { judgeSurfaces } from '../judge-surfaces.workflow.js'
+import { ApiItem, ApiModel } from '../model/api-model.schema.js'
+import { type Signature, TypeExpr } from '../model/type-expr.schema.js'
+import { type Bump, type Rule, type RuleCorpus, UNCLASSIFIED } from '../rules/corpus.schema.js'
+import { defaultCorpus } from '../rules/default-corpus.js'
+import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verdict.schema.js'
 import {
   effect,
   empty,
@@ -23,7 +23,7 @@ import {
   union,
   voidType,
   withExport,
-} from '../../tests/__fixtures__/surfaces.ts'
+} from '../../tests/__fixtures__/surfaces.js'
 
 type Judged = Result.Result<Verdict, AmbiguousRuleCorpus>
 

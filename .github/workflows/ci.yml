@@ -22,8 +22,8 @@ jobs:
     with:
       commitlint: false
       changeset: true
-      fast: export TURBO_SCM_BASE="$BASE" TURBO_SCM_HEAD="$HEAD" && pnpm exec turbo run typecheck lint --affected && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw
-      full: pnpm lint && pnpm typecheck && pnpm build && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && pnpm test
+      fast: export TURBO_SCM_BASE="$BASE" TURBO_SCM_HEAD="$HEAD" && pnpm exec turbo run typecheck lint --affected && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
+      full: pnpm lint && pnpm typecheck && pnpm build && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && pnpm test && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
 
   host-bytes:
     name: Output bytes on ${{ matrix.arch }}
@@ -47,7 +47,7 @@ jobs:
       - name: Install from the lockfile
         run: nix develop --command pnpm install --frozen-lockfile
       - name: Serialise a fixed-seed sample of models and verdicts
-        run: nix develop --command node --conditions=@systemfsoftware/source apps/api-extractor-e2e/host-digest.ts > host-output.bin
+        run: nix develop --command node --import ./apps/api-extractor-e2e/register-ts-source-imports.ts --conditions=@systemfsoftware/source apps/api-extractor-e2e/host-digest.ts > host-output.bin
       - run: sha256sum host-output.bin && uname -m
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

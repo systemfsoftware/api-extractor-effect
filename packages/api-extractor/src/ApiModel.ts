@@ -18,8 +18,8 @@ export {
   sortModel as sort,
   TypeAliasItem,
   type VariableItem,
-} from './model/api-model.schema.ts'
-export { serialiseApiModel as serialise } from './model/serialise.ts'
+} from './model/api-model.schema.js'
+export { serialiseApiModel as serialise } from './model/serialise.js'
 export {
   type ArrayType,
   type CallMember,
@@ -42,4 +42,4 @@ export {
   typeKey,
   TypeParameter,
   type UnionType,
-} from './model/type-expr.schema.ts'
+} from './model/type-expr.schema.js'

@@ -2,7 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, Layer, Path } from 'effect'
-import { declarationsOf, upstreamPairs } from './__fixtures__/upstream-messages.ts'
+import { declarationsOf, upstreamPairs } from './__fixtures__/upstream-messages.js'
 
 const Feature = makeFeature({ it })
 

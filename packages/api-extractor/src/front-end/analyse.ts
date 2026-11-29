@@ -1,14 +1,14 @@
 import { Effect } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import type { ApiModel } from '../model/api-model.schema.ts'
-import type { AnalysisMessage } from './analysis-message.schema.ts'
-import { modelOfGraph } from './build-model.ts'
-import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.ts'
-import { declarationGraph } from './declaration-graph.ts'
-import type { Declarations, PackageSource } from './declarations.schema.ts'
-import type { CompilerRejected, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.ts'
-import { messagesOfGraph } from './resolve-messages.ts'
-import type { Route } from './route.schema.ts'
+import type { ApiModel } from '../model/api-model.schema.js'
+import type { AnalysisMessage } from './analysis-message.schema.js'
+import { modelOfGraph } from './build-model.js'
+import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
+import { declarationGraph } from './declaration-graph.js'
+import type { Declarations, PackageSource } from './declarations.schema.js'
+import type { CompilerRejected, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.js'
+import { messagesOfGraph } from './resolve-messages.js'
+import type { Route } from './route.schema.js'
 
 export type Analysis = {
   readonly route: Route

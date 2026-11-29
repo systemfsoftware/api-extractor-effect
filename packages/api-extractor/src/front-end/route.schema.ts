@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { Diagnostic } from './declarations.schema.ts'
+import { Diagnostic } from './declarations.schema.js'
 
 export const FastPath: Schema.TaggedStruct<'FastPath', {}> = Schema.TaggedStruct('FastPath', {})
 export type FastPath = typeof FastPath.Type

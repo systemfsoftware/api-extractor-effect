@@ -26,7 +26,7 @@
   "scripts": {
     "build": "tsdown -l warn",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -b",
     "test": "vitest run",
     "attw": "attw --pack . --profile esm-only",
     "mutation": "stryker run"
@@ -67,6 +67,8 @@
     "effect": "^4.1.2"
   },
   "publishConfig": {
+    "access": "public",
+    "provenance": true,
     "exports": {
       ".": {
         "types": "./dist/mod.d.ts",
