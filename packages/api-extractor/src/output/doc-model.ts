@@ -150,8 +150,15 @@ const memberJsons = (member: Member, container: 'class' | 'interface'): Readonly
     Match.exhaustive,
   )
 
-const enumMemberJson = (member: { readonly name: string }): Json =>
-  jsonObject({ kind: 'EnumMember', name: member.name, canonicalReference: '', releaseTag: 'None', excerptTokens: tokenOf(member.name) })
+const enumMemberJson = (member: { readonly name: string; readonly releaseTag?: string; readonly docs?: NonNullable<ApiItem['docs']>; readonly canonicalReference?: string }): Json =>
+  jsonObject({
+    kind: 'EnumMember',
+    name: member.name,
+    canonicalReference: member.canonicalReference ?? '',
+    releaseTag: releaseNameOf(member.releaseTag),
+    ...docCommentField(member),
+    excerptTokens: tokenOf(member.name),
+  })
 
 const memberSortName = (member: Member): string => ('name' in member ? member.name : '')
 

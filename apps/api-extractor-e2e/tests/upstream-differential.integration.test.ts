@@ -39,7 +39,9 @@ export declare function overloaded(value: string): string;
 export declare function overloaded(value: number): number;
 
 export declare enum Mode {
+  /** Zebra member. */
   Zebra,
+  /** @deprecated use Zebra */
   Alpha,
 }
 
@@ -234,12 +236,29 @@ export declare interface Service {
 export declare namespace Service {
   export const b: string;
 }
+
+export declare namespace First {
+  export const first: string;
+}
+
+export declare namespace Second {
+  export const second: string;
+}
+
+export declare interface Merged {
+  c: string;
+}
+
+export declare namespace Merged {
+  export const d: string;
+}
 `
 
 const trimmedRollupFactsOf = (root: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    const parser = yield* FrontEnd.DeclarationParser
     const files = ['fixture-alpha.d.ts', 'fixture-beta.d.ts', 'fixture-public.d.ts'] as const
     const read = (file: string) => Effect.map(fileSystem.readFileString(path.join(root, 'out', file)), (text) => text.replaceAll('\r\n', '\n'))
     const readAll = Effect.all(Object.fromEntries(files.map((file) => [file, read(file)])))
@@ -252,17 +271,26 @@ const trimmedRollupFactsOf = (root: string) =>
             serviceInterface: text.includes('interface Service'),
             serviceNamespace: text.includes('namespace Service'),
             serviceNamespaceMember: text.includes('b: string'),
+            firstNamespace: text.includes('namespace First'),
+            secondNamespace: text.includes('namespace Second'),
+            mergedInterface: text.includes('interface Merged'),
+            mergedNamespace: text.includes('namespace Merged'),
+            mergedNamespaceMember: text.includes('d: string'),
           },
         ]),
       )
     yield* FrontEnd.extractPackage({ folder: root, configFile: undefined, local: true })
-    const ours = facts(yield* readAll)
+    const oursTexts = yield* readAll
+    yield* Effect.forEach(Object.values(oursTexts), (text) => parser.parse('rollup.d.ts', text), { discard: true })
+    const ours = facts(oursTexts)
     Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
       localBuild: true,
       showVerboseMessages: false,
       messageCallback: () => undefined,
     })
-    const upstream = facts(yield* readAll)
+    const upstreamTexts = yield* readAll
+    yield* Effect.forEach(Object.values(upstreamTexts), (text) => parser.parse('rollup.d.ts', text), { discard: true })
+    const upstream = facts(upstreamTexts)
     return { ours, upstream }
   })
 

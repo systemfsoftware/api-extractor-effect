@@ -490,7 +490,7 @@ const memberValue = (context: TypeContext, name: string, initializer: Expression
 
 const enumMemberOf = (context: TypeContext, member: TSEnumMember): Effect.Effect<EnumMember, UnsupportedDeclaration> =>
   Effect.flatMap(enumMemberNameOf(context, member.id), (name) =>
-    Effect.map(memberValue(context, name, member.initializer), (value): EnumMember => ({ name, ...value })))
+    Effect.map(memberValue(context, name, member.initializer), (value): EnumMember => ({ ...metaAt(context)(member.start), name, ...value })))
 
 const duplicateEnumMember = (seen: HashSet.HashSet<string>, member: EnumMember): Option.Option<string> =>
   Option.liftPredicate(member.name, (name) => HashSet.has(seen, name))

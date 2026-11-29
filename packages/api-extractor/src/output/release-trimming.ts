@@ -300,12 +300,13 @@ const retainedInScope = (request: TrimmingRequest) => (path: ReadonlyArray<strin
   return { exported: [...keptImports, ...exportedStatements], keptNames }
 }
 
-const renderOnce = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (keptNames: ReadonlySet<string>) => (rendered: Set<string>) => (statement: Statement): ReadonlyArray<string> =>
-  renderStatement(request)(path)(keptNames)(statement).filter((line) => {
-    if (rendered.has(line)) return false
-    rendered.add(line)
-    return true
-  })
+const renderOnce = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (keptNames: ReadonlySet<string>) => (rendered: Set<string>) => (statement: Statement): ReadonlyArray<string> => {
+  const lines = renderStatement(request)(path)(keptNames)(statement)
+  const key = lines.join('\n')
+  if (rendered.has(key)) return []
+  rendered.add(key)
+  return lines
+}
 
 const moduleBracesText = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (statement: Statement) => (module: TSModuleDeclarationLike): ReadonlyArray<string> =>
   Option.match(braceRangeOf(request)(module), {

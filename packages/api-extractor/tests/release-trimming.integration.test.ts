@@ -77,7 +77,7 @@ const trimmedOf = (variant: FrontEnd.RollupVariantName) =>
   })
 
 const tagMapModelOf = (): ApiModel.ApiModel => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
   package: { name: 'fixture', version: '1.0.0' },
   entryPoints: [

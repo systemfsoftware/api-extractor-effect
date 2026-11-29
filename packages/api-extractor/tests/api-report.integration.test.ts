@@ -6,7 +6,7 @@ import { Effect, Layer } from 'effect'
 const Feature = makeFeature({ it })
 
 const modelOf = (): ApiModel.ApiModel => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
   package: { name: 'fixture', version: '1.0.0' },
   entryPoints: [
@@ -64,7 +64,7 @@ const modelOf = (): ApiModel.ApiModel => ({
 })
 
 const membersModelOf = (): ApiModel.ApiModel => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
   package: { name: 'fixture', version: '1.0.0' },
   entryPoints: [
@@ -108,7 +108,7 @@ const membersModelOf = (): ApiModel.ApiModel => ({
 const membersReportOf = (): string => FrontEnd.formatApiReport({ model: membersModelOf(), variant: 'complete' })
 
 const warningCollisionModelOf = (): ApiModel.ApiModel => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
   package: { name: 'fixture', version: '1.0.0' },
   entryPoints: [

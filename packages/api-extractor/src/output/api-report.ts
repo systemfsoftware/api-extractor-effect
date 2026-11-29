@@ -178,12 +178,13 @@ const sortedMembers = sortByName
 
 const orderedMembersOf = (item: ApiItem & { readonly kind: 'enum' }) => sortedMembers(item.members)
 
-const enumLinesOf = (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => {
+const enumLinesOf = (request: ApiReportRequest) => (item: ApiItem & { readonly kind: 'enum' }): ReadonlyArray<string> => {
   const members = orderedMembersOf(item)
   return [
     `export ${item.const ? 'const ' : ''}enum ${item.name} {`,
     ...members.flatMap((member, index) => [
-      '    // (undocumented)',
+      ...warningLinesFor(request)(`${item.name}.${member.name}`).map((line) => `${INDENT}${line}`),
+      ...memberFooterOf(request, member).map((line) => `${INDENT}${line}`),
       enumMemberLine(member)(index === members.length - 1 ? '' : ','),
     ]),
     '}',
@@ -208,7 +209,7 @@ type FooterCarrier = { readonly releaseTag?: string; readonly docs?: NonNullable
 
 type Sized = { readonly length: number }
 
-const docsParts = (docs: NonNullable<ApiItem['docs']>): ReadonlyArray<Sized> => [docs.summary, docs.remarks, docs.params, docs.returns, docs.deprecated]
+const docsParts = (docs: NonNullable<ApiItem['docs']>): ReadonlyArray<Sized> => [docs.summary, docs.remarks, docs.params, docs.returns]
 
 const docsEmpty = (docs: NonNullable<ApiItem['docs']>): boolean => docsParts(docs).every((part) => part.length === 0)
 
@@ -275,7 +276,7 @@ const itemLinesOf = (request: ApiReportRequest) => (qualifiedName: string) => (i
     Match.when({ kind: 'typeAlias' }, typeAliasLinesOf),
     Match.when({ kind: 'interface' }, interfaceLinesOf(request)(qualifiedName)),
     Match.when({ kind: 'class' }, classLinesOf(request)(qualifiedName)),
-    Match.when({ kind: 'enum' }, enumLinesOf),
+    Match.when({ kind: 'enum' }, enumLinesOf(request)),
     Match.when({ kind: 'namespace' }, namespaceLinesOf(request)(qualifiedName)),
     Match.exhaustive,
   )
@@ -316,8 +317,8 @@ const warningBlockOf = (request: ApiReportRequest) => (qualifiedName: string): R
 const itemLinesBlockOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> => {
   const warnings = warningBlockOf(request)(item.name)
   if (item.kind === 'function') {
-    return item.signatures.flatMap((signature) => [
-      ...warnings,
+    return item.signatures.flatMap((signature, index) => [
+      ...(index === 0 ? warnings : []),
       ...tagFooterOf(request, item),
       `export function ${signatureOf(signature, item.name)};`,
       '',

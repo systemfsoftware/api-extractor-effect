@@ -243,7 +243,7 @@ Feature('Building a package API model from its declaration text')
     )
 
     scenario(
-      'a built model decodes as schema version three',
+      'a built model decodes as schema version four',
       Gherkin.Do.pipe(
         Given('an entry with literals, an enum and a namespace')('declarations', () =>
           Effect.succeed(
@@ -260,7 +260,7 @@ Feature('Building a package API model from its declaration text')
           )),
         When('the model is built and encoded')('roundTrip', (scope) =>
           Effect.map(FrontEnd.buildModel(scope.declarations), (model) => ({ model, decoded: ApiModel.decode(ApiModel.encode(model)) }))),
-        Then('decoding the bytes restores schema version three')((scope, expect) =>
+        Then('decoding the bytes restores schema version four')((scope, expect) =>
           expect({
             built: scope.roundTrip.model.schemaVersion,
             decoded: scope.roundTrip.decoded.schemaVersion,
@@ -270,8 +270,8 @@ Feature('Building a package API model from its declaration text')
             version: itemOf(scope.roundTrip.decoded, '.', 'version', 'variable'),
             mode: itemOf(scope.roundTrip.decoded, '.', 'Mode', 'enum'),
           }).toMatchObject({
-            built: 3,
-            decoded: 3,
+            built: 4,
+            decoded: 4,
             namespaces: ['ns'],
             version: { constant: true, type: { kind: 'literal', text: '"1.0.0"' } },
             mode: { kind: 'enum', const: true, members: [{ name: 'Off', value: '"off"' }, { name: 'On', value: '"on"' }] },

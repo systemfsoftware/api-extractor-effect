@@ -4,10 +4,10 @@ import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './do
 import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
 /** The model's wire version. Any change to the model schema bumps it. */
-export const ModelVersion: Schema.Literal<3> = Schema.Literal(3)
+export const ModelVersion: Schema.Literal<4> = Schema.Literal(4)
 export type ModelVersion = typeof ModelVersion.Type
 
-export const API_MODEL_SCHEMA_VERSION: ModelVersion = 3
+export const API_MODEL_SCHEMA_VERSION: ModelVersion = 4
 
 /** Fields every exported item carries: its release tag, parsed TSDoc and upstream-style canonical reference. */
 export type ItemDocs = {
@@ -60,7 +60,7 @@ export type ClassItem = ItemDocs & {
   readonly members: ReadonlyArray<Member>
 }
 
-export type EnumMember = {
+export type EnumMember = ItemDocs & {
   readonly name: string
   readonly value?: string
 }
@@ -155,7 +155,7 @@ export const ApiItem: Schema.Codec<ApiItem> = Schema.suspend((): Schema.Codec<Ap
     kind: Schema.Literal('enum'),
     name: Schema.String,
     const: Schema.Boolean,
-    members: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.optionalKey(Schema.String) })).check(
+    members: Schema.Array(Schema.Struct({ ...itemDocs, name: Schema.String, value: Schema.optionalKey(Schema.String) })).check(
       uniqueBy('enum members', (member: { readonly name: string }) => member.name),
     ),
   }),
