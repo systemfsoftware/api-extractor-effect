@@ -56,7 +56,7 @@ B is the only approach where Done 2, 5, 6 and 7 hold together.
 
 ### Key Decisions
 
-- **Licence MIT with Microsoft's notice; provenance on every ported file.** (session-settled: user-directed - chosen over #552's Apache-2.0.)
+- **Licence Apache-2.0; provenance on every ported file.**
 - **#552 is reference, not baseline; its differential test against upstream 7.59.1 is kept.** (session-settled: user-directed - chosen over importing #552 as the starting point.)
 - **Shared tooling only through flake inputs, org reusable workflows and the flake template; nothing copied.** (session-settled: user-directed - chosen over vendoring monorepo tsconfig/vitest/oxlint presets, scripts or packs.)
 - **Generic toolchain CI jobs (lint, typecheck, build, release, mutation runner) come from O1's reusable workflows; until O1 ships one, that job is marked blocked, never replaced locally.** (session-settled: user-directed - chosen over a local equivalent.)
@@ -78,7 +78,7 @@ Each requirement names the Done item it serves.
 
 **Repository and provenance** (Done 1)
 
-- R1. The repository is MIT-licensed and carries Microsoft's MIT notice for code derived from `microsoft/rushstack` `apps/api-extractor` at `bc4cd29` (7.59.1).
+- R1. The repository is Apache-2.0-licensed.
 - R2. Every file derived from upstream or from #552 states its origin (repository, path, commit) in a header; the README states the provenance policy.
 - R3. Shared tooling arrives only through flake inputs, org reusable workflows or the flake template; no monorepo tooling or pack is copied.
 - R4. `.compound-engineering/config.yaml` declares systemfsoftware's packs as a git source whose `ref` is a systemfsoftware `main` SHA.
@@ -314,7 +314,7 @@ PR1 and PR2 units are implementation-ready; PR3-PR6 are scoped here and refined 
 - **Goal:** the repository is a licensed, provenance-stating product home with pinned packs.
 - **Requirements:** R1, R2, R3, R4.
 - **Files:** `LICENSE`, `README.md`, `AGENTS.md`, `.compound-engineering/config.yaml`, `flake.nix`, `flake.lock`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.gitignore`, `packages/api-extractor/{package.json,tsconfig.json,vitest.config.ts}`.
-- **Approach:** `LICENSE` is MIT ("Copyright (c) 2026 System F Software") followed by Microsoft's MIT notice for `rushstack@bc4cd29` `apps/api-extractor`. README states the provenance policy (R2), the PR roadmap and how `.sfs-deps` is built. Packs: one git source `https://github.com/systemfsoftware/systemfsoftware.git`, `ref` = systemfsoftware `main` `df908ddfe497e53c1c03b92519a96c913c441a58`, `path: compound-packs`, packs `cell-architecture`, `boundary-testing`, `schema-laws`, `package-topology`. `packageManager` pins pnpm 12.10.1. The flake and the overrides follow KTD2; `.sfs-deps/` is gitignored. The package `tsconfig.json` extends `@systemfsoftware/tsconfig/tsc/no-dom/library`.
+- **Approach:** `LICENSE` is the Apache License 2.0 text (as shipped by `effect-memfs`). README states the provenance policy (R2), the PR roadmap and how `.sfs-deps` is built. Packs: one git source `https://github.com/systemfsoftware/systemfsoftware.git`, `ref` = systemfsoftware `main` `df908ddfe497e53c1c03b92519a96c913c441a58`, `path: compound-packs`, packs `cell-architecture`, `boundary-testing`, `schema-laws`, `package-topology`. `packageManager` pins pnpm 12.10.1. The flake and the overrides follow KTD2; `.sfs-deps/` is gitignored. The package `tsconfig.json` extends `@systemfsoftware/tsconfig/tsc/no-dom/library`.
 - **Test expectation:** none - configuration and documents.
 - **Verification:** the CE pack resolver returns four roots with no errors; `git grep -n '/tree/main' -- .compound-engineering` prints nothing; `nix build .#checks.x86_64-linux.consumer-store` builds; from an empty `.sfs-deps`, `nix build .#sfs-deps` then `pnpm install --frozen-lockfile` succeeds.
 

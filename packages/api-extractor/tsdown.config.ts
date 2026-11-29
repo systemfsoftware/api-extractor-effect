@@ -21,6 +21,7 @@ export default defineConfig([
     entry: { mod: './src/mod.ts' },
     format: 'esm',
     dts: true,
+    copy: ['../../LICENSE'],
     tsconfig: './tsconfig.build.json',
     outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
     deps: { onlyBundle: false, alwaysBundle: bundled },

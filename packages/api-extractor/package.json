@@ -2,7 +2,7 @@
   "name": "@systemfsoftware/api-extractor",
   "version": "0.2.0",
   "description": "Effect-aware public-API model, diff and semver verdict for TypeScript packages",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/systemfsoftware/api-extractor-effect.git",
