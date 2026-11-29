@@ -34,7 +34,7 @@ import { declarationGraph, declaredOf, exportedNames, exportedSymbol, exportOrig
 import { DeclarationParser } from './declaration-parser.service.js'
 import type { Declarations } from './declarations.schema.js'
 import { UnsupportedDeclaration } from './front-end-error.schema.js'
-import { DeclarationReference, Meaning, Navigation } from '@microsoft/tsdoc/lib/beta/DeclarationReference.js'
+import { DeclarationReference, Meaning, Navigation } from '@microsoft/tsdoc/lib-commonjs/beta/DeclarationReference.js'
 import { type DocComment } from '../model/doc-comment.schema.js'
 import { type ItemMeta, UNTAGGED, metaAt } from './doc-comment.js'
 import { TypeExprs } from './type-expr-of.js'

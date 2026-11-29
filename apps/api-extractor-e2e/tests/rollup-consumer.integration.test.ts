@@ -42,8 +42,8 @@ export interface Counter {
 }
 `
 
-const MOD = `export * from './core.ts';
-export * as Helpers from './helpers.ts';
+const MOD = `export * from './core.js';
+export * as Helpers from './helpers.js';
 `
 
 const configFor = (root: string) => ({
@@ -62,8 +62,8 @@ const configFor = (root: string) => ({
   projectFolder: root,
 })
 
-const CONSUMER = `import type { Counter, Helpers, Tagged } from './out/fixture-public';
-import { increment, TypeId } from './out/fixture-public';
+const CONSUMER = `import type { Counter } from './out/fixture-public';
+import { Helpers, increment, Tagged, TypeId } from './out/fixture-public';
 
 const counter: Counter = { value: 1 };
 const next: Counter = increment(counter);
@@ -103,7 +103,7 @@ const consumerFixture = () =>
     yield* fileSystem.writeFileString(
       path.join(root, 'tsconfig.json'),
       jsonText({
-        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, emitDeclarationOnly: true, outDir: 'lib', skipLibCheck: true },
+        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, emitDeclarationOnly: true, outDir: 'lib', rootDir: 'src', skipLibCheck: true },
         include: ['src'],
       }),
     )
@@ -120,6 +120,7 @@ const consumerFixture = () =>
 
 Feature('A consumer type-checks against the rollup the extractor writes')
   .withLayer(pipelineLayer)
+  .live('every scenario compiles the sources with tsc in a real child process, writes the declarations through a real temporary directory and type-checks a consumer against the public rollup')
   .body(({ scenario }) => {
     scenario(
       'merged members and a namespace export survive the public rollup',

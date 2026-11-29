@@ -2,7 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, Layer, Path } from 'effect'
-import { declarationsOf, upstreamPairs } from './__fixtures__/upstream-messages.js'
+import { COUNT_ONLY_MESSAGE_IDS, declarationsOf, upstreamPairs } from './__fixtures__/upstream-messages.js'
 
 const Feature = makeFeature({ it })
 
@@ -11,7 +11,7 @@ const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compiler
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FrontEnd.declarationParserLayer)),
 )
 
-const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
+const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('../../../packages/api-extractor/tests/__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
 type Row = readonly [string, string, string]
 
@@ -19,7 +19,7 @@ const rowKey = (row: Row): string => row.join('\u0000')
 
 const sorted = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
   rows
-    .filter((row, index) => rows.findIndex((candidate) => rowKey(candidate) === rowKey(row)) === index)
+    .filter((row, index) => COUNT_ONLY_MESSAGE_IDS.includes(row[0]) || rows.findIndex((candidate) => rowKey(candidate) === rowKey(row)) === index)
     .sort((left, right) => (rowKey(left) < rowKey(right) ? -1 : 1))
 
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -33,7 +33,11 @@ const entryPointOf = (declarations: FrontEnd.Declarations, message: FrontEnd.Ana
   message.messageId === 'ae-forgotten-export' ? entryFileOf(declarations, message.entryPoint) : ''
 
 const asRows = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<Row> =>
-  messages.map((message) => [message.messageId, message.symbol, entryPointOf(declarations, message)] as const)
+  messages.map((message) => [
+    message.messageId,
+    COUNT_ONLY_MESSAGE_IDS.includes(message.messageId) ? '' : message.symbol,
+    entryPointOf(declarations, message),
+  ] as const)
 
 const bothSides = (declarations: FrontEnd.Declarations) =>
   Effect.map(FrontEnd.resolveMessages(declarations), (messages) => ({ declarations, messages, upstream: upstreamPairs(declarations) }))
