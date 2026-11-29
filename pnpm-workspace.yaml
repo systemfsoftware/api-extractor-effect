@@ -13,7 +13,7 @@ catalog:
   "@types/node": ^26.6.10
   effect: 4.1.7
   oxlint: ~1.93.0
-  oxlint-tsgolint: 7.0.2007
+  oxlint-tsgolint: 7.0.2008
   oxc-parser: 0.160.0
   oxc-transform: 0.160.0
   tsdown: 0.23.7
