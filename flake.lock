@@ -633,6 +633,7 @@
       "original": {
         "owner": "systemfsoftware",
         "repo": "pnpm-release-management",
+        "rev": "337efd9d3cb73dc23d70808727a78c5c4fd865e2",
         "type": "github"
       }
     },
