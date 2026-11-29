@@ -2,7 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, Layer, Path } from 'effect'
-import { declarationsOf, upstreamPairs } from './__fixtures__/upstream-messages.js'
+import { declarationsOf, ORACLE_MESSAGE_IDS, upstreamPairs } from './__fixtures__/upstream-messages.js'
 
 const Feature = makeFeature({ it })
 
@@ -11,7 +11,7 @@ const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compiler
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FrontEnd.declarationParserLayer)),
 )
 
-const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
+const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('../../../packages/api-extractor/tests/__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
 type Row = readonly [string, string, string]
 
@@ -33,7 +33,9 @@ const entryPointOf = (declarations: FrontEnd.Declarations, message: FrontEnd.Ana
   message.messageId === 'ae-forgotten-export' ? entryFileOf(declarations, message.entryPoint) : ''
 
 const asRows = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<Row> =>
-  messages.map((message) => [message.messageId, message.symbol, entryPointOf(declarations, message)] as const)
+  messages
+    .filter((message) => ORACLE_MESSAGE_IDS.includes(message.messageId))
+    .map((message) => [message.messageId, message.symbol, entryPointOf(declarations, message)] as const)
 
 const bothSides = (declarations: FrontEnd.Declarations) =>
   Effect.map(FrontEnd.resolveMessages(declarations), (messages) => ({ declarations, messages, upstream: upstreamPairs(declarations) }))

@@ -8,7 +8,7 @@ import { jsonText } from './json-text.js'
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url))
 
-const FIVE_IDS: ReadonlyArray<string> = [
+export const ORACLE_MESSAGE_IDS: ReadonlyArray<string> = [
   'ae-forgotten-export',
   'ae-incompatible-release-tags',
   'ae-internal-missing-underscore',
@@ -46,7 +46,7 @@ const entryPointOf = (message: ExtractorMessage): string =>
 export type UpstreamRow = readonly [string, string, string]
 
 const subjectOf = (message: ExtractorMessage): ReadonlyArray<ReadonlyArray<string>> =>
-  FIVE_IDS.includes(message.messageId) ? [[message.messageId, firstQuoted(message.text), entryPointOf(message)]] : []
+  ORACLE_MESSAGE_IDS.includes(message.messageId) ? [[message.messageId, firstQuoted(message.text), entryPointOf(message)]] : []
 
 const sortedPairs = (pairs: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray<UpstreamRow> =>
   pairs

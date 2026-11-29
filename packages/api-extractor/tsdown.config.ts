@@ -13,7 +13,7 @@ const withTypes = (exports: Record<string, ExportEntry>): Record<string, ExportE
   return { ...exports, '.': { ...conditions, types, ...(defaultEntry === undefined ? {} : { default: defaultEntry }) } }
 }
 
-const bundled = ['@microsoft/tsdoc', '@microsoft/tsdoc-config', '@microsoft/tsdoc/lib/beta/DeclarationReference.js']
+const bundled = ['@microsoft/tsdoc', '@microsoft/tsdoc-config', '@microsoft/tsdoc/lib-commonjs/beta/DeclarationReference.js']
 
 export default defineConfig([
   {
