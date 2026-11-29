@@ -76,6 +76,50 @@ const trimmedOf = (variant: FrontEnd.RollupVariantName) =>
     return FrontEnd.trimBundle({ text: BUNDLE, statements: parsed.program.body, comments: parsed.comments, tags: TAGS, variant })
   })
 
+const trimmedTextOf = (bundle: string, tags: FrontEnd.TagTree) => (variant: FrontEnd.RollupVariantName) =>
+  Effect.gen(function* () {
+    const parser = yield* FrontEnd.DeclarationParser
+    const parsed = yield* parser.parse('bundle.d.ts', bundle)
+    return FrontEnd.trimBundle({ text: bundle, statements: parsed.program.body, comments: parsed.comments, tags, variant })
+  })
+
+const ALIAS_BUNDLE = [
+  'declare function impl(): string;',
+  'export { impl as publicFn };',
+  'declare function shown(): string;',
+  'declare function secret(): string;',
+  'export { shown as Shown, secret as Secret };',
+  'export { foo as bar } from "./x.js";',
+  'export { baz as qux } from "./y.js";',
+  '',
+].join('\n')
+
+const ALIAS_TAGS: FrontEnd.TagTree = new Map<string, FrontEnd.TagNode>([
+  ['impl', node('@internal')],
+  ['publicFn', node('@public')],
+  ['Shown', node('@public')],
+  ['Secret', node('@internal')],
+  ['bar', node('@public')],
+  ['qux', node('@internal')],
+])
+
+const NESTED_BUNDLE = [
+  'export declare namespace Outer {',
+  '    /** @internal */ function foo(): string;',
+  '    function h(): string;',
+  '    export namespace Inner {',
+  '        export { h as use };',
+  '        /** @public */ function foo(): number;',
+  '        export { foo as fooAlias };',
+  '    }',
+  '}',
+  '',
+].join('\n')
+
+const NESTED_TAGS: FrontEnd.TagTree = new Map<string, FrontEnd.TagNode>([
+  ['Outer', node('@public', [['foo', node('@internal')], ['h', node('@public')], ['Inner', node('@public', [['use', node('@public')], ['foo', node('@public')], ['fooAlias', node('@public')]])]])],
+])
+
 const tagMapModelOf = (): ApiModel.ApiModel => ({
   schemaVersion: 4,
   producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
@@ -197,6 +241,47 @@ Feature('Trimming a declaration bundle by release tag')
         Given('a model with a public value and a namespace')('model', () => Effect.succeed(tagMapModelOf())),
         When('the tag map is collected')('tags', (scope) => Effect.sync(() => FrontEnd.tagMapOf(scope.model))),
         Then('the value tag is mapped')((scope, expect) => expect(scope.tags.get('a')).toEqual('@public')),
+      ),
+    )
+
+    scenario(
+      'an export alias is kept by its exported name and keeps the declaration it points at',
+      Gherkin.Do.pipe(
+        Given('a bundle with a public alias of an internal function, a mixed specifier list and two module re-exports')('nothing', () => Effect.void),
+        When('the public variant is trimmed')('trimmed', () => trimmedTextOf(ALIAS_BUNDLE, ALIAS_TAGS)('public')),
+        Then('the public aliases and their targets remain, and internal names do not leak')((scope, expect) =>
+          expect({
+            keepsInternalTarget: scope.trimmed.code.includes('declare function impl'),
+            rendersPublicAlias: scope.trimmed.code.includes('impl as publicFn'),
+            rendersMixedAlias: scope.trimmed.code.includes('shown as Shown'),
+            dropsInternalDeclaration: scope.trimmed.code.includes('declare function secret'),
+            dropsInternalAlias: scope.trimmed.code.includes('Secret'),
+            keepsModuleReExport: scope.trimmed.code.includes('foo as bar'),
+            dropsInternalModuleReExport: scope.trimmed.code.includes('qux'),
+          }).toEqual({
+            keepsInternalTarget: true,
+            rendersPublicAlias: true,
+            rendersMixedAlias: true,
+            dropsInternalDeclaration: false,
+            dropsInternalAlias: false,
+            keepsModuleReExport: true,
+            dropsInternalModuleReExport: false,
+          })),
+      ),
+    )
+
+    scenario(
+      'a nested namespace resolves the enclosing declarations and a same-name member shadows them',
+      Gherkin.Do.pipe(
+        Given('a namespace whose inner namespace re-exports an enclosing function and declares its own foo')('nothing', () => Effect.void),
+        When('the public variant is trimmed')('trimmed', () => trimmedTextOf(NESTED_BUNDLE, NESTED_TAGS)('public')),
+        Then('the enclosing re-export and the inner declaration survive')((scope, expect) =>
+          expect({
+            keepsEnclosingTarget: scope.trimmed.code.includes('function h'),
+            rendersEnclosingReExport: scope.trimmed.code.includes('h as use'),
+            rendersInnerDeclaration: scope.trimmed.code.includes('foo(): number'),
+            rendersInnerAlias: scope.trimmed.code.includes('foo as fooAlias'),
+          }).toEqual({ keepsEnclosingTarget: true, rendersEnclosingReExport: true, rendersInnerDeclaration: true, rendersInnerAlias: true })),
       ),
     )
   })
