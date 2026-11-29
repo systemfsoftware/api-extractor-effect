@@ -376,6 +376,13 @@ describe('verdict relations through local type aliases', (it) => {
 })
 
 describe('verdict relations on the model', (it) => {
+  const NEIGHBOUR = 'neighbour'
+  const rootItems = (model: ApiModel): ReadonlyArray<ApiItem> =>
+    model.entryPoints
+      .filter((entry) => entry.path === '.')
+      .flatMap((entry) => [...entry.items])
+      .filter((item) => item.name !== TARGET && item.name !== NEIGHBOUR)
+
   it.prop(
     '∀e_Finding_≡MergedLocations',
     {
@@ -417,6 +424,40 @@ describe('verdict relations on the model', (it) => {
         located(judge(command(empty, withExport(empty, { ...returning(voidType), name })))),
         verdict('minor', ['EXPORT_ADDED', [`.:${name}`]]),
       ),
+  )
+
+  it.prop(
+    '∀m_SurroundingModel_≡VerdictOnTargetUnchanged',
+    {
+      of: [ApiModel, Schema.String, Schema.Boolean, ApiItem],
+      subject: judgeSurfaces,
+      cover: {
+        withNeighbour: [(_model, _label, includeNeighbour) => includeNeighbour === true, 0.05],
+        withoutNeighbour: [(_model, _label, includeNeighbour) => includeNeighbour === false, 0.05],
+        functionNeighbour: [(_model, _label, _includeNeighbour, neighbour) => Schema.is(ApiItem)(neighbour) && neighbour.kind === 'function', 0.05],
+        otherNeighbour: [(_model, _label, _includeNeighbour, neighbour) => Schema.is(ApiItem)(neighbour) && neighbour.kind !== 'function', 0.05],
+      },
+    },
+    (judge, [model, label, includeNeighbour, neighbour]) => {
+      const { smaller, larger } = grown(label)
+      const path = at('signature[0]/returns/E')
+      const item = (failure: TypeExpr) => returning(effect(ref('Schema'), failure))
+      const alone = (failure: TypeExpr) => rootedWith(empty, [item(failure)])
+      const surrounded = (failure: TypeExpr) =>
+        rootedWith(model, [...rootItems(model), ...(includeNeighbour ? [{ ...neighbour, name: NEIGHBOUR }] : []), item(failure)])
+      return same(
+        [
+          located(judge(command(alone(smaller), alone(larger)))),
+          located(judge(command(surrounded(smaller), surrounded(larger)))),
+          located(judge(command(surrounded(larger), surrounded(smaller)))),
+        ],
+        [
+          verdict('major', ['E_WIDENED', [path]]),
+          verdict('major', ['E_WIDENED', [path]]),
+          verdict('major', ['E_TAG_REMOVED', [path]]),
+        ],
+      )
+    },
   )
 })
 
