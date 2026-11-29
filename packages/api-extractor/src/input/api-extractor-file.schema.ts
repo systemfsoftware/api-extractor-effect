@@ -55,7 +55,7 @@ const ApiReportConfig: Schema.Codec<{
 }> = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
   reportFileName: Schema.optionalKey(Schema.String),
-  reportVariants: Schema.optionalKey(Schema.Array(ReportVariantKind)),
+  reportVariants: ReportVariantKind.pipe(Schema.Array, Schema.optionalKey),
   reportFolder: Schema.optionalKey(Schema.String),
   reportTempFolder: Schema.optionalKey(Schema.String),
   includeForgottenExports: Schema.optionalKey(Schema.Boolean),
@@ -73,7 +73,7 @@ const DocModelConfig: Schema.Codec<{
   apiJsonFilePath: Schema.optionalKey(Schema.String),
   includeForgottenExports: Schema.optionalKey(Schema.Boolean),
   projectFolderUrl: Schema.optionalKey(Schema.String),
-  releaseTagsToTrim: Schema.optionalKey(Schema.Array(ReleaseTagName)),
+  releaseTagsToTrim: ReleaseTagName.pipe(Schema.Array, Schema.optionalKey),
 })
 
 const DtsRollupConfig: Schema.Codec<{
@@ -115,7 +115,7 @@ export const ApiExtractorFileFields = {
   extends: Schema.optionalKey(Schema.String),
   projectFolder: Schema.optionalKey(Schema.String),
   mainEntryPointFilePath: Schema.optionalKey(Schema.String),
-  bundledPackages: Schema.optionalKey(Schema.Array(Schema.String)),
+  bundledPackages: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   newlineKind: Schema.optionalKey(NewlineKind),
   enumMemberOrder: Schema.optionalKey(EnumMemberOrder),
   testMode: Schema.optionalKey(Schema.Boolean),
