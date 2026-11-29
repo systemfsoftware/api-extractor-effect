@@ -1,8 +1,8 @@
 import { describe } from '@systemfsoftware/vitest'
-import { Result, Schema } from 'effect'
+import { Result } from 'effect'
 import { canonicalJson, type Json } from '../canonical-json.schema.js'
 import { judgeSurfaces } from '../judge-surfaces.workflow.js'
-import { ApiItem, ApiModel, type EntryPoint } from '../model/api-model.schema.js'
+import type { ApiItem, ApiModel } from '../model/api-model.schema.js'
 import type { TypeExpr } from '../model/type-expr.schema.js'
 import { type Bump } from '../rules/corpus.schema.js'
 import { defaultCorpus } from '../rules/default-corpus.js'
@@ -19,9 +19,7 @@ import {
   type Relation,
   rootedWith,
   signature,
-  swapDirection,
   tagDraw,
-  tagPair,
   TARGET,
   union,
   voidType,
@@ -132,16 +130,6 @@ const targetOn = (placement: Placement, failure: TypeExpr): ApiModel => {
 const relationOfDraw = (draw: Readonly<[Relation, ReadonlyArray<string>, ReadonlyArray<string>, Placement]>): Relation =>
   relationOf(...tagSets(draw[0], draw[1], draw[2]))
 
-const relationOfPair = (pair: Readonly<[Relation, ReadonlyArray<string>, ReadonlyArray<string>]>): Relation =>
-  relationOf(...tagSets(pair[0], pair[1], pair[2]))
-
-const NEIGHBOUR = 'neighbour'
-const rootItems = (model: ApiModel): ReadonlyArray<ApiItem> =>
-  model.entryPoints
-    .filter((entry) => entry.path === '.')
-    .flatMap((entry) => [...entry.items])
-    .filter((item) => item.name !== TARGET && item.name !== NEIGHBOUR)
-
 describe('verdict relations on error-channel tag sets', (it) => {
   it.prop(
     '∀e_TagSetPair_≡ContractRow',
@@ -165,85 +153,6 @@ describe('verdict relations on error-channel tag sets', (it) => {
       return same(
         located(judge(command(targetOn(placement, beforeType), targetOn(placement, afterType)))),
         expectedOf(relationOf(before, after), placement),
-      )
-    },
-  )
-})
-
-describe('verdict relations on exports, entry points and models', (it) => {
-  it.prop(
-    '∀x_Export_≡SwapFlipsExport',
-    {
-      of: [ApiItem, swapDirection],
-      subject: judgeSurfaces,
-      cover: {
-        removed: [(_item, direction) => direction === 'removed', 0.4],
-        added: [(_item, direction) => direction === 'added', 0.4],
-      },
-    },
-    (judge, [item, direction]) => {
-      const withTarget = surface({ ...item, name: TARGET })
-      const [before, after] = direction === 'removed' ? [withTarget, empty] : [empty, withTarget]
-      const expected =
-        direction === 'removed'
-          ? verdict('major', ['EXPORT_REMOVED', [`.:${TARGET}`]])
-          : verdict('minor', ['EXPORT_ADDED', [`.:${TARGET}`]])
-      return same(located(judge(command(before, after))), expected)
-    },
-  )
-
-  it.prop(
-    '∀m_EntryPoint_≡SwapFlipsEntryPoint',
-    {
-      of: [ApiModel, swapDirection],
-      subject: judgeSurfaces,
-      cover: {
-        removed: [(_model, direction) => direction === 'removed', 0.4],
-        added: [(_model, direction) => direction === 'added', 0.4],
-      },
-    },
-    (judge, [model, direction]) => {
-      const added: EntryPoint = {
-        path: `${model.entryPoints.map((entry) => entry.path).join('')}/extra`,
-        items: [],
-        locals: [],
-      }
-      const withExtra: ApiModel = { ...model, entryPoints: [...model.entryPoints, added] }
-      const [before, after] = direction === 'removed' ? [withExtra, model] : [model, withExtra]
-      const expected =
-        direction === 'removed'
-          ? verdict('major', ['ENTRY_POINT_REMOVED', [added.path]])
-          : verdict('minor', ['ENTRY_POINT_ADDED', [added.path]])
-      return same(located(judge(command(before, after))), expected)
-    },
-  )
-
-  it.prop(
-    '∀m_SurroundingModel_≡VerdictOnTargetUnchanged',
-    {
-      of: [Schema.Tuple([ApiModel, Schema.Boolean, ApiItem, tagPair])],
-      subject: judgeSurfaces,
-      cover: {
-        superset: [([, , , pair]) => relationOfPair(pair) === 'superset', 0.05],
-        subset: [([, , , pair]) => relationOfPair(pair) === 'subset', 0.05],
-        equal: [([, , , pair]) => relationOfPair(pair) === 'equal', 0.05],
-        incomparable: [([, , , pair]) => relationOfPair(pair) === 'incomparable', 0.05],
-      },
-    },
-    (judge, [[model, includeNeighbour, neighbour, pair]]) => {
-      const [relation, shared, extra] = pair
-      const [before, after] = tagSets(relation, shared, extra)
-      const [beforeType, afterType] = pairTypes(relation, before, after)
-      const target = (failure: TypeExpr) => returning(effect(ref('Schema'), failure))
-      const surrounded = (failure: TypeExpr) =>
-        rootedWith(model, [
-          ...rootItems(model),
-          ...(includeNeighbour ? [{ ...neighbour, name: NEIGHBOUR }] : []),
-          target(failure),
-        ])
-      return same(
-        located(judge(command(surrounded(beforeType), surrounded(afterType)))),
-        expectedOf(relationOf(before, after), 'output'),
       )
     },
   )

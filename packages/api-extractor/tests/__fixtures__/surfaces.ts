@@ -111,11 +111,5 @@ export type Relation = typeof Relation.Type
 export const Placement = Schema.Literals(['output', 'input', 'callback'])
 export type Placement = typeof Placement.Type
 
-export const tagPair = Schema.Tuple([Relation, Schema.Array(Schema.String), Schema.Array(Schema.String)])
-export type TagPair = typeof tagPair.Type
-
 export const tagDraw = Schema.Tuple([Relation, Schema.Array(Schema.String), Schema.Array(Schema.String), Placement])
 export type TagDraw = typeof tagDraw.Type
-
-export const swapDirection = Schema.Literals(['removed', 'added'])
-export type SwapDirection = typeof swapDirection.Type
