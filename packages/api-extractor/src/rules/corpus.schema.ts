@@ -1,5 +1,4 @@
-import { Array as Arr, Cause, Exit, Function, Option, Order, Schema } from 'effect'
-import type { Json } from '../canonical-json.schema.js'
+import { Array as Arr, Function, Option, Order, Schema } from 'effect'
 import { type Change, ChangeKind } from '../diff/change.schema.js'
 import { Direction } from '../diff/direction.schema.js'
 import { ChannelType, Position } from '../diff/position.schema.js'
@@ -47,14 +46,14 @@ export const RuleCorpus: Schema.Codec<RuleCorpus> = Schema.Struct({
   rules: Schema.Array(Rule),
 })
 
-/** Decodes a rule corpus; whether its rules are unambiguous is the verdict decision's to judge. */
-export const decodeRuleCorpus: (input: Json) => RuleCorpus = (input) =>
-  Exit.match(Schema.decodeUnknownExit(RuleCorpus)(input), {
-    onFailure: (cause) => {
-      throw Cause.squash(cause)
-    },
-    onSuccess: (corpus) => corpus,
-  })
+/**
+ * The corpus's canonical JSON-text encoding: the one writer and reader of a
+ * corpus read from or written to a file. The shipped corpus decodes through the
+ * `RuleCorpus` schema itself.
+ */
+export type RuleCorpusFromJsonText = Schema.Codec<RuleCorpus, string>
+
+export const RuleCorpusFromJsonText: RuleCorpusFromJsonText = Schema.fromJsonString(RuleCorpus, { space: 2 })
 
 /** Semver order, least first: the order `Bump` declares its literals in. */
 const BUMP_ORDER: ReadonlyArray<Bump> = Bump.literals
