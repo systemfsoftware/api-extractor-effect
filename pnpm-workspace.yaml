@@ -8,7 +8,7 @@ allowBuilds:
 catalog:
   "@effect/platform-node": 4.1.7
   "@effect/tsgo": 0.73.4
-  "@microsoft/api-extractor": 7.60.1
+  "@microsoft/api-extractor": 7.60.2
   "@microsoft/tsdoc": 0.17.1
   "@types/node": ^26.6.11
   effect: 4.1.7
@@ -19,7 +19,7 @@ catalog:
   tsdown: 0.23.7
   turbo: 2.11.13
   typescript: 7.1.0-dev.20261127.1
-  vite: 8.3.8
+  vite: 8.4.0
   vitest: 5.1.2
 
 # Three days (minutes); the same in every systemfsoftware repo, so producer and consumer gates agree.
