@@ -186,11 +186,11 @@ catalogs:
       specifier: 0.160.0
       version: 0.160.0
     oxlint:
-      specifier: ~1.93.0
-      version: 1.93.0
+      specifier: ~1.95.0
+      version: 1.95.0
     oxlint-tsgolint:
-      specifier: 7.0.2008
-      version: 7.0.2008
+      specifier: 7.0.2009
+      version: 7.0.2009
     tsdown:
       specifier: 0.23.7
       version: 0.23.7
@@ -208,15 +208,15 @@ catalogs:
       version: 5.1.2
 
 overrides:
-  '@effect/tsgo': 0.73.4
+  '@effect/tsgo': 0.74.1
 
 importers:
 
   .:
     devDependencies:
       '@effect/tsgo':
-        specifier: 0.73.4
-        version: 0.73.4
+        specifier: 0.74.1
+        version: 0.74.1
       '@systemfsoftware/effect-schema-recursion-budget':
         specifier: ^2.0.8
         version: 2.0.8(effect@4.1.7)
@@ -243,7 +243,7 @@ importers:
         version: 8.4.1(@systemfsoftware/vitest@4.2.2(effect@4.1.7)(redis@6.4.0(@opentelemetry/api@1.10.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))))(effect@4.1.7)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1)))
       '@systemfsoftware/oxlint-config-recommended':
         specifier: ^9.0.3
-        version: 9.0.4(@effect/tsgo@0.73.4)(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
+        version: 9.0.4(@effect/tsgo@0.74.1)(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
       '@systemfsoftware/tsconfig':
         specifier: ^2.1.0
         version: 2.1.0
@@ -261,10 +261,10 @@ importers:
         version: 4.1.7
       oxlint:
         specifier: 'catalog:'
-        version: 1.93.0(oxlint-tsgolint@7.0.2008)
+        version: 1.95.0(oxlint-tsgolint@7.0.2009)
       oxlint-tsgolint:
         specifier: 'catalog:'
-        version: 7.0.2008
+        version: 7.0.2009
       typescript:
         specifier: 'catalog:'
         version: 7.1.0-dev.20261127.1
@@ -285,7 +285,7 @@ importers:
         version: link:../../packages/api-extractor
       '@systemfsoftware/oxlint-config-recommended':
         specifier: ^9.0.3
-        version: 9.0.4(@effect/tsgo@0.73.4)(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
+        version: 9.0.4(@effect/tsgo@0.74.1)(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
       '@systemfsoftware/tsconfig':
         specifier: ^2.1.0
         version: 2.1.0
@@ -303,10 +303,10 @@ importers:
         version: 0.160.0
       oxlint:
         specifier: 'catalog:'
-        version: 1.93.0(oxlint-tsgolint@7.0.2008)
+        version: 1.95.0(oxlint-tsgolint@7.0.2009)
       oxlint-tsgolint:
         specifier: 'catalog:'
-        version: 7.0.2008
+        version: 7.0.2009
       typescript:
         specifier: 'catalog:'
         version: 7.1.0-dev.20261127.1
@@ -358,7 +358,7 @@ importers:
         version: 3.1.10(@systemfsoftware/effect-schema-law@6.2.0(effect@4.1.7)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))))(effect@4.1.7)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1)))
       '@systemfsoftware/oxlint-config-recommended':
         specifier: ^9.0.3
-        version: 9.0.4(@effect/tsgo@0.73.4)(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
+        version: 9.0.4(@effect/tsgo@0.74.1)(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
       '@systemfsoftware/stryker-config':
         specifier: ^0.2.2
         version: 0.2.3(@systemfsoftware/stryker-js@23.3.0(@opentelemetry/api-logs@0.222.0)(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-logs@0.222.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-node@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.45.0)(effect@4.1.7)(redis@6.4.0(@opentelemetry/api@1.9.1))(supports-color@8.1.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))))
@@ -397,10 +397,10 @@ importers:
         version: 4.1.7
       oxlint:
         specifier: 'catalog:'
-        version: 1.93.0(oxlint-tsgolint@7.0.2008)
+        version: 1.95.0(oxlint-tsgolint@7.0.2009)
       oxlint-tsgolint:
         specifier: 'catalog:'
-        version: 7.0.2008
+        version: 7.0.2009
       tsdown:
         specifier: 'catalog:'
         version: 0.23.7(typescript@7.1.0-dev.20261127.1)
@@ -469,43 +469,43 @@ packages:
       effect: ^4.1.7
       redis: '>=5.1.0 <7.0.0'
 
-  '@effect/tsgo-darwin-arm64@0.73.4':
-    resolution: {integrity: sha512-ssm9LJHOn+m/Q74iCwBPOYEwRirZ+47+kEjdfOOLy8RIBt03zYBtHcrcDzQZMZSCehhmvIeHRrWCIUiMkjsCzw==}
+  '@effect/tsgo-darwin-arm64@0.74.1':
+    resolution: {integrity: sha512-t4+bXeD8Fzesm2achI/SX3N5K3bId6SFXpOc3fxdmXBASLu0pPAuZlOK6hsI3bsUvezrf3UmixU7Q718Tllveg==}
     cpu: [arm64]
     os: [darwin]
 
-  '@effect/tsgo-darwin-x64@0.73.4':
-    resolution: {integrity: sha512-OJi7bBXn1T/7Vic/WP0N3CjKHjy0SU29z+ggZcazPQFpZkZsTLVU3DtQyPpr4aH1Q0/PWo+/IK++BlVumqNbxw==}
+  '@effect/tsgo-darwin-x64@0.74.1':
+    resolution: {integrity: sha512-+3D6yNaIfJHG/6c61uWZFO7251NUoJ0bDWr/sC3r0bxJMF1UvejRKszpyaFtHx7cMUCzMiD9sYOR9ZZYxm6NOg==}
     cpu: [x64]
     os: [darwin]
 
-  '@effect/tsgo-linux-arm64@0.73.4':
-    resolution: {integrity: sha512-Wu6fraJ5tN8gqKGD11rndALB7XA9s5/XKNYOyBbeENy7zvO4YF8LMD04h5BxInSstZYacQcixqM9VmGMk0fn3w==}
+  '@effect/tsgo-linux-arm64@0.74.1':
+    resolution: {integrity: sha512-OVoAOPJM9owq6Jiq73iS5FqDN+iZDoslSvwJVeRq5r3YY+l6KyCstcQUCB+UD0lSJNp70KG1Homp//Q0k0slig==}
     cpu: [arm64]
     os: [linux]
 
-  '@effect/tsgo-linux-arm@0.73.4':
-    resolution: {integrity: sha512-TDyhIVaW8HQ1Y0a9SVcZ0dlsjYv2mPmNVOx/66aDKhAkFb9BiPnXPUpMKfj8MV8NeB/EHJxXm+7KDjs4OeC8xA==}
+  '@effect/tsgo-linux-arm@0.74.1':
+    resolution: {integrity: sha512-zBsN6/14tqRngM1VTouEmbf7GzoOCZfyWKxl43MoZ7wvXHPWhgg9aShWUSAHRBtATrCGun7CYoRCjCHs1tBPgA==}
     cpu: [arm]
     os: [linux]
 
-  '@effect/tsgo-linux-x64@0.73.4':
-    resolution: {integrity: sha512-/E7g/Dm9+WvYxkN4cfZSybJ+/qpoYU69W5OtRPTzBPEIAR85qbBaLvFO+JWtiKtMdidgDNbbqdwooSFH1duc8A==}
+  '@effect/tsgo-linux-x64@0.74.1':
+    resolution: {integrity: sha512-XeFR22rFGNkHX7IEJOqML99J/MvwLzcxrpPtkU049LjAdeuCzf9ELBm6hxXPoT711YQ3p4rGP1blv0gOUfBCog==}
     cpu: [x64]
     os: [linux]
 
-  '@effect/tsgo-win32-arm64@0.73.4':
-    resolution: {integrity: sha512-Xm+ZiDb1RIZ6Qs1JiC6A/v/NDxwSfEscaMe6r6u7oZ2nixploTEzcFGBd0/6efjxBgoMMT4CDDVyknRQjstoeg==}
+  '@effect/tsgo-win32-arm64@0.74.1':
+    resolution: {integrity: sha512-et6/D25yBf+emYWRRxZeIqYtSAhMr1Z924UqbbQmLXhIGl5fW0kAviMrjs6y8vnp2D4mxAQv/jNSzBK2ISNFdw==}
     cpu: [arm64]
     os: [win32]
 
-  '@effect/tsgo-win32-x64@0.73.4':
-    resolution: {integrity: sha512-pMBxITcRw6Ryb6wikntzd/GK8hVpltHZC23Z3vB+oprx8EVe5TAf3sM2GN8EYOF6y1JbX5rN8G7oJMsLUiPqvg==}
+  '@effect/tsgo-win32-x64@0.74.1':
+    resolution: {integrity: sha512-QK/FVrXElIXQlVyQFxFPFly2bobOZEfUILhoesyQf5xc4eHlxszD6JdskSjA1pLZYsFmcE+EH5uND//+J0Yn8g==}
     cpu: [x64]
     os: [win32]
 
-  '@effect/tsgo@0.73.4':
-    resolution: {integrity: sha512-geduC9fV5lEU14M7xo1av2wZx7zNbSslyAAxob3UMGUh3wUGJLme5emsjXULSILBbByt3HpMPaI0HaRFVPJBhg==}
+  '@effect/tsgo@0.74.1':
+    resolution: {integrity: sha512-SGfx5zK3mMRDxe5Meli8saW07eQPJTwPhUgFsZ+8uNqWLuHoCHK7Xc2Mv0VWc2X0Z/0YDgwdvwx6bgAsxqxPtw==}
     hasBin: true
 
   '@eslint-community/regexpp@4.12.3':
@@ -1261,38 +1261,44 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@oxlint-tsgolint/darwin-arm64@7.0.2008':
-    resolution: {integrity: sha512-RXcQ439KXqspwHtw39825cyFmvrkOa1AA2CnqFNNG0pVJB0FdhpfQZsDLjRc/3Mt/uEG0MWOG50Hl09J2Ra9UA==}
+  '@oxlint-tsgolint/darwin-arm64@7.0.2009':
+    resolution: {integrity: sha512-yPUFODKwEHNvSI54M6samyEAkjwe+Tt+MgPy5k6f2tojZ1YIEufwubkY7B8Ry2EJ3uOBGwO+lrHTfd3d3/LNeg==}
     cpu: [arm64]
     os: [darwin]
 
-  '@oxlint-tsgolint/darwin-x64@7.0.2008':
-    resolution: {integrity: sha512-4FpkHVDF1I4W0Owgsff8rDdf/XVcI9aoqflqyh3JiMCg7zCzWNkB0hfKMNjMDYDAeK/k1CNawAb7Y7mYGr/Xhg==}
+  '@oxlint-tsgolint/darwin-x64@7.0.2009':
+    resolution: {integrity: sha512-D2LJsW2RaIcG3bi0qL3e1VMIx6xEM6xeYaoXBScOCdxsJNkaGTOMfGOgZcTlm8vk2HnsCU4DPS10MgV1PMhxAw==}
     cpu: [x64]
     os: [darwin]
 
-  '@oxlint-tsgolint/linux-arm64@7.0.2008':
-    resolution: {integrity: sha512-CmheyZowc+sbXlZ2ksFrbqR6Mnu+HHheZZKTP3FpDBe64eCp6DzSrjcR2VHRj6mC2UKF1ZO0J8Z1e9Bgji4kKw==}
+  '@oxlint-tsgolint/linux-arm64@7.0.2009':
+    resolution: {integrity: sha512-8rKl7j0naU4pIU7+N5hk3S6TLqQLP46LLnNcj5x5P2eDEjL8CpBsWMmuEB/NdYKV3R8CQ/RZuO8dr8TXXvvLmg==}
     cpu: [arm64]
     os: [linux]
 
-  '@oxlint-tsgolint/linux-x64@7.0.2008':
-    resolution: {integrity: sha512-7by4bup5rF9q7i19G6zPDXgywBi3tFB6jGzefoc/BfleNS0Q/eleYpD2SDLmsXzN2hFpDrfAskx7H0WnUtKbtQ==}
+  '@oxlint-tsgolint/linux-x64@7.0.2009':
+    resolution: {integrity: sha512-VHD84yifxfJuaDq51SHWxqBfZ7h2JJ1HCvk8nKTOBtWmkFeBBLgh29gHdHrZVitR39FO07mdSatne6VUyCATfQ==}
     cpu: [x64]
     os: [linux]
 
-  '@oxlint-tsgolint/win32-arm64@7.0.2008':
-    resolution: {integrity: sha512-u12UqT/xG64vXclqfe3/7I4j2mWSMZmXsMRBxbgmGfHaEfZUEzxl1QCNyx3TDM5OfsWWKH4dAHJtDRxTAiYA7A==}
+  '@oxlint-tsgolint/win32-arm64@7.0.2009':
+    resolution: {integrity: sha512-2P7oJtofm6NJZ62TaEB89sexWDom0kpExL6ILBKN+F1Vwwrog1vrobeNQqCBwMSZw0kN0Uvfb711xUVidLqv0Q==}
     cpu: [arm64]
     os: [win32]
 
-  '@oxlint-tsgolint/win32-x64@7.0.2008':
-    resolution: {integrity: sha512-Vjev4Ns8rdGa4Tb85ZsBkei0reLa77j3FNJsCKPo2gi5oTPK5O2eN42sim2ewoorgx7JQ3+49YuUKa1d6UKHPw==}
+  '@oxlint-tsgolint/win32-x64@7.0.2009':
+    resolution: {integrity: sha512-DoJefH72ocXA2URCd07or65X0bR0UV1nTaJd6zFL6g3rHW3t4Ob/hsvRFRAPT4N/ufrfGXkcXxOEWUTsh6U5yg==}
     cpu: [x64]
     os: [win32]
 
   '@oxlint/binding-android-arm-eabi@1.93.0':
     resolution: {integrity: sha512-KKw70pbD5Pvq3G2lJ+WQ71XPMjCmg37rkSe2+mDqCRP3PoTSdDMuEi4UOnE8JBtyNM7bek61EC2s0Jt7S7u+Sg==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm]
+    os: [android]
+
+  '@oxlint/binding-android-arm-eabi@1.95.0':
+    resolution: {integrity: sha512-hJna6w3COWJjfMPxomjZL82klTdrITm56PEpCsfO/xMkzQw/fNtJWauQ/YEwQqVttj0L5vDIa8rCcuhfAE3L4w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [android]
@@ -1303,8 +1309,20 @@ packages:
     cpu: [arm64]
     os: [android]
 
+  '@oxlint/binding-android-arm64@1.95.0':
+    resolution: {integrity: sha512-uAIGZQ9uJVUeogeWOSboI3F7twOuM4mNuZcHXD9+LdYLcWp7J6kbtRUXJ6GVqcs5E0Cjb4emmSBK9FNrkGuhqQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [android]
+
   '@oxlint/binding-darwin-arm64@1.93.0':
     resolution: {integrity: sha512-VdvSN9JRf4Es6ZzoAdvEeh8tgKdw8L4H82WmA8MMPVfPdZGCwE/nI27Z1HrRHYQhPxOh4kmnxQEioSUFrOvDaw==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@oxlint/binding-darwin-arm64@1.95.0':
+    resolution: {integrity: sha512-Ogh1vfHO5vshKRop/He46r+WqC5BTqonYwhB4fp9e2gvOFvg1Xi6XsHTuM/lBSH85ZcaG+DS99EMAy9GcwDong==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [darwin]
@@ -1315,8 +1333,20 @@ packages:
     cpu: [x64]
     os: [darwin]
 
+  '@oxlint/binding-darwin-x64@1.95.0':
+    resolution: {integrity: sha512-kTrE1xfpQUBMMS50Ws6KY92N8OsJ8LE6JqxKqkHEY3KdsmguQ6kKVGSjzyt1HLwsSi0fQCvNRog8YRBBovD1AA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [darwin]
+
   '@oxlint/binding-freebsd-x64@1.93.0':
     resolution: {integrity: sha512-jDfIbi30zZaKi+rTvig3sge+Xhi8pFFSgHxb0jzovc4qh8ETm/irKV9c7N/JsuwnYc5sbvf4IC8w1vQQ0IL+BA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [freebsd]
+
+  '@oxlint/binding-freebsd-x64@1.95.0':
+    resolution: {integrity: sha512-ho7E1VCInK0VnpneRaI1BEpe1ceJE8VjxP2O9THWdReV6bth1Q4+80kYVGGK47mHRyZ2NGztQZ2dWRo6j1lavA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [freebsd]
@@ -1327,14 +1357,33 @@ packages:
     cpu: [arm]
     os: [linux]
 
+  '@oxlint/binding-linux-arm-gnueabihf@1.95.0':
+    resolution: {integrity: sha512-94afnouMHcnHr/OtRh07gG5LehC9M0GjiSoik3xxTtrmq6cWxXOTAhYlBtxa67u/GlycbnHlDoGJfYlTshcr/w==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm]
+    os: [linux]
+
   '@oxlint/binding-linux-arm-musleabihf@1.93.0':
     resolution: {integrity: sha512-5pJ9NjMvH7WMUqXB6bTTOSemBm39w2cod27Hu3+Yom/GhbTeNXlYcpDx1o4CgBP6fhp0YHG66TNdVaUm6sHjsA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
 
+  '@oxlint/binding-linux-arm-musleabihf@1.95.0':
+    resolution: {integrity: sha512-LEeclqV1/fafxPgJWN21Bri6HBBBZpEFluq/ZH7Avvu9HjJh/XOn6WwogJqX9X7pG2aITZ2nRH39+sUKEQt2WA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm]
+    os: [linux]
+
   '@oxlint/binding-linux-arm64-gnu@1.93.0':
     resolution: {integrity: sha512-pRf+7jtbt2fHE23SX7qBxRgnBZicUgsoCK1PVIjnOk+t3a6UBkpt/GrKI99WlxsKUxftz/5nv/kfKvScmYywkw==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@oxlint/binding-linux-arm64-gnu@1.95.0':
+    resolution: {integrity: sha512-EpXpEQKmgtkvc6RyU84LM1e3CrVDWQkgghVzf1hMGgwjBzgKAJ/QntHgnzmu5cNeLBfa7GPCY+gGXxEll8Adcg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
@@ -1347,8 +1396,22 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@oxlint/binding-linux-arm64-musl@1.95.0':
+    resolution: {integrity: sha512-+96Md8c2BAgFp8nWHrUrpqba87DoU+HVJYIun6qA+QKFoeNd3xAWq1JYE6da4nVli9GgwRpfncfRePcgmQQaIQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
   '@oxlint/binding-linux-ppc64-gnu@1.93.0':
     resolution: {integrity: sha512-7qKCnvhZKDXJG2pdbLazd2hw4FxjJHbZOFrrbzyy5PdHfPLH9vnNUa1le01A8uItZuYKPBPncH+HCoEiFT4SgA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [ppc64]
+    os: [linux]
+    libc: [glibc]
+
+  '@oxlint/binding-linux-ppc64-gnu@1.95.0':
+    resolution: {integrity: sha512-6yG99vsXct3Uv536w6Z1s03w2makRKnE0q3eJSmf+W/IwPmO56QLk8XUA6ebu/R5peCbJ67HmcWqACH+kg/6Bg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ppc64]
     os: [linux]
@@ -1361,8 +1424,22 @@ packages:
     os: [linux]
     libc: [glibc]
 
+  '@oxlint/binding-linux-riscv64-gnu@1.95.0':
+    resolution: {integrity: sha512-Eir0Z4ldh55AsQUqVDlLF4Pw3lSFXIdAl8ZNgU8tp/gTwT9JVCzWY0o3+ys9pCcpTN0vCqBwwuQfAUxzbIgvcQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [riscv64]
+    os: [linux]
+    libc: [glibc]
+
   '@oxlint/binding-linux-riscv64-musl@1.93.0':
     resolution: {integrity: sha512-yWsn6Gg2PnGG5jlyDz5+pHGiMTMiy4adaa4WRMzDgzB8efaShk1JMmTHIBSVLQMh0tYXRs4CN5uJCO79r4Mi4g==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [riscv64]
+    os: [linux]
+    libc: [musl]
+
+  '@oxlint/binding-linux-riscv64-musl@1.95.0':
+    resolution: {integrity: sha512-ceRx+K2WJ7C3tIv+XjZS28oAoZ7DY29ZcWChPdXG5M100phI72FRDYwGRlWZEeDfmkROnarLTMKnnrQAtsC42Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [riscv64]
     os: [linux]
@@ -1375,8 +1452,22 @@ packages:
     os: [linux]
     libc: [glibc]
 
+  '@oxlint/binding-linux-s390x-gnu@1.95.0':
+    resolution: {integrity: sha512-WbD3sM08ZDk2QE6060wK/omihQKbRm+LVzKIg4W5zNTbEhYJChciqX49UZuqW59RGF+wBUxzAup7egUIESTjUA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [s390x]
+    os: [linux]
+    libc: [glibc]
+
   '@oxlint/binding-linux-x64-gnu@1.93.0':
     resolution: {integrity: sha512-F2CGjb9LAkzH+IYTZSzd1klQ1vk5z6Utjax64WeLByCkYXbVDbsun+Oy2hLfW2MDSKCvW+jwy/9ld0EPgdeu+A==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@oxlint/binding-linux-x64-gnu@1.95.0':
+    resolution: {integrity: sha512-F4ST2ZkFIiLL9OKyRCyC0KQQpwM5WIv0GTcMiZuYVa6xSRJHR05iVRqst+arOVudEPkhP47EnbuoC9UfVCYDyg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
@@ -1389,8 +1480,21 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@oxlint/binding-linux-x64-musl@1.95.0':
+    resolution: {integrity: sha512-hEpYDZatpuxLrWlTlkwhHZ1e8QkL02aFS55BPQX1XA9iOd+yUEADGFF1iY6z+xkw6RkpzXFrtnDFe4/JNOLSRA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
   '@oxlint/binding-openharmony-arm64@1.93.0':
     resolution: {integrity: sha512-Kp2yJrKvoTe9FfKdO/xwLNUbs2bYTMKx0+aoQD1s0h/Tx0kSgtHSdGmrk8tTKdluosjFbo88qYRIaNIX43AfFw==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [openharmony]
+
+  '@oxlint/binding-openharmony-arm64@1.95.0':
+    resolution: {integrity: sha512-+JwIH9/uLgQXfxBvOAKzvp616m5i0fBR5ELEBHm5D+++fStBZ+74T7YW4xBpX13zNU2blr52Swoe3GTF1JyqRg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [openharmony]
@@ -1401,14 +1505,32 @@ packages:
     cpu: [arm64]
     os: [win32]
 
+  '@oxlint/binding-win32-arm64-msvc@1.95.0':
+    resolution: {integrity: sha512-pzJgcp3WkOSchukg5y5pn5mVIQ6P83RDI79YJ9gQZKed1pOgjhrmlc5AMizjuq6/P8VifhxzBsMqYI6LLjO2TA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [win32]
+
   '@oxlint/binding-win32-ia32-msvc@1.93.0':
     resolution: {integrity: sha512-0Ot3BEe/AAr2/uQhe55r8CmPlperYk2mQmxdutOru7oU0kir6IiEVHb1TG3GORRlfra97lPHVDLhgmihiKzLrg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ia32]
     os: [win32]
 
+  '@oxlint/binding-win32-ia32-msvc@1.95.0':
+    resolution: {integrity: sha512-54MeQvLRXkJqF1nEFs7wb73SrnurZJQy9fVK4NdEwumNKVwyUUxpGHhvfDMIY2NqJZS7kz0pY9uVty5664Gt1Q==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [ia32]
+    os: [win32]
+
   '@oxlint/binding-win32-x64-msvc@1.93.0':
     resolution: {integrity: sha512-ZzzIIVs/Qkm8trUWYKF0OYub5ALlv50/3gsEZbKAvWgz+yNJX6uRmQ8ySPXU2Q0/Y9m4JCOjhpmC8XUYbPHX5Q==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [win32]
+
+  '@oxlint/binding-win32-x64-msvc@1.95.0':
+    resolution: {integrity: sha512-I/Fn+Fed1qzb1k2uRjMe2VRtRN1+ZObyU+E76B6v/Ul3Z6JdeAW5zBHSe0n5d8a0ZyU4iorzVy0Rw9LYgo3MSQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
@@ -1876,7 +1998,7 @@ packages:
     resolution: {integrity: sha512-y4jYYTAa29Xvhusc3Nl9EEPdBQ3HUSMHP3ET5QJ0bVqSo7xEtK6CzJ3OUVmaksWSztsSNSOl3/hlt/rI5sg+6Q==}
     engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
     peerDependencies:
-      '@effect/tsgo': 0.73.4
+      '@effect/tsgo': 0.74.1
       effect: ^4.1.4
       oxlint: ~1.93.0
       oxlint-tsgolint: 7.0.2007
@@ -2806,8 +2928,8 @@ packages:
       rolldown:
         optional: true
 
-  oxlint-tsgolint@7.0.2008:
-    resolution: {integrity: sha512-QuRK+gdriCwpOs+1PGq6/aImEEEK+EClNptdVtI0y4bDOhJ0uH/v3noz+yPKe+DYOTdkej75/5f3ouOGP5EGrQ==}
+  oxlint-tsgolint@7.0.2009:
+    resolution: {integrity: sha512-KlIxq6cR8+O71Q9iUyFbkFat98FPfKwXMUIYXl91sdD2Cb4vBCDzviB9Yafk9OyUmYMGpqiDegn+aaGwHYCiog==}
     hasBin: true
 
   oxlint@1.93.0:
@@ -2816,6 +2938,19 @@ packages:
     hasBin: true
     peerDependencies:
       oxlint-tsgolint: '>=7.0.2005'
+      vite-plus: '*'
+    peerDependenciesMeta:
+      oxlint-tsgolint:
+        optional: true
+      vite-plus:
+        optional: true
+
+  oxlint@1.95.0:
+    resolution: {integrity: sha512-eNzjFjm1TU02/+ohAJjOB7aekRQgTXhOWxMGscEm8VJMokNnnix+PCZn7kqIuGIqxAoBnHxatqlN3Chz3N6PKA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
+    peerDependencies:
+      oxlint-tsgolint: '>=7.0.2008'
       vite-plus: '*'
     peerDependenciesMeta:
       oxlint-tsgolint:
@@ -3352,36 +3487,36 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@effect/tsgo-darwin-arm64@0.73.4':
+  '@effect/tsgo-darwin-arm64@0.74.1':
     optional: true
 
-  '@effect/tsgo-darwin-x64@0.73.4':
+  '@effect/tsgo-darwin-x64@0.74.1':
     optional: true
 
-  '@effect/tsgo-linux-arm64@0.73.4':
+  '@effect/tsgo-linux-arm64@0.74.1':
     optional: true
 
-  '@effect/tsgo-linux-arm@0.73.4':
+  '@effect/tsgo-linux-arm@0.74.1':
     optional: true
 
-  '@effect/tsgo-linux-x64@0.73.4':
+  '@effect/tsgo-linux-x64@0.74.1':
     optional: true
 
-  '@effect/tsgo-win32-arm64@0.73.4':
+  '@effect/tsgo-win32-arm64@0.74.1':
     optional: true
 
-  '@effect/tsgo-win32-x64@0.73.4':
+  '@effect/tsgo-win32-x64@0.74.1':
     optional: true
 
-  '@effect/tsgo@0.73.4':
+  '@effect/tsgo@0.74.1':
     optionalDependencies:
-      '@effect/tsgo-darwin-arm64': 0.73.4
-      '@effect/tsgo-darwin-x64': 0.73.4
-      '@effect/tsgo-linux-arm': 0.73.4
-      '@effect/tsgo-linux-arm64': 0.73.4
-      '@effect/tsgo-linux-x64': 0.73.4
-      '@effect/tsgo-win32-arm64': 0.73.4
-      '@effect/tsgo-win32-x64': 0.73.4
+      '@effect/tsgo-darwin-arm64': 0.74.1
+      '@effect/tsgo-darwin-x64': 0.74.1
+      '@effect/tsgo-linux-arm': 0.74.1
+      '@effect/tsgo-linux-arm64': 0.74.1
+      '@effect/tsgo-linux-x64': 0.74.1
+      '@effect/tsgo-win32-arm64': 0.74.1
+      '@effect/tsgo-win32-x64': 0.74.1
 
   '@eslint-community/regexpp@4.12.3': {}
 
@@ -4185,79 +4320,136 @@ snapshots:
   '@oxc-transform/binding-win32-x64-msvc@0.160.0':
     optional: true
 
-  '@oxlint-tsgolint/darwin-arm64@7.0.2008':
+  '@oxlint-tsgolint/darwin-arm64@7.0.2009':
     optional: true
 
-  '@oxlint-tsgolint/darwin-x64@7.0.2008':
+  '@oxlint-tsgolint/darwin-x64@7.0.2009':
     optional: true
 
-  '@oxlint-tsgolint/linux-arm64@7.0.2008':
+  '@oxlint-tsgolint/linux-arm64@7.0.2009':
     optional: true
 
-  '@oxlint-tsgolint/linux-x64@7.0.2008':
+  '@oxlint-tsgolint/linux-x64@7.0.2009':
     optional: true
 
-  '@oxlint-tsgolint/win32-arm64@7.0.2008':
+  '@oxlint-tsgolint/win32-arm64@7.0.2009':
     optional: true
 
-  '@oxlint-tsgolint/win32-x64@7.0.2008':
+  '@oxlint-tsgolint/win32-x64@7.0.2009':
     optional: true
 
   '@oxlint/binding-android-arm-eabi@1.93.0':
     optional: true
 
+  '@oxlint/binding-android-arm-eabi@1.95.0':
+    optional: true
+
   '@oxlint/binding-android-arm64@1.93.0':
+    optional: true
+
+  '@oxlint/binding-android-arm64@1.95.0':
     optional: true
 
   '@oxlint/binding-darwin-arm64@1.93.0':
     optional: true
 
+  '@oxlint/binding-darwin-arm64@1.95.0':
+    optional: true
+
   '@oxlint/binding-darwin-x64@1.93.0':
+    optional: true
+
+  '@oxlint/binding-darwin-x64@1.95.0':
     optional: true
 
   '@oxlint/binding-freebsd-x64@1.93.0':
     optional: true
 
+  '@oxlint/binding-freebsd-x64@1.95.0':
+    optional: true
+
   '@oxlint/binding-linux-arm-gnueabihf@1.93.0':
+    optional: true
+
+  '@oxlint/binding-linux-arm-gnueabihf@1.95.0':
     optional: true
 
   '@oxlint/binding-linux-arm-musleabihf@1.93.0':
     optional: true
 
+  '@oxlint/binding-linux-arm-musleabihf@1.95.0':
+    optional: true
+
   '@oxlint/binding-linux-arm64-gnu@1.93.0':
+    optional: true
+
+  '@oxlint/binding-linux-arm64-gnu@1.95.0':
     optional: true
 
   '@oxlint/binding-linux-arm64-musl@1.93.0':
     optional: true
 
+  '@oxlint/binding-linux-arm64-musl@1.95.0':
+    optional: true
+
   '@oxlint/binding-linux-ppc64-gnu@1.93.0':
+    optional: true
+
+  '@oxlint/binding-linux-ppc64-gnu@1.95.0':
     optional: true
 
   '@oxlint/binding-linux-riscv64-gnu@1.93.0':
     optional: true
 
+  '@oxlint/binding-linux-riscv64-gnu@1.95.0':
+    optional: true
+
   '@oxlint/binding-linux-riscv64-musl@1.93.0':
+    optional: true
+
+  '@oxlint/binding-linux-riscv64-musl@1.95.0':
     optional: true
 
   '@oxlint/binding-linux-s390x-gnu@1.93.0':
     optional: true
 
+  '@oxlint/binding-linux-s390x-gnu@1.95.0':
+    optional: true
+
   '@oxlint/binding-linux-x64-gnu@1.93.0':
+    optional: true
+
+  '@oxlint/binding-linux-x64-gnu@1.95.0':
     optional: true
 
   '@oxlint/binding-linux-x64-musl@1.93.0':
     optional: true
 
+  '@oxlint/binding-linux-x64-musl@1.95.0':
+    optional: true
+
   '@oxlint/binding-openharmony-arm64@1.93.0':
+    optional: true
+
+  '@oxlint/binding-openharmony-arm64@1.95.0':
     optional: true
 
   '@oxlint/binding-win32-arm64-msvc@1.93.0':
     optional: true
 
+  '@oxlint/binding-win32-arm64-msvc@1.95.0':
+    optional: true
+
   '@oxlint/binding-win32-ia32-msvc@1.93.0':
     optional: true
 
+  '@oxlint/binding-win32-ia32-msvc@1.95.0':
+    optional: true
+
   '@oxlint/binding-win32-x64-msvc@1.93.0':
+    optional: true
+
+  '@oxlint/binding-win32-x64-msvc@1.95.0':
     optional: true
 
   '@oxlint/plugins@1.93.0': {}
@@ -4758,49 +4950,49 @@ snapshots:
       effect: 4.1.7
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))
 
-  '@systemfsoftware/oxlint-config-cell-architecture@7.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)':
+  '@systemfsoftware/oxlint-config-cell-architecture@7.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)':
     dependencies:
-      '@systemfsoftware/oxlint-config-rule-authoring': 3.0.3(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-config-rule-authoring': 3.0.3(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
       '@systemfsoftware/oxlint-plugin-cell-architecture': 7.1.2(effect@4.1.7)(typescript@7.1.0-dev.20261127.1)
-      '@systemfsoftware/oxlint-plugin-effect-platform': 3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-plugin-effect-platform': 3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(typescript@7.1.0-dev.20261127.1)
       effect: 4.1.7
-      oxlint: 1.93.0(oxlint-tsgolint@7.0.2008)
+      oxlint: 1.95.0(oxlint-tsgolint@7.0.2009)
       typescript: 7.1.0-dev.20261127.1
     transitivePeerDependencies:
       - oxlint-tsgolint
       - vite-plus
 
-  '@systemfsoftware/oxlint-config-dmmf@6.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)':
+  '@systemfsoftware/oxlint-config-dmmf@6.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)':
     dependencies:
-      '@systemfsoftware/oxlint-config-rule-authoring': 3.0.3(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
-      '@systemfsoftware/oxlint-plugin-dmmf-workflow': 8.1.1(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(typescript@7.1.0-dev.20261127.1)
-      '@systemfsoftware/oxlint-plugin-effect-platform': 3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-config-rule-authoring': 3.0.3(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-plugin-dmmf-workflow': 8.1.1(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-plugin-effect-platform': 3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(typescript@7.1.0-dev.20261127.1)
       '@systemfsoftware/oxlint-plugin-effect-schema': 6.1.0(effect@4.1.7)(typescript@7.1.0-dev.20261127.1)
       effect: 4.1.7
-      oxlint: 1.93.0(oxlint-tsgolint@7.0.2008)
-      oxlint-tsgolint: 7.0.2008
+      oxlint: 1.95.0(oxlint-tsgolint@7.0.2009)
+      oxlint-tsgolint: 7.0.2009
       typescript: 7.1.0-dev.20261127.1
     transitivePeerDependencies:
       - vite-plus
 
-  '@systemfsoftware/oxlint-config-recommended@9.0.4(@effect/tsgo@0.73.4)(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)':
+  '@systemfsoftware/oxlint-config-recommended@9.0.4(@effect/tsgo@0.74.1)(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)':
     dependencies:
-      '@effect/tsgo': 0.73.4
-      '@systemfsoftware/oxlint-config-cell-architecture': 7.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
-      '@systemfsoftware/oxlint-config-dmmf': 6.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
-      '@systemfsoftware/oxlint-config-rule-authoring': 3.0.3(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)
-      '@systemfsoftware/oxlint-plugin-effect-platform': 3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(typescript@7.1.0-dev.20261127.1)
+      '@effect/tsgo': 0.74.1
+      '@systemfsoftware/oxlint-config-cell-architecture': 7.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-config-dmmf': 6.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-config-rule-authoring': 3.0.3(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)
+      '@systemfsoftware/oxlint-plugin-effect-platform': 3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(typescript@7.1.0-dev.20261127.1)
       '@systemfsoftware/oxlint-plugin-test-discipline': 9.0.3(effect@4.1.7)(typescript@7.1.0-dev.20261127.1)
       effect: 4.1.7
-      oxlint: 1.93.0(oxlint-tsgolint@7.0.2008)
-      oxlint-tsgolint: 7.0.2008
+      oxlint: 1.95.0(oxlint-tsgolint@7.0.2009)
+      oxlint-tsgolint: 7.0.2009
       typescript: 7.1.0-dev.20261127.1
     transitivePeerDependencies:
       - vite-plus
 
-  '@systemfsoftware/oxlint-config-rule-authoring@3.0.3(oxlint@1.93.0(oxlint-tsgolint@7.0.2008))(typescript@7.1.0-dev.20261127.1)':
+  '@systemfsoftware/oxlint-config-rule-authoring@3.0.3(oxlint@1.95.0(oxlint-tsgolint@7.0.2009))(typescript@7.1.0-dev.20261127.1)':
     dependencies:
-      oxlint: 1.93.0(oxlint-tsgolint@7.0.2008)
+      oxlint: 1.95.0(oxlint-tsgolint@7.0.2009)
       typescript: 7.1.0-dev.20261127.1
 
   '@systemfsoftware/oxlint-plugin-cell-architecture@7.1.2(effect@4.1.7)(typescript@7.1.0-dev.20261127.1)':
@@ -4810,7 +5002,7 @@ snapshots:
       effect: 4.1.7
       typescript: 7.1.0-dev.20261127.1
 
-  '@systemfsoftware/oxlint-plugin-dmmf-workflow@8.1.1(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(typescript@7.1.0-dev.20261127.1)':
+  '@systemfsoftware/oxlint-plugin-dmmf-workflow@8.1.1(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(typescript@7.1.0-dev.20261127.1)':
     dependencies:
       '@oxc-project/types': 0.159.0
       '@oxlint/plugins': 1.93.0
@@ -4819,18 +5011,18 @@ snapshots:
       '@pnpm/workspace.root-finder': 1100.1.8
       '@pnpm/workspace.workspace-manifest-reader': 1100.3.4
       effect: 4.1.7
-      oxlint: 1.93.0(oxlint-tsgolint@7.0.2008)
+      oxlint: 1.93.0(oxlint-tsgolint@7.0.2009)
       typescript: 7.1.0-dev.20261127.1
     transitivePeerDependencies:
       - oxlint-tsgolint
       - vite-plus
 
-  '@systemfsoftware/oxlint-plugin-effect-platform@3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2008)(typescript@7.1.0-dev.20261127.1)':
+  '@systemfsoftware/oxlint-plugin-effect-platform@3.0.0(effect@4.1.7)(oxlint-tsgolint@7.0.2009)(typescript@7.1.0-dev.20261127.1)':
     dependencies:
       '@oxc-project/types': 0.159.0
       '@oxlint/plugins': 1.93.0
       effect: 4.1.7
-      oxlint: 1.93.0(oxlint-tsgolint@7.0.2008)
+      oxlint: 1.93.0(oxlint-tsgolint@7.0.2009)
       typescript: 7.1.0-dev.20261127.1
     transitivePeerDependencies:
       - oxlint-tsgolint
@@ -5678,16 +5870,16 @@ snapshots:
       oxc-parser: 0.150.0
       rolldown: 1.3.4
 
-  oxlint-tsgolint@7.0.2008:
+  oxlint-tsgolint@7.0.2009:
     optionalDependencies:
-      '@oxlint-tsgolint/darwin-arm64': 7.0.2008
-      '@oxlint-tsgolint/darwin-x64': 7.0.2008
-      '@oxlint-tsgolint/linux-arm64': 7.0.2008
-      '@oxlint-tsgolint/linux-x64': 7.0.2008
-      '@oxlint-tsgolint/win32-arm64': 7.0.2008
-      '@oxlint-tsgolint/win32-x64': 7.0.2008
+      '@oxlint-tsgolint/darwin-arm64': 7.0.2009
+      '@oxlint-tsgolint/darwin-x64': 7.0.2009
+      '@oxlint-tsgolint/linux-arm64': 7.0.2009
+      '@oxlint-tsgolint/linux-x64': 7.0.2009
+      '@oxlint-tsgolint/win32-arm64': 7.0.2009
+      '@oxlint-tsgolint/win32-x64': 7.0.2009
 
-  oxlint@1.93.0(oxlint-tsgolint@7.0.2008):
+  oxlint@1.93.0(oxlint-tsgolint@7.0.2009):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.93.0
       '@oxlint/binding-android-arm64': 1.93.0
@@ -5708,7 +5900,30 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.93.0
       '@oxlint/binding-win32-ia32-msvc': 1.93.0
       '@oxlint/binding-win32-x64-msvc': 1.93.0
-      oxlint-tsgolint: 7.0.2008
+      oxlint-tsgolint: 7.0.2009
+
+  oxlint@1.95.0(oxlint-tsgolint@7.0.2009):
+    optionalDependencies:
+      '@oxlint/binding-android-arm-eabi': 1.95.0
+      '@oxlint/binding-android-arm64': 1.95.0
+      '@oxlint/binding-darwin-arm64': 1.95.0
+      '@oxlint/binding-darwin-x64': 1.95.0
+      '@oxlint/binding-freebsd-x64': 1.95.0
+      '@oxlint/binding-linux-arm-gnueabihf': 1.95.0
+      '@oxlint/binding-linux-arm-musleabihf': 1.95.0
+      '@oxlint/binding-linux-arm64-gnu': 1.95.0
+      '@oxlint/binding-linux-arm64-musl': 1.95.0
+      '@oxlint/binding-linux-ppc64-gnu': 1.95.0
+      '@oxlint/binding-linux-riscv64-gnu': 1.95.0
+      '@oxlint/binding-linux-riscv64-musl': 1.95.0
+      '@oxlint/binding-linux-s390x-gnu': 1.95.0
+      '@oxlint/binding-linux-x64-gnu': 1.95.0
+      '@oxlint/binding-linux-x64-musl': 1.95.0
+      '@oxlint/binding-openharmony-arm64': 1.95.0
+      '@oxlint/binding-win32-arm64-msvc': 1.95.0
+      '@oxlint/binding-win32-ia32-msvc': 1.95.0
+      '@oxlint/binding-win32-x64-msvc': 1.95.0
+      oxlint-tsgolint: 7.0.2009
 
   p-filter@4.1.0:
     dependencies:
