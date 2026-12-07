@@ -6,14 +6,14 @@ allowBuilds:
   protobufjs: false
 
 catalog:
-  "@effect/platform-node": 4.1.7
-  "@effect/tsgo": 0.73.4
+  "@effect/platform-node": 4.2.0
+  "@effect/tsgo": 0.75.0
   "@microsoft/api-extractor": 7.60.2
   "@microsoft/tsdoc": 0.17.1
   "@types/node": ^26.6.11
-  effect: 4.1.7
-  oxlint: ~1.93.0
-  oxlint-tsgolint: 7.0.2008
+  effect: 4.2.0
+  oxlint: ~1.96.0
+  oxlint-tsgolint: 7.0.2009
   oxc-parser: 0.160.0
   oxc-transform: 0.160.0
   tsdown: 0.23.7
