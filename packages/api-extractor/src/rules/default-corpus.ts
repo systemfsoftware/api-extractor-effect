@@ -1,5 +1,7 @@
+import { Effect, Schema } from 'effect'
 import corpusV1 from './corpus.v1.json' with { type: 'json' }
-import { decodeRuleCorpus, type RuleCorpus } from './corpus.schema.js'
+import { RuleCorpus, type RuleCorpus as RuleCorpusType } from './corpus.schema.js'
 
-/** The rule corpus this engine ships. */
-export const defaultCorpus: RuleCorpus = decodeRuleCorpus(corpusV1)
+// The shipped corpus is repository source, checked by this package's tests, so a
+// corpus that does not decode is a defect; module load is where it surfaces.
+export const defaultCorpus: RuleCorpusType = Effect.runSync(Schema.decodeUnknownEffect(RuleCorpus)(corpusV1))

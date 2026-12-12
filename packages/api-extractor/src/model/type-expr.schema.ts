@@ -1,6 +1,5 @@
-import { Array as Arr, Order, Schema } from 'effect'
+import { Array as Arr, Order, Result, Schema } from 'effect'
 import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
-import { canonicalKey, type Json } from '../canonical-json.schema.js'
 
 const KEYWORD_NAMES = [
   'any',
@@ -211,11 +210,21 @@ export const TypeExpr: Schema.Codec<TypeExpr> = Schema.suspend((): Schema.Codec<
   Schema.Struct({ kind: Schema.Literal('text'), text: Schema.String }),
 ])).annotate({ recursionBudget: { maxDepth: 4, depthSize: 'small' } })
 
+const TypeExprText: Schema.Codec<TypeExpr, string> = Schema.fromJsonString(TypeExpr)
+
+/** A type's structural identity: its JSON text. */
+export const typeExprKey = (type: TypeExpr): string => Result.getOrThrow(Schema.encodeResult(TypeExprText)(type))
+
+const SignatureText: Schema.Codec<Signature, string> = Schema.fromJsonString(Signature)
+
+/** A signature's structural identity: its JSON text. */
+export const signatureKey = (signature: Signature): string => Result.getOrThrow(Schema.encodeResult(SignatureText)(signature))
+
 const never: TypeExpr = { kind: 'keyword', name: 'never' }
 const unknown: TypeExpr = { kind: 'keyword', name: 'unknown' }
 
-const byKey = <A extends Json>(values: ReadonlyArray<A>): ReadonlyArray<A> =>
-  Array.from(new Map(values.map((value) => [canonicalKey(value), value] as const)))
+const byKey = (values: ReadonlyArray<TypeExpr>): ReadonlyArray<TypeExpr> =>
+  Array.from(new Map(values.map((value) => [typeExprKey(value), value] as const)))
     .sort(([left], [right]) => Order.String(left, right))
     .map(([, value]) => value)
 
@@ -287,4 +296,4 @@ export const normaliseType = (type: TypeExpr): TypeExpr => {
 }
 
 /** The structural identity of a type: equal keys mean the same type. */
-export const typeKey = (type: TypeExpr): string => canonicalKey(normaliseType(type))
+export const typeKey = (type: TypeExpr): string => typeExprKey(normaliseType(type))

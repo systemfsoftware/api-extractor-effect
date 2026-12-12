@@ -17,7 +17,7 @@ import { bundledDeclarations } from './emit-declarations.cell.js'
 import type { ExtractedSurface, ReportVariantText, RollupText } from './extraction-pipeline.schema.js'
 import { ReportOutcomeCommand, type ReportOutcome, reportOutcomeFor } from './report-outcome.schema.js'
 
-export type SurfaceError = CompilerRejected | CompilerUnavailable | NotIsolated | UnsupportedDeclaration | RollupRejected | PlatformError
+export type SurfaceError = CompilerRejected | CompilerUnavailable | NotIsolated | UnsupportedDeclaration | RollupRejected | PlatformError | Schema.SchemaError
 
 export type SurfaceServices = FileSystem.FileSystem | Path.Path | IsolatedEmitterId | CompilerEmitterId | DeclarationParserId | RollupBundlerId
 
@@ -85,22 +85,24 @@ const tsdocConfigOf = (spec: ExtractionSpec): Schema.Json =>
     () => ({}),
   )
 
-const docModelOf = (spec: ExtractionSpec) => (model: ApiModel): { readonly file: string; readonly text: string } | null =>
+const docModelOf = (spec: ExtractionSpec) => (model: ApiModel): Effect.Effect<{ readonly file: string; readonly text: string } | null, Schema.SchemaError> =>
   spec.docModel.enabled
-    ? {
-        file: spec.docModel.apiJsonFilePath,
-        text: withNewline(spec)(formatDocModel({
+    ? Effect.map(
+        Effect.fromResult(formatDocModel({
           model,
           releaseTagsToTrim: spec.docModel.releaseTagsToTrim,
           projectFolderUrl: spec.docModel.projectFolderUrl,
           enumMemberOrder: spec.enumMemberOrder,
           tsdocConfig: tsdocConfigOf(spec),
         })),
-      }
-    : null
+        (text) => ({ file: spec.docModel.apiJsonFilePath, text: withNewline(spec)(text) }),
+      )
+    : Effect.succeed(null)
 
-const tsdocMetadataOf = (spec: ExtractionSpec): { readonly file: string; readonly text: string } | null =>
-  spec.tsdocMetadata.enabled ? { file: spec.tsdocMetadata.tsdocMetadataFilePath, text: withNewline(spec)(formatTsdocMetadata()) } : null
+const tsdocMetadataOf = (spec: ExtractionSpec): Effect.Effect<{ readonly file: string; readonly text: string } | null, Schema.SchemaError> =>
+  spec.tsdocMetadata.enabled
+    ? Effect.map(Effect.fromResult(formatTsdocMetadata()), (text) => ({ file: spec.tsdocMetadata.tsdocMetadataFilePath, text: withNewline(spec)(text) }))
+    : Effect.succeed(null)
 
 type RollupTarget = { readonly variant: RollupVariantName | 'untrimmed'; readonly file: string }
 
@@ -172,8 +174,8 @@ export const extractSurface = (request: ExtractSurfaceRequest): Effect.Effect<Ex
       model: analysis.model,
       messages: [...analysis.messages, ...incompatibleMessages],
       reports,
-      docModel: docModelOf(request.spec)(analysis.model),
-      tsdocMetadata: tsdocMetadataOf(request.spec),
+      docModel: yield* docModelOf(request.spec)(analysis.model),
+      tsdocMetadata: yield* tsdocMetadataOf(request.spec),
       rollups,
     }
   })

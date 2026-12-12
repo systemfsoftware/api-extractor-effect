@@ -103,7 +103,7 @@ const chainOf = (configFile: string): Effect.Effect<ReadonlyArray<ChainEntry>, C
 type PackageFields = { readonly name: string; readonly version: string; readonly manifest: JsonObject }
 
 const parseManifest = (manifestFile: string, text: string): Effect.Effect<JsonObject, ConfigRejected> =>
-  Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(text).pipe(
+  Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(text).pipe(
     Effect.catchTag('SchemaError', () => Effect.fail(rejected(manifestFile, 'the manifest is not JSON'))),
     Effect.filterOrFail(isJsonObject, () => rejected(manifestFile, 'the manifest does not hold a JSON object')),
   )
