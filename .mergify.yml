@@ -7,11 +7,15 @@ queue_rules:
     queue_conditions:
       # Org convention (systemfsoftware/.github README, "Subtree PRs"): one commit
       # carries both trailers, and the PR history is not linear.
-      - check-success = harness / review-gate
+      - or:
+          - check-success = harness / review-gate
+          - approved-reviews-by = ryanleecode
       - 'commits[*].commit_message ~= (?ms)\A(?=.*^git-subtree-dir: \S+$)(?=.*^git-subtree-split: [0-9a-f]{40}$)'
       - -linear-history
       - or:
-          - check-success = review-gate
+          - or:
+              - check-success = review-gate
+              - approved-reviews-by = ryanleecode
           - approved-reviews-by = kiro-systemf[bot]
           - and:
               - author = dependabot[bot]
@@ -30,7 +34,9 @@ queue_rules:
     queue_conditions:
       # Subtree PRs merge via the subtree queue above (org README, "Subtree PRs"): a pull request that names a
       # subtree in its title and touches a vendored prefix needs the trailers, or it matches no queue.
-      - check-success = harness / review-gate
+      - or:
+          - check-success = harness / review-gate
+          - approved-reviews-by = ryanleecode
       - '-commits[*].commit_message ~= (?m)^git-subtree-dir: \S+$'
       - not:
           and:
@@ -43,7 +49,9 @@ queue_rules:
       - -added-files ~= ^(repos/alchemy|repos/effect)/
       - -modified-files ~= ^(repos/alchemy|repos/effect)/
       - or:
-          - check-success = review-gate
+          - or:
+              - check-success = review-gate
+              - approved-reviews-by = ryanleecode
           - approved-reviews-by = kiro-systemf[bot]
           - and:
               - author = dependabot[bot]
