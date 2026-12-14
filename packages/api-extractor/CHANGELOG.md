@@ -1,5 +1,15 @@
 # @systemfsoftware/api-extractor
 
+## 0.2.1
+
+Mutation testing runs nightly and by manual dispatch on `main` through systemfsoftware's reusable
+mutation workflow. The package keeps its mutated set (`src/**/*.workflow.ts` and `src/**/*.schema.ts`)
+and its 100% thresholds, and the lane reports the score per package.
+
+Adds the package README.
+
+Relicensed under Apache-2.0.
+
 ## 0.2.0
 
 Depends on published @systemfsoftware packages by caret range, so the package installs from npm.
