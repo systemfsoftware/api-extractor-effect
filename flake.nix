@@ -8,7 +8,7 @@
 
   inputs = {
     # Core, for its nixpkgs and the test-timings planner.
-    systemfsoftware.url = "github:systemfsoftware/systemfsoftware/3ef6c21c36f19a539078b6817b495df3039cc163";
+    systemfsoftware.url = "github:systemfsoftware/systemfsoftware/bbe4b76d0dc90d5503e405079657bf7f89e9b3f9";
     nixpkgs.follows = "systemfsoftware/nixpkgs";
     # are-the-types-wrong-effect for its `attw` binary.
     are-the-types-wrong-effect.url = "github:systemfsoftware/are-the-types-wrong-effect/2650b6a0c6cd3b2abdb7f429a5a55dd5221588ca";
