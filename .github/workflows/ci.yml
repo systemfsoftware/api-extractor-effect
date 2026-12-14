@@ -18,7 +18,7 @@ jobs:
   # A pull request runs the affected lint, typecheck and build, then attw; a Mergify queue draft and main run the
   # whole workspace and its tests. One job, so the runner and Nix setup are paid once.
   checks:
-    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@0ab2e4d450b922dfa9ed132c83870383ca33efa5
+    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@aefd21e974a355464ffc5cd1d4b8e74f0370df28
     with:
       commitlint: false
       changeset: true
