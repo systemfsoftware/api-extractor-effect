@@ -1,9 +1,16 @@
+import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect } from 'effect'
+import { Effect, FileSystem, Layer, Path } from 'effect'
 import { declarations } from './__fixtures__/declarations.js'
+import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
+
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
 
 type Message = FrontEnd.AnalysisMessage
 
@@ -17,8 +24,37 @@ const messagesWith = (messages: ReadonlyArray<Message>, id: string): ReadonlyArr
 
 const single = (files: ReadonlyArray<readonly [string, string]>) => declarations([...files])
 
+const packageMessagesOf = (source: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'analysis-messages-' })
+    yield* fileSystem.makeDirectory(path.join(root, 'src'))
+    yield* fileSystem.writeFileString(
+      path.join(root, 'package.json'),
+      jsonText({ name: 'analysed', version: '1.0.0', exports: { '.': { [FrontEnd.FAMILY_SOURCE_CONDITION]: './src/mod.ts' } } }),
+    )
+    yield* fileSystem.writeFileString(path.join(root, 'tsconfig.json'), jsonText({ compilerOptions: { declaration: true, outDir: 'dist' } }))
+    yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), source)
+    const sourcePackage = yield* FrontEnd.readPackage({ packageRoot: root })
+    const analysis = yield* FrontEnd.analyse(sourcePackage)
+    return analysis.messages
+  })
+
+const fileDeclarationMessagesOf = (fileName: string, text: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'analysis-messages-file-' })
+    const target = path.join(root, fileName)
+    yield* fileSystem.writeFileString(target, text)
+    const stored = yield* fileSystem.readFileString(target)
+    return yield* messagesOf(declarations([[fileName, stored]]))
+  })
+
 Feature('Analysing a declaration surface for extractor messages')
-  .withLayer(FrontEnd.declarationParserLayer)
+  .withLayer(emitters)
+  .live('packages are written to and analysed from a real temporary directory')
   .body(({ scenario }) => {
     scenario(
       'a doc comment carrying two release tags draws ae-extra-release-tag',
@@ -242,9 +278,9 @@ Feature('Analysing a declaration surface for extractor messages')
     scenario(
       'an inline import path that names no file draws ae-unresolved-import-path',
       Gherkin.Do.pipe(
-        Given('an export whose type is an inline import of a missing module')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', 'export declare const value: import("./missing.js").Thing\n']]))),
-        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Given('a declaration file whose export type is an inline import of a missing module')('source', () =>
+          Effect.succeed('export declare const value: import("./missing.js").Thing\n')),
+        When('the file is read from disk and analysed')('messages', (scope) => fileDeclarationMessagesOf('index.d.ts', scope.source)),
         Then('the unresolved inline import path is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-import-path') }).toEqual({ reported: true })),
       ),
     )
@@ -274,9 +310,9 @@ Feature('Analysing a declaration surface for extractor messages')
     scenario(
       'a heritage-only constructor-typed Foo_base variable draws no ae-forgotten-export',
       Gherkin.Do.pipe(
-        Given('an exported class extending an unexported base class used nowhere else')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', 'declare const Foo_base: new (...args: any[]) => { x: string }\nexport declare class Foo extends Foo_base {}\n']]))),
-        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Given('a package whose exported class extends an unexported constructor-typed base used nowhere else')('source', () =>
+          Effect.succeed('declare const Foo_base: new (...args: any[]) => { x: string }\nexport class Foo extends Foo_base {}\n')),
+        When('the package is analysed from disk')('messages', (scope) => packageMessagesOf(scope.source)),
         Then('no forgotten export is reported for the base')((scope, expect) =>
           expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
       ),
@@ -285,9 +321,9 @@ Feature('Analysing a declaration surface for extractor messages')
     scenario(
       'a class member with two release tags draws ae-extra-release-tag',
       Gherkin.Do.pipe(
-        Given('a public class whose field carries @public and @beta')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', '/** @public */\nexport declare class C {\n  /** @public @beta */\n  field: string\n}\n']]))),
-        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Given('a package whose public class field carries @public and @beta')('source', () =>
+          Effect.succeed("/** @public */\nexport class C {\n  /** @public @beta */\n  field: string = ''\n}\n")),
+        When('the package is analysed from disk')('messages', (scope) => packageMessagesOf(scope.source)),
         Then('the member is reported')((scope, expect) =>
           expect(messagesWith(scope.messages, 'ae-extra-release-tag').map((message) => message.symbol)).toEqual(['field'])),
       ),

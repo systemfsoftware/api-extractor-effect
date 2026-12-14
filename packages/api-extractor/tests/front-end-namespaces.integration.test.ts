@@ -1,14 +1,32 @@
+import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect } from 'effect'
+import { Effect, FileSystem, Layer, Path } from 'effect'
 import { builtOf, declarations, itemOf } from './__fixtures__/declarations.js'
 
 const Feature = makeFeature({ it })
 
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
+
 const namespaceItemsOf = (item: ApiModel.ApiItem): ReadonlyArray<ApiModel.ApiItem> => (item.kind === 'namespace' ? [...item.items] : [])
 
+const fileModelOf = (fileName: string, text: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'namespaces-file-' })
+    const target = path.join(root, fileName)
+    yield* fileSystem.writeFileString(target, text)
+    const stored = yield* fileSystem.readFileString(target)
+    return yield* builtOf(declarations([[fileName, stored]]))
+  })
+
 Feature('Building the namespaces of a package API model')
-  .withLayer(FrontEnd.declarationParserLayer)
+  .withLayer(emitters)
+  .live('declaration files are written to and read from a real temporary directory')
   .body(({ scenario }) => {
     scenario(
       'a file re-exported under a namespace becomes a namespace item',
@@ -164,15 +182,14 @@ Feature('Building the namespaces of a package API model')
     scenario(
       'a typeof query and a class heritage read the names a namespace body declares as values',
       Gherkin.Do.pipe(
-        Given('an entry importing `A` and `B` from `pkg`, with `N` declaring a value `A`, an interface `B`, `typeof A`, `typeof B` and a class extending `A`')(
-          'declarations',
+        Given('a declaration file importing `A` and `B` from `pkg`, with `N` declaring a value `A`, an interface `B`, `typeof A`, `typeof B` and a class extending `A`')(
+          'source',
           () =>
-            Effect.succeed(declarations([[
-              'index.d.ts',
+            Effect.succeed(
               "import { A, B } from 'pkg'\nexport declare namespace N {\n  const A: new () => object\n  interface B { b: string }\n  type OfA = typeof A\n  type OfB = typeof B\n  class C extends A {}\n}\n",
-            ]])),
+            ),
         ),
-        When('the model is built')('model', (scope) => builtOf(scope.declarations)),
+        When('the file is read from disk and the model is built')('model', (scope) => fileModelOf('index.d.ts', scope.source)),
         Then("`typeof A` and `C`'s base read `N`'s value `A`, while `typeof B` reads the imported value `B`")((scope, expect) => {
           const items = namespaceItemsOf(itemOf(scope.model, '.', 'N', 'namespace'))
           const named = (name: string) => items.filter((item) => item.name === name)
@@ -192,15 +209,14 @@ Feature('Building the namespaces of a package API model')
     scenario(
       "a class or enum one block of a merged namespace declares is read in both spaces from the other block",
       Gherkin.Do.pipe(
-        Given('an entry importing `C` and `E` from `pkg`, declaring `N` once with a class `C` and an enum `E`, and again with types naming `C`, `typeof C`, `E` and `typeof E`')(
-          'declarations',
+        Given('a declaration file importing `C` and `E` from `pkg`, declaring `N` once with a class `C` and an enum `E`, and again with types naming `C`, `typeof C`, `E` and `typeof E`')(
+          'source',
           () =>
-            Effect.succeed(declarations([[
-              'index.d.ts',
+            Effect.succeed(
               "import { C, E } from 'pkg'\nexport declare namespace N {\n  class C {}\n  enum E { A = 1 }\n}\nexport declare namespace N {\n  type OfC = C\n  type QueryC = typeof C\n  type OfE = E\n  type QueryE = typeof E\n}\n",
-            ]])),
+            ),
         ),
-        When('the model is built')('model', (scope) => builtOf(scope.declarations)),
+        When('the file is read from disk and the model is built')('model', (scope) => fileModelOf('index.d.ts', scope.source)),
         Then("every reference reads `N`'s own `C` and `E`, none the imports")((scope, expect) => {
           const items = namespaceItemsOf(itemOf(scope.model, '.', 'N', 'namespace'))
           const named = (name: string) => items.filter((item) => item.name === name)

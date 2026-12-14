@@ -1,4 +1,5 @@
-import { Array as Arr, Cause, Exit, Order, Schema } from 'effect'
+/// <reference types="vitest/importMeta" />
+import { Array as Arr, Cause, Exit, Order, Result, Schema } from 'effect'
 import { canonicalKey, type Json } from '../canonical-json.schema.js'
 import { Anchor, type ItemMeta } from './anchor.schema.js'
 import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './doc-comment.schema.js'
@@ -345,3 +346,26 @@ export const sortModel = (model: ApiModel): ApiModel => ({
   messages: Arr.sort(model.messages, messageOrder),
   coverage: { ...model.coverage, reasons: Arr.sort(model.coverage.reasons, coverageOrder) },
 })
+
+if (import.meta.vitest !== undefined) {
+  const { it } = await import('@systemfsoftware/vitest')
+  it.prop(
+    '∀e_ModelVersion_≡OlderRefused',
+    {
+      of: [ApiModel, Schema.Literals([0, 1, 2, 3, 4])],
+      subject: decodeApiModel,
+      cover: {
+        version0: [(_model, version) => version === 0, 0.05],
+        version2: [(_model, version) => version === 2, 0.05],
+        version4: [(_model, version) => version === 4, 0.05],
+      },
+    },
+    (decode, [model, version]) => {
+      const encoded = encodeApiModel(model)
+      const valid = canonicalKey(encodeApiModel(decode(encoded))) === canonicalKey(encoded)
+      const mutated: Json = Object.assign({}, encoded, { schemaVersion: version })
+      const refused = Result.isFailure(Schema.decodeUnknownResult(ApiModel)(mutated))
+      return valid && refused
+    },
+  )
+}

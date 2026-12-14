@@ -15,3 +15,4 @@
 {"_tag":"Refuted","property":"verdict relations on error-channel tag sets > ∀e_Finding_≡MergedLocationsOnce","seed":4086025699,"attempt":0,"size":0,"path":[],"failure":"PropertyError"}
 {"_tag":"Refuted","property":"verdict relations on error-channel tag sets > ∀e_Finding_≡MergedLocationsOnce","seed":1955486831,"attempt":0,"size":0,"path":[],"failure":"PropertyError"}
 {"_tag":"Refuted","property":"verdict relations on error-channel tag sets > ∀e_Finding_≡MergedLocationsOnce","seed":2471343515,"attempt":0,"size":0,"path":[],"failure":"PropertyError"}
+{"_tag":"Refuted","property":"verdict relations on error-channel tag sets > ∀e_Verdict_≡UnruledChangeMajorUnclassified","seed":3299415535,"attempt":15,"size":2,"path":[2],"failure":"ReturnedFalse"}
