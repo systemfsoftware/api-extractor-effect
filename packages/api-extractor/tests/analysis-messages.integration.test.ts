@@ -24,8 +24,12 @@ const messagesWith = (messages: ReadonlyArray<Message>, id: string): ReadonlyArr
 
 const single = (files: ReadonlyArray<readonly [string, string]>) => declarations([...files])
 
-const packageMessagesOf = (source: string) =>
-  Effect.gen(function* () {
+const packageMessagesOf = (source: string) => analysedMessagesOf(FrontEnd.analyse)(source)
+
+const analysedMessagesOf =
+  <E, R>(run: (source: FrontEnd.PackageSource) => Effect.Effect<FrontEnd.Analysis, E, R>) =>
+  (source: string) =>
+    Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'analysis-messages-' })
@@ -37,7 +41,7 @@ const packageMessagesOf = (source: string) =>
     yield* fileSystem.writeFileString(path.join(root, 'tsconfig.json'), jsonText({ compilerOptions: { declaration: true, outDir: 'dist' } }))
     yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), source)
     const sourcePackage = yield* FrontEnd.readPackage({ packageRoot: root })
-    const analysis = yield* FrontEnd.analyse(sourcePackage)
+    const analysis = yield* run(sourcePackage)
     return analysis.messages
   })
 
@@ -76,6 +80,24 @@ Feature('Analysing a declaration surface for extractor messages')
           }),
         ),
         Then('the report-enabled run reports ae-undocumented and the default run does not')((scope, expect) =>
+          expect({
+            withReport: hasId(scope.both[0])('ae-undocumented'),
+            withoutReport: hasId(scope.both[1])('ae-undocumented'),
+          }).toEqual({ withReport: true, withoutReport: false })),
+      ),
+    )
+
+    scenario(
+      'analyseWith carries its message options into the analysis',
+      Gherkin.Do.pipe(
+        Given('a package exporting one undocumented value')('nothing', () => Effect.void),
+        When('the same package is analysed with and without the report')('both', () =>
+          Effect.zip(
+            analysedMessagesOf(FrontEnd.analyseWith({ apiReport: true, mainEntryPointFilePath: '' }))('export const plain: number = 1\n'),
+            analysedMessagesOf(FrontEnd.analyseWith({ apiReport: false, mainEntryPointFilePath: '' }))('export const plain: number = 1\n'),
+            { concurrent: true },
+          )),
+        Then('the report-enabled analysis reports ae-undocumented and the other does not')((scope, expect) =>
           expect({
             withReport: hasId(scope.both[0])('ae-undocumented'),
             withoutReport: hasId(scope.both[1])('ae-undocumented'),

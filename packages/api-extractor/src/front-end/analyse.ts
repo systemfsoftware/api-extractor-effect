@@ -8,7 +8,7 @@ import type { DeclarationParserId } from './declaration-parser.service.js'
 import { declarationGraph } from './declaration-graph.js'
 import type { Declarations, PackageSource } from './declarations.schema.js'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.js'
-import { messagesOfGraph } from './resolve-messages.js'
+import { messagesOfGraphWith } from './resolve-messages.js'
 import type { Route } from './route.schema.js'
 import { sourceIndexOf } from './source-index.js'
 import type { TSDocConfiguration } from '@microsoft/tsdoc'
@@ -55,7 +55,10 @@ export const analyseWith =
     const { route, declarations } = yield* routed(source)
     const graph = yield* declarationGraph(declarations)
     const index = sourceIndexOf({ sources: declarations.sources, anchorPrefix: declarations.anchorPrefix })
-    const messages = yield* messagesOfGraph(graph, index)
+    const messages = yield* messagesOfGraphWith({
+      apiReport: options.apiReport,
+      mainEntryPointFilePath: options.mainEntryPointFilePath,
+    })(graph, index)
     const reasons = [...index.reasons, ...source.patternEmpties.map(patternEmptyReason)]
     const analysis: Analysis = {
       route,

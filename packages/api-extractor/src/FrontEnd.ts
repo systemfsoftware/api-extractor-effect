@@ -1,4 +1,4 @@
-export { type Analysis, analyse } from './front-end/analyse.js'
+export { type Analysis, analyse, type AnalyseOptions, analyseWith } from './front-end/analyse.js'
 export { AnalysisMessage } from './model/message.schema.js'
 export { buildModel } from './front-end/build-model.js'
 export {
