@@ -34,6 +34,8 @@ const refusalFrom = (source: FrontEnd.PackageSource) =>
 
 Never set the rule off, add an ignore pattern, or add a disable comment. The family lint preset is never overridden locally, and a rule that flags correct code is reported upstream as a preset defect rather than silenced here. When a bump is suspected of being unsafe, read the new findings on untouched code as evidence that the toolchain widened, not as evidence that the diff regressed.
 
+When the new rules flag many untouched sites — the same group bump produced 99 findings across the package — the rule migration is out of scope for the dependency bump. Hold the toolchain packages at the versions `main` runs, keep the runtime dependency bumps, and let the toolchain upgrade and its migration ship as one separate change. Holding at a version `main` already runs disables no rule and keeps the repository on a tested toolchain; it only keeps a large unrelated refactor out of a version bump.
+
 ## Why This Matters
 
 The lint result is a function of the toolchain, not of the diff:
