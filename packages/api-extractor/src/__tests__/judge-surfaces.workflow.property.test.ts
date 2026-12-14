@@ -175,7 +175,11 @@ describe('verdict relations on error-channel tag sets', (it) => {
   )
   it.prop(
     '∀e_Finding_≡MergedLocationsOnce',
-    { of: [ApiModel, TypeExpr, Schema.String, Schema.Array(Schema.String), Schema.String, Schema.Array(Schema.String)], subject: judgeSurfaces },
+    {
+      of: [ApiModel, TypeExpr, Schema.String, Schema.Array(Schema.String), Schema.String, Schema.Array(Schema.String)],
+      subject: judgeSurfaces,
+      cover: { manyNames: [(draw) => draw[5].length > 0, 0.05] },
+    },
     (judge, [surrounding, value, first, rest, one, others]) => {
       const { smaller, larger } = grownPair([first, ...rest])
       const names = mergedNames(one, others)
