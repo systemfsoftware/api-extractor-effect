@@ -248,14 +248,15 @@
     "dprint": {
       "inputs": {
         "nixpkgs": "nixpkgs_3",
-        "rust-overlay": "rust-overlay_4"
+        "rust-overlay": "rust-overlay_4",
+        "tool-sandbox": "tool-sandbox"
       },
       "locked": {
-        "lastModified": 1795891648,
-        "narHash": "sha256-NtBwf6sDbx/tAkYw49jfFT3FmdD+HfJRTeSb8Zo3ygE=",
+        "lastModified": 1797209142,
+        "narHash": "sha256-hWMWWwMtmBw2VP/Gn31JAc7pthIbFUWyfG3DLPjwKtY=",
         "owner": "systemfsoftware",
         "repo": "dprint",
-        "rev": "f186dc70672f0060cbf47946f9e72b6b1ecef8aa",
+        "rev": "3dac8fdad07a5d9acee28d0ddc50502e1a275cff",
         "type": "github"
       },
       "original": {
@@ -1111,6 +1112,28 @@
       "original": {
         "owner": "nix-systems",
         "repo": "default",
+        "type": "github"
+      }
+    },
+    "tool-sandbox": {
+      "inputs": {
+        "nixpkgs": [
+          "pnpm-release-management",
+          "dprint",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797112377,
+        "narHash": "sha256-gZnUiymjwVJYAFI0rxnTFs0ZF+U+gyikTbfJSjqo/t8=",
+        "owner": "systemfsoftware",
+        "repo": "tool-sandbox",
+        "rev": "8c88533f412b7f9529a927e11797f4d3769daf9d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "systemfsoftware",
+        "repo": "tool-sandbox",
         "type": "github"
       }
     }
