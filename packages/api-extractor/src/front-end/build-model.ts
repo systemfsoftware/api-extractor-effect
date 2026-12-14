@@ -548,7 +548,7 @@ const namespaceItemOf = (
     onEmpty: () => Effect.succeedNone,
     onNonEmpty: (present) =>
       Effect.asSome(
-        Effect.map(namespaceBodyItems(context, present.map((node) => node.body)), (items): ApiItem =>
+        Effect.map(namespaceBodyItems(context, present.map((node) => node.body ?? null)), (items): ApiItem =>
           Object.assign({}, meta, { kind: 'namespace' as const, name, items }),
         ),
       ),
