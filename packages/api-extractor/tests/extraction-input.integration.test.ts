@@ -1,14 +1,12 @@
 import { Extractor } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
+import { NodeServices } from '@effect/platform-node'
 import { Effect, FileSystem, Layer, Path } from 'effect'
 import { jsonText } from './__fixtures__/json-text.js'
-import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.js'
 
 const Feature = makeFeature({ it })
 
-const memory = memoryFileSystem()
-
-const services = Layer.merge(memory.layer, memoryPath)
+const services = NodeServices.layer
 
 const layer = Layer.merge(services, Extractor.extractionInputLayer.pipe(Layer.provide(services)))
 
@@ -100,6 +98,7 @@ const specFields = (spec: Extractor.ExtractionSpec) => ({
 
 Feature('An api-extractor.json decodes into the run’s extraction spec')
   .withLayer(layer)
+  .live('config files are written to and read from a real temporary directory through the operating-system file services')
   .body(({ scenario }) => {
     scenario(
       'a config extending a base inherits its settings and overrides one of them',

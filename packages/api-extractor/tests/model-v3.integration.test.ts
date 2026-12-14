@@ -2,7 +2,6 @@ import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { builtOf, declarations } from './__fixtures__/declarations.js'
 import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
@@ -72,6 +71,10 @@ export namespace Later {
   export const first = 1
 }
 `,
+})
+
+const declarationsAlonePackage = packageOf(sourceManifest('declarations-alone', './src/mod.ts'), {
+  'src/mod.ts': 'export const value: number = 1\n',
 })
 
 Feature('The version 5 model carries anchors, release tags and manifest facts')
@@ -174,9 +177,11 @@ Feature('The version 5 model carries anchors, release tags and manifest facts')
     scenario(
       'a model built from declarations alone leaves every item unanchored and untagged, and says so in the coverage',
       Gherkin.Do.pipe(
-        Given('a declaration file exporting one constant')('declarations', () =>
-          Effect.succeed(declarations([['index.d.ts', 'export declare const value: number\n']]))),
-        When('the model is built from the declarations alone')('model', (scope) => builtOf(scope.declarations)),
+        Given('a package whose source exports one constant')('packageRoot', () => declarationsAlonePackage),
+        When('its declarations are emitted and the model is built from the declarations alone')('model', (scope) =>
+          Effect.flatMap(FrontEnd.readPackage({ packageRoot: scope.packageRoot }), (source) =>
+            Effect.flatMap(FrontEnd.IsolatedEmitter, (emitter) =>
+              Effect.flatMap(emitter.emit(source), (declarations) => FrontEnd.buildModel({ ...declarations, sources: [] }))))),
         Then('the item is unanchored and untagged, and the coverage carries an unmapped-anchor reason')((scope, expect) =>
           expect({
             item: itemNamed(scope.model, 'value'),

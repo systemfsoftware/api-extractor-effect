@@ -122,3 +122,6 @@ export type Placement = typeof Placement.Type
 
 export const tagDraw = Schema.Tuple([Relation, Schema.Array(Schema.String), Schema.Array(Schema.String), Placement])
 export type TagDraw = typeof tagDraw.Type
+
+export const mergedDraw = Schema.Tuple([Schema.String, Schema.Array(Schema.String), Schema.String, Schema.Array(Schema.String)])
+export type MergedDraw = typeof mergedDraw.Type

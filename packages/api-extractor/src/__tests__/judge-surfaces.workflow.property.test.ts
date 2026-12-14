@@ -1,5 +1,5 @@
 import { describe } from '@systemfsoftware/vitest'
-import { Order, Result, Schema } from 'effect'
+import { Order, Result } from 'effect'
 import { canonicalJson, type Json } from '../canonical-json.schema.js'
 import { judgeSurfaces } from '../judge-surfaces.workflow.js'
 import { ApiModel, type ApiItem } from '../model/api-model.schema.js'
@@ -13,6 +13,7 @@ import {
   fn,
   functionItem,
   META,
+  mergedDraw,
   never,
   parameter,
   type Placement,
@@ -176,15 +177,15 @@ describe('verdict relations on error-channel tag sets', (it) => {
   it.prop(
     '∀e_Finding_≡MergedLocationsOnce',
     {
-      of: [ApiModel, TypeExpr, Schema.String, Schema.Array(Schema.String), Schema.String, Schema.Array(Schema.String)],
+      of: [mergedDraw],
       subject: judgeSurfaces,
-      cover: { manyNames: [(draw) => draw[5].length > 0, 0.05] },
+      cover: { manyNames: [(draw) => draw[3].length > 0, 0.05] },
     },
-    (judge, [surrounding, value, first, rest, one, others]) => {
+    (judge, [[first, rest, one, others]]) => {
       const { smaller, larger } = grownPair([first, ...rest])
       const names = mergedNames(one, others)
       return same(
-        located(judge(command(mergedExportsOf(surrounding, names, value, smaller), mergedExportsOf(surrounding, names, value, larger)))),
+        located(judge(command(mergedExportsOf(empty, names, ref('User'), smaller), mergedExportsOf(empty, names, ref('User'), larger)))),
         verdict('major', ['E_WIDENED', mergedLocations(names)]),
       )
     },

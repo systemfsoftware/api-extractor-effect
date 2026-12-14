@@ -1,16 +1,14 @@
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
+import { NodeServices } from '@effect/platform-node'
 import { jsonText } from './__fixtures__/json-text.js'
-import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.js'
 
 const Feature = makeFeature({ it })
 
-const memory = memoryFileSystem()
-
 const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
-  Layer.provideMerge(Layer.succeed(FrontEnd.ProgramFiles, memory.callbacks)),
-  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, memory.layer, memoryPath)),
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
 )
 
 const packageOf = (manifest: object, sources: Record<string, string>) =>
@@ -103,6 +101,7 @@ const symlinkedEntryPackage = Effect.gen(function* () {
 
 Feature('A generated package is routed to the front-end its declarations allow')
   .withLayer(emitters)
+  .live('packages are written to and read from a real temporary directory through the operating-system file services')
   .body(({ scenario }) => {
 
     scenario(

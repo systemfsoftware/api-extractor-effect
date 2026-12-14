@@ -1,12 +1,10 @@
-import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
+import { describe } from '@systemfsoftware/vitest'
 import { TSDocConfiguration } from '@microsoft/tsdoc'
 import { ApiItem, ApiItemKind } from '@microsoft/api-extractor-model'
 import { ApiJsonSchemaVersion, DeserializerContext } from '@microsoft/api-extractor-model/lib/model/DeserializerContext'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect, Layer, Schema } from 'effect'
-import { jsonObjectTextSchema } from './__fixtures__/json-object.fixture.js'
-
-const Feature = makeFeature({ it })
+import { Effect, Schema } from 'effect'
+import { jsonObjectTextSchema } from '../../tests/__fixtures__/json-object.fixture.js'
 
 const modelOf = (): ApiModel.ApiModel => ({
   schemaVersion: 5,
@@ -104,49 +102,28 @@ const entryNamesOf = (pkg: ApiItem): ReadonlyArray<string> => {
   return entry === undefined ? [] : entry.members.map((item) => item.displayName)
 }
 
-Feature('Formatting the doc model and tsdoc metadata')
-  .withLayer(Layer.empty)
-  .body(({ scenario }) => {
-    scenario(
-      'the .api.json deserializes in the model library and lists the entry point items',
-      Gherkin.Do.pipe(
-        Given('a package model with a class, an internal value and a namespace')('model', () => Effect.succeed(modelOf())),
-        When('the doc model is formatted and deserialized')('decoded', (scope) =>
-          deserializeEffectOf(FrontEnd.formatDocModel({ model: scope.model })),
-        ),
-        Then('the package kind and the entry point item names come back')((scope, expect) =>
-          expect({ kind: scope.decoded.kind, names: entryNamesOf(scope.decoded) }).toEqual({
-            kind: 'Package',
-            names: ['internalValue', 'Nested', 'Widget'],
-          })),
-      ),
-    )
-
-    scenario(
-      'releaseTagsToTrim drops an internal item',
-      Gherkin.Do.pipe(
-        Given('a package model with an internal value')('model', () => Effect.succeed(modelOf())),
-        When('the doc model is formatted trimming @internal')('json', (scope) =>
-          Effect.sync(() => FrontEnd.formatDocModel({ model: scope.model, releaseTagsToTrim: ['@internal'] })),
-        ),
-        Then('the internal value is absent and the public class is present')((scope, expect) =>
-          expect({
-            internal: scope.json.includes('internalValue'),
-            widget: scope.json.includes('Widget'),
-          }).toEqual({ internal: false, widget: true })),
-      ),
-    )
-
-    scenario(
-      'the tsdoc metadata names the tool package and its version',
-      Gherkin.Do.pipe(
-        Given('the engine run')('nothing', () => Effect.void),
-        When('the metadata is formatted')('metadata', () => Effect.sync(() => FrontEnd.formatTsdocMetadata())),
-        Then('it carries the tsdoc version and the tool package')((scope, expect) =>
-          expect({
-            hasTsdocVersion: scope.metadata.includes('0.12'),
-            hasToolPackage: scope.metadata.includes('@systemfsoftware/api-extractor'),
-          }).toEqual({ hasTsdocVersion: true, hasToolPackage: true })),
-      ),
-    )
+describe('Formatting the doc model and tsdoc metadata', (it) => {
+  it('Should_ListEntryPointItems_When_DocModelDeserialised', function* ({ expect }) {
+    const decoded = yield* deserializeEffectOf(FrontEnd.formatDocModel({ model: modelOf() }))
+    yield* expect({ kind: decoded.kind, names: entryNamesOf(decoded) }).toEqual({
+      kind: 'Package',
+      names: ['internalValue', 'Nested', 'Widget'],
+    })
   })
+
+  it('Should_DropInternalItem_When_ReleaseTagsToTrimInternal', function* ({ expect }) {
+    const json = yield* Effect.sync(() => FrontEnd.formatDocModel({ model: modelOf(), releaseTagsToTrim: ['@internal'] }))
+    yield* expect({
+      internal: json.includes('internalValue'),
+      widget: json.includes('Widget'),
+    }).toEqual({ internal: false, widget: true })
+  })
+
+  it('Should_NameToolPackageAndVersion_When_TsdocMetadataFormatted', function* ({ expect }) {
+    const metadata = yield* Effect.sync(() => FrontEnd.formatTsdocMetadata())
+    yield* expect({
+      hasTsdocVersion: metadata.includes('0.12'),
+      hasToolPackage: metadata.includes('@systemfsoftware/api-extractor'),
+    }).toEqual({ hasTsdocVersion: true, hasToolPackage: true })
+  })
+})
