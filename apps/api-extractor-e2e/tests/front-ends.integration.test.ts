@@ -262,7 +262,7 @@ const repositoryPackage = Effect.flatMap(Path.Path, (path) =>
   Effect.map(path.fromFileUrl(new URL('../../../packages/api-extractor', import.meta.url)), (root) => path.resolve(root)),
 )
 
-const refusalFrom = (source: FrontEnd.PackageSource) => Effect.map(Effect.flip(FrontEnd.analyse(source)), refusalOf)
+const refusalFrom = (source: FrontEnd.PackageSource) => FrontEnd.analyse(source).pipe(Effect.flip, Effect.map(refusalOf))
 
 Feature('Analysing a package into one model')
   .withLayer(emitters)
