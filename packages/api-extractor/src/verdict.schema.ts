@@ -46,6 +46,8 @@ export type VerdictFromJsonText = Schema.Codec<Verdict, string>
 /** The verdict document's canonical JSON-text encoding: the one writer and reader of the emitted bytes. */
 export const VerdictFromJsonText: VerdictFromJsonText = Schema.fromJsonString(Verdict, { space: 2 })
 
+export const VerdictBytesFromJsonText = Schema.fromJsonString(Schema.toEncoded(Verdict), { space: 2 })
+
 type CorpusAmbiguityFields = {
   readonly corpusVersion: Schema.String
   readonly ambiguities: Schema.$Array<Schema.String>

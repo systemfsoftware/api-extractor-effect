@@ -2,7 +2,7 @@ import { Match, Option, Result, Schema } from 'effect'
 
 type Json = Schema.Json
 
-const canonicalJson = (value: Json): Result.Result<string, Schema.SchemaError> => Schema.encodeResult(Schema.fromJsonString(Schema.Json, { space: 2 }))(value)
+import { jsonFileText } from './json-file.schema.js'
 import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.js'
 import type { Member, Parameter, Signature, TypeParameter } from '../model/type-expr.schema.js'
 import { sortByKey, sortByName } from '../model/member-order.js'
@@ -292,7 +292,7 @@ const metadataJson = (request: DocModelRequest): Json =>
 const projectUrlField = (request: DocModelRequest): JsonRecord => (request.projectFolderUrl === undefined ? {} : { projectFolderUrl: request.projectFolderUrl })
 
 export const formatDocModel = (request: DocModelRequest): Result.Result<string, Schema.SchemaError> =>
-  canonicalJson(
+  jsonFileText(
     jsonObject({
       metadata: metadataJson(request),
       kind: 'Package',

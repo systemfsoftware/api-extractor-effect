@@ -126,6 +126,25 @@ Feature('Formatting the doc model and tsdoc metadata')
     )
 
     scenario(
+      'the committed JSON outputs end with a newline',
+      Gherkin.Do.pipe(
+        Given('a package model with a class, an internal value and a namespace')('model', () => Effect.succeed(modelOf())),
+        When('the doc model and the metadata are formatted')('texts', (scope) =>
+          Effect.gen(function* () {
+            const docModel = yield* Effect.fromResult(FrontEnd.formatDocModel({ model: scope.model }))
+            const metadata = yield* Effect.fromResult(FrontEnd.formatTsdocMetadata())
+            return { docModel, metadata }
+          })),
+        Then('each one ends in a single newline')((scope, expect) =>
+          expect({
+            docModel: scope.texts.docModel.endsWith('\n'),
+            docModelOne: !scope.texts.docModel.endsWith('\n\n'),
+            metadata: scope.texts.metadata.endsWith('\n'),
+          }).toEqual({ docModel: true, docModelOne: true, metadata: true })),
+      ),
+    )
+
+    scenario(
       'the tsdoc metadata names the tool package and its version',
       Gherkin.Do.pipe(
         Given('the engine run')('nothing', () => Effect.void),

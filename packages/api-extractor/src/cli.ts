@@ -11,6 +11,7 @@ import { extractPackage } from './pipeline/extract-package.blueprint.js'
 import type { ExtractPackageError } from './pipeline/extract-package.blueprint.js'
 import type { ExtractPackageOutcome } from './pipeline/extraction-pipeline.schema.js'
 import { layer as rollupBundlerLayer } from './output/rolldown-rollup-bundler.js'
+import { jsonFileText } from './output/json-file.schema.js'
 
 const CONFIG_FILE_NAME = 'api-extractor.json'
 
@@ -94,7 +95,7 @@ const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, Pl
         process.exitCode = 1
       })
     }
-    const text = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Json, { space: 2 }))(DEFAULT_CONFIG)
+    const text = yield* Effect.fromResult(jsonFileText(DEFAULT_CONFIG))
     yield* fileSystem.writeFileString(file, text)
     yield* Effect.sync(() => process.stdout.write(`Writing configuration file: ${file}\n`))
   })
