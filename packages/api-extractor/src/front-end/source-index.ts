@@ -25,11 +25,13 @@ import {
   type TSTypeAliasDeclaration,
   type VariableDeclaration,
 } from 'oxc-parser'
-import type { CoverageReason } from '../model/api-model.schema.ts'
-import { type Anchor, type ItemMeta, NO_ITEM_META, type ReleaseTag } from '../model/anchor.schema.ts'
-import { sourceCandidatesOf } from './declaration-graph.ts'
-import type { SourceFile } from './declarations.schema.ts'
-import { docFactsOf, leadingDocComment, precedingEnd, type SourceDocComment } from './tsdoc.ts'
+import type { CoverageReason } from '../model/api-model.schema.js'
+import { type Anchor, type ItemMeta, NO_ITEM_META } from '../model/anchor.schema.js'
+import { sourceCandidatesOf } from './declaration-graph.js'
+import type { SourceFile } from './declarations.schema.js'
+import { docFactsOf, leadingDocComment, precedingEnd, type SourceDocComment, type TSDocReleaseTag } from './tsdoc.js'
+
+type ReleaseTag = TSDocReleaseTag | 'untagged'
 
 const SOURCE_KINDS = ['function', 'variable', 'typeAlias', 'interface', 'class', 'enum', 'namespace'] as const
 
@@ -64,6 +66,8 @@ export type SourceAmbient = {
   readonly line: number
 }
 
+export type SourceMeta = ItemMeta & { readonly releaseTag?: ReleaseTag }
+
 export type SourceIndex = {
   readonly declarationsOf: (file: string) => ReadonlyArray<SourceDeclaration>
   readonly reExportsOf: (file: string) => ReadonlyArray<SourceReExport>
@@ -73,9 +77,9 @@ export type SourceIndex = {
    * source. `path` is the item's dotted path inside the file; the name alone is
    * the fallback when the path finds no declaration.
    */
-  readonly metaOf: (declarationFile: string, name: string, kind: SourceKind, path: string) => ItemMeta
+  readonly metaOf: (declarationFile: string, name: string, kind: SourceKind, path: string) => SourceMeta
   /** The metadata of a `export * as name from '...'` statement in a declaration file. */
-  readonly reExportMetaOf: (declarationFile: string, name: string) => ItemMeta
+  readonly reExportMetaOf: (declarationFile: string, name: string) => SourceMeta
   /** Sources the index could not parse. */
   readonly reasons: ReadonlyArray<CoverageReason>
 }
@@ -291,7 +295,7 @@ const recordModuleId = (
   Match.value(node.id).pipe(
     Match.when({ type: 'Identifier' }, (id) => {
       addDeclaration(context, siblings, id.name, 'namespace', node.start)
-      recordBlock({ ...context, namePath: [...context.namePath, id.name] }, node.body)
+      recordBlock({ ...context, namePath: [...context.namePath, id.name] }, node.body ?? null)
     }),
     Match.when({ type: 'Literal' }, (id) => recordAmbient(context, 'module', id.value, node.start)),
     Match.orElse(() => undefined),
@@ -412,12 +416,12 @@ export const sourceIndexOf = (request: SourceIndexRequest): SourceIndex => {
     Option.match(parsedAt(file), { onNone: () => [], onSome: (source) => source.reExports })
   const ambientOf = (file: string): ReadonlyArray<SourceAmbient> =>
     Option.match(parsedAt(file), { onNone: () => [], onSome: (source) => source.ambient })
-  const metaOfDeclaration = (declaration: SourceDeclaration): ItemMeta => ({
+  const metaOfDeclaration = (declaration: SourceDeclaration): SourceMeta => ({
     anchor: { file: declaration.file, line: declaration.line },
     releaseTag: declaration.releaseTag,
     stability: declaration.stability,
   })
-  const metaOf = (declarationFile: string, name: string, kind: SourceKind, path: string): ItemMeta =>
+  const metaOf = (declarationFile: string, name: string, kind: SourceKind, path: string): SourceMeta =>
     Option.match(Option.flatMap(sourceFileOf(sources, declarationFile), parsedAt), {
       onNone: () => NO_ITEM_META,
       onSome: (source) =>
@@ -426,7 +430,7 @@ export const sourceIndexOf = (request: SourceIndexRequest): SourceIndex => {
           onSome: metaOfDeclaration,
         }),
     })
-  const reExportMetaOf = (declarationFile: string, name: string): ItemMeta =>
+  const reExportMetaOf = (declarationFile: string, name: string): SourceMeta =>
     Option.match(Option.flatMap(sourceFileOf(sources, declarationFile), parsedAt), {
       onNone: () => NO_ITEM_META,
       onSome: (source) =>

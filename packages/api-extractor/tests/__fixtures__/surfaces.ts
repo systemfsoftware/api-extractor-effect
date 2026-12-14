@@ -10,10 +10,11 @@ type TypeAliasItem = ApiModel.TypeAliasItem
 type Model = ApiModel.ApiModel
 type ItemMeta = ApiModel.ItemMeta
 
-/** The metadata every fixture item carries: unanchored, untagged, no stability. */
-export const META: ItemMeta = { anchor: null, releaseTag: 'untagged', stability: null }
+export const META: ItemMeta = { anchor: null, stability: null }
 
 export const ROOT_TARGET: ApiModel.EntryPointTarget = { key: '.', condition: null, path: 'index.d.ts' }
+
+export const extraTags = Schema.Array(Schema.String).check(Schema.isMaxLength(2))
 
 export const ref = (name: string, ...args: ReadonlyArray<TypeExpr>): TypeExpr => ({ kind: 'reference', name, args })
 export const never: TypeExpr = { kind: 'keyword', name: 'never' }
@@ -112,3 +113,12 @@ export const rootedWith: {
   (model: Model, items: ReadonlyArray<ApiItem>, locals: ReadonlyArray<TypeAliasItem> = []): Model =>
     withEntryPoints(model, [...model.entryPoints.filter((entry) => entry.path !== '.'), { path: '.', target: ROOT_TARGET, items, locals }]),
 )
+
+export const Relation = Schema.Literals(['equal', 'superset', 'subset', 'incomparable'])
+export type Relation = typeof Relation.Type
+
+export const Placement = Schema.Literals(['output', 'input', 'callback'])
+export type Placement = typeof Placement.Type
+
+export const tagDraw = Schema.Tuple([Relation, Schema.Array(Schema.String), Schema.Array(Schema.String), Placement])
+export type TagDraw = typeof tagDraw.Type

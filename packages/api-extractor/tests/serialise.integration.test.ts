@@ -1,7 +1,7 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { ApiModel } from '@systemfsoftware/api-extractor'
 import { Arbitrary, Effect, Layer, Schema } from 'effect'
-import { empty, functionItem, META, ref, rootedWith, signature } from './__fixtures__/surfaces.ts'
+import { empty, functionItem, META, ref, rootedWith, signature } from './__fixtures__/surfaces.js'
 
 type Model = ApiModel.ApiModel
 type Item = ApiModel.ApiItem
@@ -28,7 +28,7 @@ const decodeBytes = Schema.decodeEffect(Schema.fromJsonString(ApiModel.ApiModel)
 const roundOf = (bytes: string) => Effect.map(decodeBytes(bytes), (decoded) => ({ bytes, again: ApiModel.serialise(decoded) }))
 
 const otherVersion: Schema.Json = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
   package: { name: 'fixture', version: '1.0.0' },
   entryPoints: [],
@@ -94,12 +94,15 @@ Feature('The serialised model is a canonical, versioned form of the surface')
     scenario(
       'a model declaring an older schema version is refused',
       Gherkin.Do.pipe(
-        Given('an encoded model declaring schema version 1')('encoded', () => Effect.succeed(otherVersion)),
+        Given('an encoded model declaring schema version 2')('encoded', () => Effect.succeed(otherVersion)),
         When('the model is decoded')('refusal', (scope) =>
           Effect.flip(Effect.try({ try: () => ApiModel.decode(scope.encoded), catch: String })),
         ),
         Then('the refusal names the schema version')((scope, expect) =>
-          expect(scope.refusal).toSatisfy((message: string) => message.includes('schemaVersion'), 'the refusal names schemaVersion'),
+          expect(scope.refusal).toSatisfy(
+            (message: string) => message.includes('schemaVersion'),
+            'the refusal names schemaVersion',
+          ),
         ),
       ),
     )

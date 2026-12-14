@@ -1,8 +1,8 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { Cause, Schema } from 'effect'
-import { ApiModel } from './model/api-model.schema.ts'
-import { Bump, RuleCorpus } from './rules/corpus.schema.ts'
-import { Findings } from './rules/finding.schema.ts'
+import { ApiModel } from './model/api-model.schema.js'
+import { Bump, RuleCorpus } from './rules/corpus.schema.js'
+import { Findings } from './rules/finding.schema.js'
 
 /** The verdict document's wire version. */
 export const VerdictVersion: Schema.Literal<1> = Schema.Literal(1)

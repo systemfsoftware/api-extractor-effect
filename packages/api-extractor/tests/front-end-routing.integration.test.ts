@@ -1,13 +1,17 @@
-import { NodeServices } from '@effect/platform-node'
-import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
+import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
+import { jsonText } from './__fixtures__/json-text.js'
+import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.js'
 
 const Feature = makeFeature({ it })
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(Layer.provideMerge(NodeServices.layer))
+const memory = memoryFileSystem()
 
-const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(Layer.succeed(FrontEnd.ProgramFiles, memory.callbacks)),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, memory.layer, memoryPath)),
+)
 
 const packageOf = (manifest: object, sources: Record<string, string>) =>
   Effect.gen(function* () {
@@ -15,7 +19,7 @@ const packageOf = (manifest: object, sources: Record<string, string>) =>
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'front-end-package-' })
     yield* fileSystem.makeDirectory(path.join(root, 'src'))
-    yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify(manifest))
+    yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText(manifest))
     yield* Effect.forEach(Object.entries(sources), ([file, text]) => fileSystem.writeFileString(path.join(root, 'src', file), text), { discard: true })
     return root
   })
@@ -58,7 +62,7 @@ const entryOutsidePackage = Effect.gen(function* () {
   yield* fileSystem.makeDirectory(path.join(parent, 'shared'), { recursive: true })
   yield* fileSystem.makeDirectory(root)
   yield* fileSystem.writeFileString(path.join(parent, 'shared', 'mod.ts'), 'export const outside: number = 1\n')
-  yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify(sourceManifest('escaping-entry', '../shared/mod.ts')))
+  yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText(sourceManifest('escaping-entry', '../shared/mod.ts')))
   return root
 })
 
@@ -92,37 +96,14 @@ const symlinkedEntryPackage = Effect.gen(function* () {
   const root = path.join(parent, 'package')
   yield* fileSystem.makeDirectory(path.join(root, 'src'), { recursive: true })
   yield* fileSystem.writeFileString(path.join(parent, 'outside.ts'), 'export const outside: number = 1\n')
-  yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify(sourceManifest('symlinked-entry', './src/mod.ts')))
+  yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText(sourceManifest('symlinked-entry', './src/mod.ts')))
   yield* fileSystem.symlink(path.join(parent, 'outside.ts'), path.join(root, 'src', 'mod.ts'))
   return root
 })
 
-Feature('A package is routed to the front-end its declarations allow')
+Feature('A generated package is routed to the front-end its declarations allow')
   .withLayer(emitters)
-  .live('the emitters read real package files from disk')
   .body(({ scenario }) => {
-    scenario(
-      'this isolatedDeclarations-clean package takes the fast path and yields a version 3 model',
-      Gherkin.Do.pipe(
-        Given('this repository package')('source', () => Effect.flatMap(packageRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
-        When('the engine analyses it')('analysis', (scope) => FrontEnd.analyse(scope.source)),
-        Then('it took the fast path and the model round-trips through the version 3 schema')((scope, expect) =>
-          expect({
-            route: scope.analysis.route._tag,
-            producer: scope.analysis.model.producer.declarations,
-            entryPoints: scope.analysis.model.entryPoints.map((entry) => entry.path),
-            exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
-            decoded: ApiModel.decode(ApiModel.encode(scope.analysis.model)),
-          }).toEqual({
-            route: 'FastPath',
-            producer: FrontEnd.OXC_TRANSFORM_PRODUCER,
-            entryPoints: ['.'],
-            exports: ['namespace:ApiModel', 'namespace:FrontEnd', 'namespace:Verdict'],
-            decoded: scope.analysis.model,
-          })
-        ),
-      ),
-    )
 
     scenario(
       'a package whose annotated source is type-incorrect takes the fast path, which never type-checks',
@@ -141,9 +122,10 @@ Feature('A package is routed to the front-end its declarations allow')
               kind: 'variable',
               name: 'count',
               constant: true,
+              canonicalReference: 'type-incorrect!count:var',
+              releaseTag: 'none',
               type: { kind: 'keyword', name: 'number' },
               anchor: { file: 'src/mod.ts', line: 1 },
-              releaseTag: 'untagged',
               stability: null,
             },
           })

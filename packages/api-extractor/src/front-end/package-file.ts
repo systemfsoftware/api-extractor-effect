@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Match, Option, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import { relativeWithin } from './declaration-graph.ts'
+import { relativeWithin } from './declaration-graph.js'
 
 const DECLARATION_FILE = /\.d\.[cm]?ts$/
 

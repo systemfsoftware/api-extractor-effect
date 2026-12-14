@@ -38,7 +38,8 @@ import type {
   TSTypeReference,
   TemplateElement,
 } from 'oxc-parser'
-import { KeywordName } from '../model/type-expr.schema.ts'
+import { jsonText } from '../canonical-json.schema.js'
+import { KeywordName } from '../model/type-expr.schema.js'
 import {
   type Declaration,
   type DeclarationGraph,
@@ -47,9 +48,9 @@ import {
   refuse,
   resolveFile,
   resolveName,
-} from './declaration-graph.ts'
-import { UnsupportedDeclaration } from './front-end-error.schema.ts'
-import type { SourceIndex } from './source-index.ts'
+} from './declaration-graph.js'
+import { UnsupportedDeclaration } from './front-end-error.schema.js'
+import type { SourceIndex } from './source-index.js'
 
 export type ReferenceTarget = {
   readonly name: string
@@ -59,6 +60,8 @@ export type ReferenceTarget = {
 export type Naming = {
   readonly localNameOf: (file: string, localName: string, declarations: ReadonlyArray<Declaration>) => Effect.Effect<string>
 }
+
+import type { TSDocConfiguration } from '@microsoft/tsdoc'
 
 export type TypeContext = {
   readonly graph: DeclarationGraph
@@ -70,6 +73,8 @@ export type TypeContext = {
   readonly index: SourceIndex
   /** The namespaces the item being built sits in, outermost first. */
   readonly namePath: ReadonlyArray<string>
+  readonly tsdocConfiguration: TSDocConfiguration | undefined
+  readonly enumMemberOrder: 'by-name' | 'preserve'
 }
 
 const withNamesInScope = (context: TypeContext, names: ReadonlyArray<string>): TypeContext => ({
@@ -113,7 +118,7 @@ const keywordName = (nodeType: string): KeywordName => Option.getOrThrow(keyword
 
 export const literalTextOf = (node: Expression | TSLiteral): Option.Option<string> =>
   Match.value(node).pipe(
-    Match.when({ type: 'Literal', value: Match.string }, (literal) => Option.some(JSON.stringify(literal.value))),
+    Match.when({ type: 'Literal', value: Match.string }, (literal) => Option.some(jsonText(literal.value))),
     Match.when({ type: 'Literal', value: Match.number }, (literal) => Option.some(String(literal.value))),
     Match.when({ type: 'Literal', value: Match.bigint }, (literal) => Option.some(`${literal.value}n`)),
     Match.when({ type: 'Literal', value: Match.boolean }, (literal) => Option.some(literal.raw ?? String(literal.value))),
@@ -154,7 +159,7 @@ const isPrivateOrComputedName = (name: string): boolean => name.startsWith('#') 
 const isPrintableAsWritten = (name: string): boolean => isPrivateOrComputedName(name) || isIdentifierName(name)
 
 /** Prints a member name: an identifier, private name or bracketed computed name as written, anything else as a string literal. */
-const printPropertyName = (name: string): string => (isPrintableAsWritten(name) ? name : JSON.stringify(name))
+const printPropertyName = (name: string): string => (isPrintableAsWritten(name) ? name : jsonText(name))
 
 export type PropertyKeyName = { readonly key: PropertyKey; readonly computed: boolean }
 
@@ -253,7 +258,7 @@ const referenceTargetFor = (
 const printReference = (target: ReferenceTarget, args: string): string =>
   Option.match(target.module, {
     onNone: () => `${target.name}${args}`,
-    onSome: (module) => `import(${JSON.stringify(module)}).${target.name}${args}`,
+    onSome: (module) => `import(${jsonText(module)}).${target.name}${args}`,
   })
 
 const readonlyPrefix = (readonly: boolean): string => (readonly ? 'readonly ' : '')

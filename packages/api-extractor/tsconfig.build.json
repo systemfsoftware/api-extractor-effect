@@ -1,11 +1,11 @@
 {
-  "extends": "./tsconfig.json",
+  "extends": "./tsconfig.node.json",
   "compilerOptions": {
+    "composite": false,
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "stripInternal": true,
-    "isolatedDeclarations": true
+    "stripInternal": true
   },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"]

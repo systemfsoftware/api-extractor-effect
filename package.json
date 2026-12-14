@@ -4,10 +4,10 @@
   "private": true,
   "packageManager": "pnpm@12.9.0",
   "engines": {
-    "node": ">=24"
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "prepare": "effect-tsgo patch --oxlint --no-typescript --skip-missing",
+    "prepare": "effect-tsgo patch --oxlint --no-typescript",
     "bootstrap": "sandbox -- pnpm install --frozen-lockfile && sandbox -- pnpm run prepare",
     "build": "turbo run build",
     "lint": "turbo run lint",
@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
-    "@systemfsoftware/effect-schema-recursion-budget": "^2.0.0",
+    "@systemfsoftware/effect-schema-recursion-budget": "^2.0.8",
     "turbo": "catalog:"
   }
 }

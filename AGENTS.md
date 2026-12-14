@@ -1,7 +1,16 @@
+@repos/constitution/WORKING.md
+
 # AGENTS.md
 
 `@systemfsoftware/api-extractor`: versioned API model, diff and Effect-aware semver
 verdict. Requirements and decisions: `docs/plans/2026-10-10-1146-feat-effect-api-extractor-plan.md`.
+
+## Routing
+
+| Doc                                                                         | Trigger                                                                      |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `repos/constitution/CODING_STANDARDS.md` and `repos/constitution/REVIEW.md` | you plan, write, review or propose a test                                    |
+| `repos/constitution/GRADERS.md`                                             | you build or change a check (a lint rule, CI job, hook, threshold or rubric) |
 
 ## Rules
 
@@ -25,7 +34,7 @@ verdict. Requirements and decisions: `docs/plans/2026-10-10-1146-feat-effect-api
 
 ## Commands
 
-Run inside the dev shell (`nix develop --command …`), which copies `.sfs-deps/`:
+Run inside the dev shell (`nix develop --command …`):
 
 ```sh
 pnpm run bootstrap   # sandboxed pnpm install --frozen-lockfile

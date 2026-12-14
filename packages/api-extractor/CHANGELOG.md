@@ -1,0 +1,27 @@
+# @systemfsoftware/api-extractor
+
+## 0.2.0
+
+Depends on published @systemfsoftware packages by caret range, so the package installs from npm.
+
+Supports Node 22.12 or later, Node 24 and Node 26; Node 25 is no longer supported.
+
+Publishes with public access and npm provenance.
+
+Extract packages the way upstream API Extractor does: `api-extractor run` and
+`api-extractor init` read an unchanged `api-extractor.json` and write the API report, the doc model,
+`tsdoc-metadata.json` and release-tag-trimmed declaration rollups. The pipeline is composed of cells
+over one declaration set, rolls the report decision into `Unchanged`, `Changed` or `New` before
+writing, and reports all 19 `ae-*` messages. Effect's `_base` helpers and computed-key `TypeId`
+constants no longer draw `ae-forgotten-export`; a heritage-only constructable base and a
+unique-symbol or literal computed key are exempt by shape.
+
+## 0.1.1
+
+Requires Effect ^4.1.2.
+
+## 0.1.0
+
+Add the `FrontEnd` namespace. It reads a package and emits its declarations two ways behind one emitter port: on the isolated-declarations fast path (oxc-transform), or through the TypeScript 7 compiler when a package's exports are not annotated. One syntactic builder turns those declarations into the versioned API model, and a syntactic resolver reports five api-extractor analysis messages. Both routes produce the same model apart from its producer stamp, which names the emitter that ran.
+
+The package now installs `typescript` 7, `oxc-parser`, `oxc-transform` and `@microsoft/tsdoc` as runtime dependencies, which the front-ends use. No change to the published package.

@@ -1,6 +1,6 @@
 import { Array as Arr, Function, Order, Schema } from 'effect'
-import type { Changes } from '../diff/change.schema.ts'
-import { Bump, classify, maxBump, type RuleCorpus } from './corpus.schema.ts'
+import type { Changes } from '../diff/change.schema.js'
+import { Bump, classify, maxBump, type RuleCorpus } from './corpus.schema.js'
 
 type FindingFields = {
   readonly rule_id: Schema.String

@@ -1,8 +1,8 @@
 {
   "name": "@systemfsoftware/api-extractor",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "description": "Effect-aware public-API model, diff and semver verdict for TypeScript packages",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/systemfsoftware/api-extractor-effect.git",
@@ -10,7 +10,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "exports": {
     ".": {
@@ -25,45 +25,55 @@
   ],
   "scripts": {
     "build": "tsdown -l warn",
-    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; oxlint . --format=${f:-default}",
-    "typecheck": "tsc --noEmit",
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
+    "typecheck": "tsc -b",
     "test": "vitest run",
     "attw": "attw --pack . --profile esm-only",
     "mutation": "stryker run"
   },
   "dependencies": {
+    "@effect/platform-node": "catalog:",
     "@microsoft/tsdoc": "catalog:",
-    "@systemfsoftware/effect-cell-types": "^12.0.0",
-    "effect": "catalog:",
+    "@microsoft/tsdoc-config": "0.18.3",
+    "@systemfsoftware/effect-cell-types": "^12.2.4",
+    "@systemfsoftware/rolldown-plugin-dts": "0.30.3",
     "oxc-parser": "catalog:",
     "oxc-transform": "catalog:",
-    "typescript": "catalog:"
+    "rolldown": "1.4.0"
   },
   "devDependencies": {
-    "@effect/platform-node": "catalog:",
     "@microsoft/api-extractor": "catalog:",
-    "@systemfsoftware/effect-gherkin-spec": "^7.0.1",
-    "@systemfsoftware/effect-schema-law": "^5.0.1",
-    "@systemfsoftware/effect-schema-vite": "^3.0.1",
-    "@systemfsoftware/oxlint-config-recommended": "^4.0.0",
-    "@systemfsoftware/stryker-config": "^0.1.0",
-    "@systemfsoftware/stryker-ignorer-effect-schema-declarations": "^0.2.1",
-    "@systemfsoftware/stryker-ignorer-in-source-vitest-block": "^0.1.2",
-    "@systemfsoftware/stryker-js": "^18.1.0",
-    "@systemfsoftware/stryker-js-typescript-checker": "^8.3.1",
-    "@systemfsoftware/stryker-js-vitest-runner": "^9.0.1",
-    "@systemfsoftware/tsconfig": "^2.0.1",
-    "@systemfsoftware/tsdown-config": "^0.1.0",
-    "@systemfsoftware/vitest": "^2.0.0",
-    "@systemfsoftware/vitest-config": "^0.1.0",
+    "@microsoft/api-extractor-model": "7.33.17",
+    "@systemfsoftware/effect-gherkin-spec": "^8.4.0",
+    "@systemfsoftware/effect-schema-law": "^6.2.0",
+    "@systemfsoftware/effect-schema-vite": "^3.1.9",
+    "@systemfsoftware/oxlint-config-recommended": "^9.0.3",
+    "@systemfsoftware/stryker-config": "^0.2.2",
+    "@systemfsoftware/stryker-ignorer-effect-schema-declarations": "^0.3.2",
+    "@systemfsoftware/stryker-ignorer-in-source-vitest-block": "^0.1.4",
+    "@systemfsoftware/stryker-js": "^23.2.2",
+    "@systemfsoftware/stryker-js-typescript-checker": "^10.0.3",
+    "@systemfsoftware/stryker-js-vitest-runner": "^10.1.2",
+    "@systemfsoftware/tsconfig": "^2.1.0",
+    "@systemfsoftware/tsdown-config": "^0.2.0",
+    "@systemfsoftware/vitest": "^4.2.1",
+    "@systemfsoftware/vitest-config": "^0.1.4",
     "@types/node": "catalog:",
+    "effect": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "tsdown": "catalog:",
+    "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   },
+  "peerDependencies": {
+    "effect": "^4.1.7",
+    "typescript": ">=7.1.0-beta <8"
+  },
   "publishConfig": {
+    "access": "public",
+    "provenance": true,
     "exports": {
       ".": {
         "types": "./dist/mod.d.ts",
@@ -71,5 +81,8 @@
       },
       "./package.json": "./package.json"
     }
+  },
+  "bin": {
+    "api-extractor": "./dist/cli.mjs"
   }
 }

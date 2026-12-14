@@ -2,18 +2,22 @@ import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { builtOf, declarations } from './__fixtures__/declarations.ts'
+import { builtOf, declarations } from './__fixtures__/declarations.js'
+import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 
-const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(Layer.provideMerge(NodeServices.layer))
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
 
 const packageOf = (manifest: object, files: Record<string, string>) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'model-v3-' })
-    yield* fileSystem.writeFileString(path.join(root, 'package.json'), JSON.stringify(manifest))
+    yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText(manifest))
     yield* Effect.forEach(Object.entries(files), ([file, text]) =>
       Effect.andThen(
         fileSystem.makeDirectory(path.dirname(path.join(root, file)), { recursive: true }),
@@ -70,7 +74,7 @@ export namespace Later {
 `,
 })
 
-Feature('The version 3 model carries anchors, release tags and manifest facts')
+Feature('The version 5 model carries anchors, release tags and manifest facts')
   .withLayer(emitters)
   .live('the emitters and the source index read real package files from disk')
   .body(({ scenario }) => {
@@ -92,7 +96,7 @@ Feature('The version 3 model carries anchors, release tags and manifest facts')
             optionsItem: itemNamed(scope.analysis.model, 'Options'),
             coverage: scope.analysis.model.coverage,
           }).toMatchObject({
-            version: 3,
+            version: 5,
             anchorBase: 'package',
             exports: [{ key: '.', target: './src/mod.ts', condition: null }],
             targets: [{ key: '.', condition: null, path: './src/mod.ts' }],
@@ -136,21 +140,21 @@ Feature('The version 3 model carries anchors, release tags and manifest facts')
                 kind: 'namespace',
                 name: 'NamespaceA',
                 anchor: { file: 'src/mod.ts', line: 1 },
-                releaseTag: 'untagged',
+                releaseTag: 'none',
                 stability: null,
               },
               member: {
                 kind: 'variable',
                 name: 'listed',
                 anchor: { file: 'src/a.ts', line: 1 },
-                releaseTag: 'untagged',
+                releaseTag: 'none',
                 stability: null,
               },
               untagged: {
                 kind: 'variable',
                 name: 'untagged',
                 anchor: { file: 'src/mod.ts', line: 2 },
-                releaseTag: 'untagged',
+                releaseTag: 'none',
                 stability: null,
               },
               reasonKinds: [],
@@ -179,7 +183,7 @@ Feature('The version 3 model carries anchors, release tags and manifest facts')
             complete: scope.model.coverage.complete,
             reasons: scope.model.coverage.reasons.map((reason) => reason.kind),
           }).toMatchObject({
-            item: { kind: 'variable', name: 'value', anchor: null, releaseTag: 'untagged', stability: null },
+            item: { kind: 'variable', name: 'value', anchor: null, releaseTag: 'none', stability: null },
             complete: false,
             reasons: ['unmapped-anchor'],
           })),
@@ -228,10 +232,10 @@ Feature('The version 3 model carries anchors, release tags and manifest facts')
             later: itemNamed(scope.analysis.model, 'first'),
           }).toMatchObject({
             namespace: { kind: 'namespace', name: 'Config', releaseTag: 'beta' },
-            first: { kind: 'variable', name: 'load', releaseTag: 'untagged' },
+            first: { kind: 'variable', name: 'load', releaseTag: 'none' },
             second: { kind: 'variable', name: 'reset', releaseTag: 'internal' },
             previous: { kind: 'variable', name: 'previous', releaseTag: 'internal' },
-            later: { kind: 'variable', name: 'first', releaseTag: 'untagged' },
+            later: { kind: 'variable', name: 'first', releaseTag: 'none' },
           })),
       ),
     )

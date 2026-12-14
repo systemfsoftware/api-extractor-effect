@@ -1,11 +1,14 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, Layer } from 'effect'
-import { builtOf, declarations, itemOf } from './__fixtures__/declarations.ts'
+import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
+import { Effect } from 'effect'
+import { builtOf, declarations, itemOf } from './__fixtures__/declarations.js'
 
 const Feature = makeFeature({ it })
 
+const namespaceItemsOf = (item: ApiModel.ApiItem): ReadonlyArray<ApiModel.ApiItem> => (item.kind === 'namespace' ? [...item.items] : [])
+
 Feature('Building the namespaces of a package API model')
-  .withLayer(Layer.empty)
+  .withLayer(FrontEnd.declarationParserLayer)
   .body(({ scenario }) => {
     scenario(
       'a file re-exported under a namespace becomes a namespace item',
@@ -170,14 +173,19 @@ Feature('Building the namespaces of a package API model')
             ]])),
         ),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
-        Then("`typeof A` and `C`'s base read `N`'s value `A`, while `typeof B` reads the imported value `B`")((scope, expect) =>
-          expect(itemOf(scope.model, '.', 'N', 'namespace')).toMatchObject({
-            items: expect.arrayContaining([
-              expect.objectContaining({ kind: 'typeAlias', name: 'OfA', typeParameters: [], type: { kind: 'text', text: 'typeof A' } }),
-              expect.objectContaining({ kind: 'typeAlias', name: 'OfB', typeParameters: [], type: { kind: 'text', text: 'typeof import("pkg").B' } }),
-              expect.objectContaining({ kind: 'class', name: 'C', extends: [{ kind: 'reference', name: 'A', args: [] }] }),
-            ]),
-          })),
+        Then("`typeof A` and `C`'s base read `N`'s value `A`, while `typeof B` reads the imported value `B`")((scope, expect) => {
+          const items = namespaceItemsOf(itemOf(scope.model, '.', 'N', 'namespace'))
+          const named = (name: string) => items.filter((item) => item.name === name)
+          return expect({
+            ofA: named('OfA'),
+            ofB: named('OfB'),
+            classC: named('C'),
+          }).toMatchObject({
+            ofA: [{ kind: 'typeAlias', typeParameters: [], type: { kind: 'text', text: 'typeof A' } }],
+            ofB: [{ kind: 'typeAlias', typeParameters: [], type: { kind: 'text', text: 'typeof import("pkg").B' } }],
+            classC: [{ kind: 'class', extends: [{ kind: 'reference', name: 'A', args: [] }] }],
+          })
+        }),
       ),
     )
 
@@ -193,15 +201,21 @@ Feature('Building the namespaces of a package API model')
             ]])),
         ),
         When('the model is built')('model', (scope) => builtOf(scope.declarations)),
-        Then("every reference reads `N`'s own `C` and `E`, none the imports")((scope, expect) =>
-          expect(itemOf(scope.model, '.', 'N', 'namespace')).toMatchObject({
-            items: expect.arrayContaining([
-              expect.objectContaining({ kind: 'typeAlias', name: 'OfC', typeParameters: [], type: { kind: 'reference', name: 'C', args: [] } }),
-              expect.objectContaining({ kind: 'typeAlias', name: 'QueryC', typeParameters: [], type: { kind: 'text', text: 'typeof C' } }),
-              expect.objectContaining({ kind: 'typeAlias', name: 'OfE', typeParameters: [], type: { kind: 'reference', name: 'E', args: [] } }),
-              expect.objectContaining({ kind: 'typeAlias', name: 'QueryE', typeParameters: [], type: { kind: 'text', text: 'typeof E' } }),
-            ]),
-          })),
+        Then("every reference reads `N`'s own `C` and `E`, none the imports")((scope, expect) => {
+          const items = namespaceItemsOf(itemOf(scope.model, '.', 'N', 'namespace'))
+          const named = (name: string) => items.filter((item) => item.name === name)
+          return expect({
+            ofC: named('OfC'),
+            queryC: named('QueryC'),
+            ofE: named('OfE'),
+            queryE: named('QueryE'),
+          }).toMatchObject({
+            ofC: [{ kind: 'typeAlias', typeParameters: [], type: { kind: 'reference', name: 'C', args: [] } }],
+            queryC: [{ kind: 'typeAlias', typeParameters: [], type: { kind: 'text', text: 'typeof C' } }],
+            ofE: [{ kind: 'typeAlias', typeParameters: [], type: { kind: 'reference', name: 'E', args: [] } }],
+            queryE: [{ kind: 'typeAlias', typeParameters: [], type: { kind: 'text', text: 'typeof E' } }],
+          })
+        }),
       ),
     )
 

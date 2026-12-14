@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalEnv": ["NODE_RUNTIME_VERSION"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -15,7 +16,7 @@
       "dependsOn": ["transit"]
     },
     "test": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["transit", "^build"],
       "inputs": ["$TURBO_DEFAULT$", "vitest.config.ts"]
     }
   }

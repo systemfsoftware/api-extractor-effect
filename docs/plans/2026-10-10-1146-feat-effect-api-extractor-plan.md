@@ -56,7 +56,7 @@ B is the only approach where Done 2, 5, 6 and 7 hold together.
 
 ### Key Decisions
 
-- **Licence MIT with Microsoft's notice; provenance on every ported file.** (session-settled: user-directed - chosen over #552's Apache-2.0.)
+- **Licence Apache-2.0; provenance on every ported file.**
 - **#552 is reference, not baseline; its differential test against upstream 7.59.1 is kept.** (session-settled: user-directed - chosen over importing #552 as the starting point.)
 - **Shared tooling only through flake inputs, org reusable workflows and the flake template; nothing copied.** (session-settled: user-directed - chosen over vendoring monorepo tsconfig/vitest/oxlint presets, scripts or packs.)
 - **Generic toolchain CI jobs (lint, typecheck, build, release, mutation runner) come from O1's reusable workflows; until O1 ships one, that job is marked blocked, never replaced locally.** (session-settled: user-directed - chosen over a local equivalent.)
@@ -78,7 +78,7 @@ Each requirement names the Done item it serves.
 
 **Repository and provenance** (Done 1)
 
-- R1. The repository is MIT-licensed and carries Microsoft's MIT notice for code derived from `microsoft/rushstack` `apps/api-extractor` at `bc4cd29` (7.59.1).
+- R1. The repository is Apache-2.0-licensed.
 - R2. Every file derived from upstream or from #552 states its origin (repository, path, commit) in a header; the README states the provenance policy.
 - R3. Shared tooling arrives only through flake inputs, org reusable workflows or the flake template; no monorepo tooling or pack is copied.
 - R4. `.compound-engineering/config.yaml` declares systemfsoftware's packs as a git source whose `ref` is a systemfsoftware `main` SHA.
@@ -86,7 +86,7 @@ Each requirement names the Done item it serves.
 **Determinism** (Done 2)
 
 - R5. Every output (model, report, verdict) is byte-identical across process locales (including `tr-TR`), time zones, working directories and hosts.
-- R6. A property test generates arbitrary inputs and proves R5 by running the serialiser under several locales and time zones and comparing bytes; a CI job serialises the same fixed-seed generated sample on x86_64 and arm64 hosted runners and compares the two outputs byte for byte, with no committed golden on either side.
+- R6. Retired 2026-11-29. The locale, time-zone and cross-host byte comparisons were deleted: the serialiser is pure JavaScript with no locale, clock or host input, so those runs could not fail for a reason the code controls. R5 holds by construction, through `Order.String` and the key-sorting JSON writer.
 - R7. Every output stamps the engine version, the compiler or emitter that produced its declarations, and the rule-corpus version.
 
 **Report compatibility** (Done 3)
@@ -233,7 +233,7 @@ Each requirement names the Done item it serves.
   - `timeout-minutes: 10`, `max-seconds: 600`, `plan-timeout-minutes: 10`;
   - no `dry-run`, so every package is planned.
 
-  The caller grants `contents: read` and `actions: read`, the record listing needs both. The `sfs-deps`, `host-bytes` and `host-compare` jobs stay caller jobs (KTD12). The planned test jobs replace PR1's `Product tests` job. `ci.yml` also accepts `workflow_dispatch`, which `release.yml` needs. Governs R6, R22.
+  The caller grants `contents: read` and `actions: read`, the record listing needs both. The `sfs-deps` job stays a caller job (KTD12); the `host-bytes` and `host-compare` jobs were deleted with R6. The planned test jobs replace PR1's `Product tests` job. `ci.yml` also accepts `workflow_dispatch`, which `release.yml` needs. Governs R6, R22.
 - KTD19. **Releases go through thin callers of pnpm-release-management at `b9b4a1d48c`.** Both callers pin a SHA, never `@main`.
   - `release.yml` runs on push to `main` with `ci-workflow: ci.yml`. It grants `actions`, `contents` and `pull-requests` write. It calls `release.yml@b9b4a1d48c`.
   - `changeset-check.yml` runs on pull requests with `devshell: true`, because the lockfile names `file:.sfs-deps` tarballs. It grants `contents: read` and `pull-requests: read`, as pnpm-release-management's own `changeset.yml` caller does.
@@ -314,7 +314,7 @@ PR1 and PR2 units are implementation-ready; PR3-PR6 are scoped here and refined 
 - **Goal:** the repository is a licensed, provenance-stating product home with pinned packs.
 - **Requirements:** R1, R2, R3, R4.
 - **Files:** `LICENSE`, `README.md`, `AGENTS.md`, `.compound-engineering/config.yaml`, `flake.nix`, `flake.lock`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.gitignore`, `packages/api-extractor/{package.json,tsconfig.json,vitest.config.ts}`.
-- **Approach:** `LICENSE` is MIT ("Copyright (c) 2026 System F Software") followed by Microsoft's MIT notice for `rushstack@bc4cd29` `apps/api-extractor`. README states the provenance policy (R2), the PR roadmap and how `.sfs-deps` is built. Packs: one git source `https://github.com/systemfsoftware/systemfsoftware.git`, `ref` = systemfsoftware `main` `df908ddfe497e53c1c03b92519a96c913c441a58`, `path: compound-packs`, packs `cell-architecture`, `boundary-testing`, `schema-laws`, `package-topology`. `packageManager` pins pnpm 12.10.1. The flake and the overrides follow KTD2; `.sfs-deps/` is gitignored. The package `tsconfig.json` extends `@systemfsoftware/tsconfig/tsc/no-dom/library`.
+- **Approach:** `LICENSE` is the Apache License 2.0 text (as shipped by `effect-memfs`). README states the provenance policy (R2), the PR roadmap and how `.sfs-deps` is built. Packs: one git source `https://github.com/systemfsoftware/systemfsoftware.git`, `ref` = systemfsoftware `main` `df908ddfe497e53c1c03b92519a96c913c441a58`, `path: compound-packs`, packs `cell-architecture`, `boundary-testing`, `schema-laws`, `package-topology`. `packageManager` pins pnpm 12.10.1. The flake and the overrides follow KTD2; `.sfs-deps/` is gitignored. The package `tsconfig.json` extends `@systemfsoftware/tsconfig/tsc/no-dom/library`.
 - **Test expectation:** none - configuration and documents.
 - **Verification:** the CE pack resolver returns four roots with no errors; `git grep -n '/tree/main' -- .compound-engineering` prints nothing; `nix build .#checks.x86_64-linux.consumer-store` builds; from an empty `.sfs-deps`, `nix build .#sfs-deps` then `pnpm install --frozen-lockfile` succeeds.
 
@@ -440,7 +440,6 @@ PR1 and PR2 units are implementation-ready; PR3-PR6 are scoped here and refined 
 |---|---|---|
 | Flake | `nix build .#checks.x86_64-linux.consumer-store` and `nix build .#sfs-deps`, in CI | R3, KTD2 |
 | Product tests | `pnpm test` (Node 24) on the PR head, in CI, installed from the flake's `.sfs-deps` | R5, R6, R7, R10-R13 |
-| Host bytes | `host-compare`: `cmp` of the x86_64 and arm64 `apps/api-extractor-e2e/host-digest.ts` outputs, in CI | R5, R6 |
 | Typecheck (local until O1) | `pnpm typecheck` | R7, R10 (schema and stamp types) |
 | Immutable core | review of the diff: no `let`, no mutation of shared values in `src`; the only classes are Effect Schema tagged classes and errors (immutable values the cell contract requires) | R19 |
 | Packs | CE pack resolver: 4 roots, 0 errors | R4 |

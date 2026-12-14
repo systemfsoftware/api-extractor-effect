@@ -5,18 +5,18 @@
   "description": "Per-phase profile of the front-end candidates on a real package corpus",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; oxlint . --format=${f:-default}",
-    "typecheck": "tsc --noEmit",
-    "profile": "node --conditions=@systemfsoftware/source profile.ts"
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
+    "typecheck": "tsc -b",
+    "profile": "node --import ./register-ts-source-imports.ts --conditions=@systemfsoftware/source profile.ts"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@systemfsoftware/api-extractor": "workspace:*",
-    "@systemfsoftware/oxlint-config-recommended": "^4.0.0",
-    "@systemfsoftware/tsconfig": "^2.0.1",
+    "@systemfsoftware/oxlint-config-recommended": "^9.0.3",
+    "@systemfsoftware/tsconfig": "^2.1.0",
     "@types/node": "catalog:",
     "effect": "catalog:",
     "oxc-parser": "catalog:",

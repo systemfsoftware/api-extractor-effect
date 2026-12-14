@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { AnchorBase, type EntryPointTarget, type PackageSurface } from '../model/api-model.schema.ts'
+import { AnchorBase, type EntryPointTarget, type PackageSurface } from '../model/api-model.schema.js'
 
 /** One entry of the package's `exports` map, reduced to the target consumers resolve. */
 export type SourceEntryPoint = {
@@ -29,6 +29,13 @@ export type PackageSource = {
   /** Pattern export keys that resolved a target but no source file. */
   readonly patternEmpties: ReadonlyArray<string>
   readonly entryPoints: ReadonlyArray<SourceEntryPoint>
+  readonly compilerOverride?: CompilerOverride
+}
+
+export type CompilerOverride = {
+  readonly tsconfig: Schema.JsonObject
+  readonly configDirectory: string
+  readonly rootFiles: ReadonlyArray<string>
 }
 
 export type DeclarationFile = {

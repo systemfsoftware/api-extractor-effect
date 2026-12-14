@@ -1,0 +1,19 @@
+{
+  "extends": [
+    "@systemfsoftware/tsconfig/tsc/no-dom/library",
+    "@systemfsoftware/tsconfig/node"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.node.tsbuildinfo",
+    "sourceMap": false,
+    "erasableSyntaxOnly": true,
+    "rootDir": ".",
+    "types": ["node"],
+    "customConditions": ["@systemfsoftware/source"],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
+  "include": ["*.ts"]
+}

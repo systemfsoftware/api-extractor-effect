@@ -1,11 +1,11 @@
 import { Array as Arr, Effect, FileSystem, HashSet, Match, Option, Order, Path, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import type { AnchorBase, ManifestEntry, PackageSurface } from '../model/api-model.schema.ts'
-import type { PackageSource, SourceEntryPoint } from './declarations.schema.ts'
-import { directoryOf, relativeWithin } from './declaration-graph.ts'
-import { ManifestRejected, NoSourceEntry } from './front-end-error.schema.ts'
-import { isAbsent } from './package-file.ts'
-import { type ExportTarget, PackageManifest, pathTargetOf, type ResolvedTarget, targetPathOf } from './package-source.schema.ts'
+import type { AnchorBase, ManifestEntry, PackageSurface } from '../model/api-model.schema.js'
+import type { PackageSource, SourceEntryPoint } from './declarations.schema.js'
+import { directoryOf, relativeWithin } from './declaration-graph.js'
+import { ManifestRejected, NoSourceEntry } from './front-end-error.schema.js'
+import { isAbsent } from './package-file.js'
+import { type ExportTarget, PackageManifest, pathTargetOf, type ResolvedTarget, targetPathOf } from './package-source.schema.js'
 
 export const FAMILY_SOURCE_CONDITION = '@systemfsoftware/source'
 

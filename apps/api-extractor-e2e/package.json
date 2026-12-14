@@ -4,21 +4,23 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; oxlint . --format=${f:-default}",
-    "typecheck": "tsc --noEmit",
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
+    "typecheck": "tsc -b",
     "test": "vitest run"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@microsoft/api-extractor": "catalog:",
+    "@microsoft/api-extractor-model": "7.33.17",
     "@systemfsoftware/api-extractor": "workspace:*",
-    "@systemfsoftware/effect-gherkin-spec": "^7.0.1",
-    "@systemfsoftware/oxlint-config-recommended": "^4.0.0",
-    "@systemfsoftware/tsconfig": "^2.0.1",
-    "@systemfsoftware/vitest": "^2.0.0",
-    "@systemfsoftware/vitest-config": "^0.1.0",
+    "@systemfsoftware/effect-gherkin-spec": "^8.4.0",
+    "@systemfsoftware/oxlint-config-recommended": "^9.0.3",
+    "@systemfsoftware/tsconfig": "^2.1.0",
+    "@systemfsoftware/vitest": "^4.2.1",
+    "@systemfsoftware/vitest-config": "^0.1.4",
     "@types/node": "catalog:",
     "effect": "catalog:",
     "oxlint": "catalog:",
