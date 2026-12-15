@@ -1,10 +1,10 @@
 import { Array as Arr, Effect, FileSystem, HashMap, HashSet, Layer, Match, Option, Order, Path, Ref, Result } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import oxcTransformManifest from 'oxc-transform/package.json' with { type: 'json' }
-import { closeDeclarations, declarationPathOf, entryPointDeclarations, missingEntryDeclarations, sharedDeclarations, sourceCandidatesOf, type ClosureResult, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.js'
+import { closeDeclarations, declarationPathOf, entryPointDeclarations, missingEntryDeclarations, sharedDeclarations, sourceCandidatesOf, type ClosureResult, type SharedDeclaration, type UnresolvedImport, uniqueSources } from './declaration-graph.js'
 import { type DeclarationEmitter, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
 import type { DeclarationParser } from './declaration-parser.service.js'
-import type { DeclarationFile, Declarations, Diagnostic, PackageSource } from './declarations.schema.js'
+import type { DeclarationFile, Declarations, Diagnostic, PackageSource, SourceFile } from './declarations.schema.js'
 import { NotIsolated, type UnsupportedDeclaration } from './front-end-error.schema.js'
 import { isDeclarationFile, readPackageFile } from './package-file.js'
 
@@ -37,6 +37,7 @@ type Emission = {
   readonly source: PackageSource
   readonly realRoot: string
   readonly diagnostics: Ref.Ref<ReadonlyArray<Diagnostic>>
+  readonly sources: Ref.Ref<ReadonlyArray<SourceFile>>
   readonly transform: IsolatedDeclarationSync
 }
 
@@ -57,7 +58,11 @@ const firstSource = (
       Effect.flatMap(readPackageFile({ packageRoot: emission.source.packageRoot, realRoot: emission.realRoot, file: sourceFile }), (text) =>
         Option.match(text, {
           onNone: () => firstSource(emission, rest),
-          onSome: (value) => (isDeclarationFile(sourceFile) ? Effect.succeedSome(value) : Effect.asSome(declare(emission, sourceFile, value))),
+          onSome: (value) =>
+            Effect.andThen(
+              Ref.update(emission.sources, (known) => [...known, { path: sourceFile, text: value }]),
+              isDeclarationFile(sourceFile) ? Effect.succeedSome(value) : Effect.asSome(declare(emission, sourceFile, value)),
+            ),
         })),
   })
 
@@ -113,7 +118,13 @@ const emit = (transform: IsolatedDeclarationSync) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const realRoot = yield* fileSystem.realPath(source.packageRoot)
-    const emission: Emission = { source, realRoot, diagnostics: yield* Ref.make<ReadonlyArray<Diagnostic>>([]), transform }
+    const emission: Emission = {
+      source,
+      realRoot,
+      diagnostics: yield* Ref.make<ReadonlyArray<Diagnostic>>([]),
+      sources: yield* Ref.make<ReadonlyArray<SourceFile>>([]),
+      transform,
+    }
     const entryPoints = entryPointDeclarations(source.entryPoints)
     const entryDeclarations = entryPoints.map((entry) => entry.declarationFile)
     yield* Arr.match(sharedDeclarations(entryPoints).map(sharedDeclarationDiagnostic), {
@@ -130,8 +141,11 @@ const emit = (transform: IsolatedDeclarationSync) =>
     const declarations: Declarations = {
       producer: OXC_TRANSFORM_PRODUCER,
       package: { name: source.name, version: source.version },
+      anchorBase: source.anchorBase,
+      anchorPrefix: source.anchorPrefix,
       entryPoints,
       files,
+      sources: uniqueSources(yield* Ref.get(emission.sources)),
     }
     return declarations
   })

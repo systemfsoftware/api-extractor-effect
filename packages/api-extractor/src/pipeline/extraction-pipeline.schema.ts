@@ -1,6 +1,6 @@
 import type { ApiModel } from '../model/api-model.schema.js'
 import type { ExtractionSpec } from '../input/extraction-input.service.js'
-import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
+import type { AnalysisMessage } from '../model/message.schema.js'
 import type { ReportOutcome } from './report-outcome.schema.js'
 import type { RollupVariantName } from '../output/release-trimming.js'
 

@@ -1,4 +1,4 @@
-import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
+import type { AnalysisMessage } from '../model/message.schema.js'
 import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
 import type { MessageSettings } from '../input/extraction-input.service.js'
 

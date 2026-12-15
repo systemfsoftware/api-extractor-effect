@@ -16,7 +16,7 @@ This repository publishes `@systemfsoftware/api-extractor`. It reads a TypeScrip
 
 ## Status
 
-0.2.0 is the current release on npm. It ships `api-extractor run` and `api-extractor init`, writes all four outputs, and trims rollups by release tag. Its API model schema version is 4; 0.1.1 shipped version 2.
+0.2.0 is the current release on npm. It ships `api-extractor run` and `api-extractor init`, writes all four outputs, and trims rollups by release tag. Its API model schema version is 5, which adds each item's source anchor and `@stability` value (on top of version 4's release tags and parsed TSDoc), the package's `exports`/`imports` map entries, per-message anchors, the anchor base and the analysis coverage; 0.1.1 shipped version 2.
 
 The outputs are compared in this repository against `@microsoft/api-extractor` 7.60.1.
 

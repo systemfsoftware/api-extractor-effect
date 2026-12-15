@@ -2,10 +2,10 @@ import { Array as Arr, Effect, FileSystem, HashMap, HashSet, Layer, Option, Path
 import type { PlatformError } from 'effect/PlatformError'
 import type { Diagnostic as ApiDiagnostic, RawCompilerOptions } from 'typescript/async'
 import typescriptManifest from 'typescript/package.json' with { type: 'json' }
-import { closeDeclarations, entryPointDeclarations, missingEntryDeclarations, relativeWithin, sharedDeclarations, type EntryDeclaration, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.js'
+import { closeDeclarations, entryPointDeclarations, missingEntryDeclarations, relativeWithin, sharedDeclarations, sourceCandidatesOf, uniqueSources, type EntryDeclaration, type SharedDeclaration, type UnresolvedImport } from './declaration-graph.js'
 import { CompilerEmitter, type CompilerEmitterId, type DeclarationEmitter } from './declaration-emitter.service.js'
 import { type DeclarationParser } from './declaration-parser.service.js'
-import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.js'
+import type { DeclarationFile, Declarations, Diagnostic, PackageSource, SourceEntryPoint, SourceFile } from './declarations.schema.js'
 import { CompilerRejected, CompilerUnavailable, UnsupportedDeclaration } from './front-end-error.schema.js'
 import { isDeclarationFile, readPackageFile } from './package-file.js'
 import { type OpenedProgram, type ProgramHandle, isErrorDiagnostic, openProgram } from './typescript-program.handle.js'
@@ -85,9 +85,47 @@ const handWrittenOr = (source: PackageSource, realRoot: string, emitted: HashMap
     onSome: Effect.succeedSome,
   })
 
+const readSource = (
+  source: PackageSource,
+  realRoot: string,
+  candidates: ReadonlyArray<string>,
+): Effect.Effect<Option.Option<SourceFile>, PlatformError, Platform> =>
+  Arr.match(candidates, {
+    onEmpty: () => Effect.succeedNone,
+    onNonEmpty: ([candidate, ...rest]) =>
+      Effect.flatMap(readPackageFile({ packageRoot: source.packageRoot, realRoot, file: candidate }), (text) =>
+        Option.match(text, {
+          onNone: () => readSource(source, realRoot, rest),
+          onSome: (value) => Effect.succeedSome({ path: candidate, text: value }),
+        })),
+  })
+
+const sourceFileOf = (
+  source: PackageSource,
+  realRoot: string,
+  emitted: HashMap.HashMap<string, string>,
+  file: DeclarationFile,
+): Effect.Effect<Option.Option<SourceFile>, PlatformError, Platform> =>
+  HashMap.has(emitted, file.path)
+    ? readSource(source, realRoot, sourceCandidatesOf(file.path))
+    : Effect.succeedSome({ path: file.path, text: file.text })
+
+const sourcesOf = (
+  source: PackageSource,
+  realRoot: string,
+  emitted: HashMap.HashMap<string, string>,
+  files: ReadonlyArray<DeclarationFile>,
+): Effect.Effect<ReadonlyArray<SourceFile>, PlatformError, Platform> =>
+  Effect.map(
+    Effect.forEach(files, (file) => sourceFileOf(source, realRoot, emitted, file)),
+    (sources) => uniqueSources(Arr.getSomes(sources)),
+  )
+
 const declarationsOf = (
   source: PackageSource,
   entryPoints: ReadonlyArray<EntryDeclaration>,
+  realRoot: string,
+  emitted: HashMap.HashMap<string, string>,
   load: (declarationFile: string) => Effect.Effect<Option.Option<string>, PlatformError, Platform | DeclarationParser>,
 ): Effect.Effect<Declarations, PlatformError | UnsupportedDeclaration, Platform | DeclarationParser> =>
   Effect.flatMap(
@@ -95,12 +133,15 @@ const declarationsOf = (
     (report) =>
       Arr.match(report.unresolvedImports, {
         onEmpty: (): Effect.Effect<Declarations, PlatformError | UnsupportedDeclaration, Platform | DeclarationParser> =>
-          Effect.succeed({
+          Effect.map(sourcesOf(source, realRoot, emitted, report.files), (sources) => ({
             producer: TYPESCRIPT_PRODUCER,
             package: { name: source.name, version: source.version },
+            anchorBase: source.anchorBase,
+            anchorPrefix: source.anchorPrefix,
             entryPoints,
             files: report.files,
-          }),
+            sources,
+          })),
         onNonEmpty: ([unresolved]) => Effect.fail(unsupportedImport(unresolved)),
       }),
   )
@@ -150,7 +191,7 @@ const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string
     const realRoot = yield* fileSystem.realPath(source.packageRoot)
     const expected = entryPoints.map((entry) => entry.declarationFile).filter((declarationFile) => !HashSet.has(handWritten, declarationFile))
     return yield* Arr.match(missingEntryDeclarations(wanted.pipe(HashMap.keys, HashSet.fromIterable), expected), {
-      onEmpty: () => declarationsOf(source, entryPoints, handWrittenOr(source, realRoot, wanted)),
+      onEmpty: () => declarationsOf(source, entryPoints, realRoot, wanted, handWrittenOr(source, realRoot, wanted)),
       onNonEmpty: (missing) => Effect.fail(new CompilerRejected({ diagnostics: missing.map(missingEntryDiagnostic) })),
     })
   })

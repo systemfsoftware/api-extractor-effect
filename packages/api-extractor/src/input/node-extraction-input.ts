@@ -399,11 +399,32 @@ const exportsSourced = (settings: SourceSettings) => (workspaceRoot: string, tsc
 const relativeEntryFile = (path: Path.Path) => (packageFolder: string, entryFile: string): string =>
   path.relative(packageFolder, entryFile).split(path.sep).join('/')
 
+const normalisedTarget = (sourceFile: string): string => (sourceFile.startsWith('./') ? sourceFile : `./${sourceFile}`)
+
+const anchorBaseOf = (insideWorkspace: boolean) => (insideWorkspace ? ('workspace' as const) : ('package' as const))
+
+const anchorPrefixOf = (insideWorkspace: boolean, relative: string): string => (insideWorkspace ? relative : '')
+
 const configuredSourced = (settings: SourceSettings) => (workspaceRoot: string, tsconfigPath: string, entryFile: string): Sourced => {
   const { path, file, tokens, packageFolder, version } = settings
-  const entryPoints: ReadonlyArray<SourceEntryPoint> = [{ exportPath: '.', sourceFile: relativeEntryFile(path)(packageFolder, entryFile) }]
+  const sourceFile = relativeEntryFile(path)(packageFolder, entryFile)
+  const target = normalisedTarget(sourceFile)
+  const entryPoints: ReadonlyArray<SourceEntryPoint> = [{ exportPath: '.', sourceFile, key: '.', condition: null, target }]
+  const insideWorkspace = workspaceRoot !== packageFolder
+  const relative = path.relative(workspaceRoot, packageFolder).split(path.sep).join('/')
   const source: PackageSource = Object.assign(
-    { name: tokens.packageName, version, packageRoot: packageFolder, workspaceRoot, tsconfigPath, entryPoints },
+    {
+      name: tokens.packageName,
+      version,
+      packageRoot: packageFolder,
+      workspaceRoot,
+      tsconfigPath,
+      anchorBase: anchorBaseOf(insideWorkspace),
+      anchorPrefix: anchorPrefixOf(insideWorkspace, relative),
+      manifest: { name: tokens.packageName, version, exports: [{ key: '.', target, condition: null }], imports: [] },
+      patternEmpties: [],
+      entryPoints,
+    },
     overrideFields(file, packageFolder, [entryFile]),
   )
   return { source, entryPointsFromExports: false, mainEntryPointFilePath: entryFile }

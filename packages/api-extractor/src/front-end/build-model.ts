@@ -19,12 +19,17 @@ import type {
 import {
   API_MODEL_SCHEMA_VERSION,
   sortModel,
+  type AnchorBase,
   type ApiItem,
   type ApiModel,
+  type CoverageReason,
   type EntryPoint,
   type EnumMember,
+  type PackageSurface,
   type TypeAliasItem,
 } from '../model/api-model.schema.js'
+import type { ItemMeta as AnchorMeta } from '../model/anchor.schema.js'
+import type { AnalysisMessage } from '../model/message.schema.js'
 import type { Member, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.js'
 import { ENGINE } from '../version.js'
 import { literalTextOf, type Naming, type TypeContext, typeParameterNames, TypePrinting } from './canonical-type-text.js'
@@ -34,14 +39,47 @@ import { declarationGraph, declaredOf, exportedNames, exportedSymbol, exportOrig
 import { DeclarationParser } from './declaration-parser.service.js'
 import type { Declarations } from './declarations.schema.js'
 import { UnsupportedDeclaration } from './front-end-error.schema.js'
+import { messagesOfGraph } from './resolve-messages.js'
 import { DeclarationReference, Meaning, Navigation } from '@microsoft/tsdoc/lib-commonjs/beta/DeclarationReference.js'
-import { type DocComment } from '../model/doc-comment.schema.js'
+import { type DocComment, type ReleaseTag } from '../model/doc-comment.schema.js'
 import { type ItemMeta, UNTAGGED, metaAt } from './doc-comment.js'
+import { emptySourceIndex, type SourceIndex, type SourceKind, type SourceMeta } from './source-index.js'
 import { TypeExprs } from './type-expr-of.js'
 
 const { withNamesInScope, withNamespaceScope } = TypePrinting
 
 const { classMembersOf, heritageOf, membersOf, superClassOf, signatureOf, typeExprOf, typeParametersOf } = TypeExprs
+
+/** The item metadata the source index holds for the declaration this item was built from. */
+const MODEL_TAGS: Record<Exclude<SourceMeta['releaseTag'], undefined>, ReleaseTag> = {
+  internal: 'internal',
+  alpha: 'alpha',
+  beta: 'beta',
+  public: 'public',
+  untagged: 'none',
+}
+
+const withModelTag = (meta: SourceMeta): AnchorMeta & { readonly releaseTag?: ReleaseTag } => {
+  const { releaseTag, ...rest } = meta
+  return releaseTag === undefined ? rest : { ...rest, releaseTag: MODEL_TAGS[releaseTag] }
+}
+
+const metaOf = (context: TypeContext, name: string, kind: SourceKind): AnchorMeta & { readonly releaseTag?: ReleaseTag } =>
+  withModelTag(context.index.metaOf(context.file, name, kind, [...context.namePath, name].join('.')))
+
+const inNamespace = (context: TypeContext, name: string): TypeContext => ({ ...context, namePath: [...context.namePath, name] })
+
+const named = (name: string | undefined): string => Option.getOrElse(Option.fromNullishOr(name), () => 'default')
+
+const functionName = (node: FunctionNode): string => named(node.id?.name)
+
+const classNodeName = (node: Class): string => named(node.id?.name)
+
+const variableName = (declarator: VariableDeclarator): Option.Option<string> =>
+  declarator.id.type === 'Identifier' ? Option.some(declarator.id.name) : Option.none()
+
+const namespaceName = (node: TSModuleDeclaration): Option.Option<string> =>
+  node.id.type === 'Identifier' ? Option.some(node.id.name) : Option.none()
 
 type LocalDeclaration = {
   readonly key: string
@@ -159,8 +197,12 @@ const constraintField = (parameter: TypeParameter, rename: HashMap.HashMap<strin
 const defaultField = (parameter: TypeParameter, rename: HashMap.HashMap<string, string>): Pick<TypeParameter, 'default'> =>
   Option.match(Option.fromNullishOr(parameter.default), { onNone: () => ({}), onSome: (fallback) => ({ default: renameType(fallback, rename) }) })
 
+const modifierFields = (parameter: TypeParameter): Pick<TypeParameter, 'modifiers'> =>
+  parameter.modifiers === undefined ? {} : { modifiers: parameter.modifiers }
+
 const renameTypeParameter = (parameter: TypeParameter, rename: HashMap.HashMap<string, string>): TypeParameter => ({
   name: parameter.name,
+  ...modifierFields(parameter),
   ...constraintField(parameter, rename),
   ...defaultField(parameter, rename),
 })
@@ -339,7 +381,7 @@ const typeAliasItem = (context: TypeContext, node: TSTypeAliasDeclaration, name:
     const inner = withNamesInScope(context, typeParameterNames(node.typeParameters))
     const typeParameters = yield* typeParametersOf(inner, node.typeParameters)
     const type = yield* typeExprOf(inner, node.typeAnnotation)
-    return Object.assign({}, meta, { kind: 'typeAlias' as const, name, typeParameters, type })
+    return Object.assign({}, meta, { kind: 'typeAlias' as const, name, typeParameters, type, ...metaOf(context, node.id.name, 'typeAlias') })
   })
 
 const declarationSignatureOf = (context: TypeContext, node: FunctionNode) =>
@@ -356,7 +398,7 @@ const functionItemOf = (
     onNonEmpty: (present) =>
       Effect.asSome(
         Effect.map(Effect.forEach(present, (node) => declarationSignatureOf(context, node)), (signatures): ApiItem =>
-          Object.assign({}, meta, { kind: 'function' as const, name, signatures }),
+          Object.assign({}, meta, { kind: 'function' as const, name, signatures, ...metaOf(context, functionName(Arr.headNonEmpty(present)), 'function') }),
         ),
       ),
   })
@@ -379,7 +421,14 @@ const interfaceItemOf = (
           const typeParameters = yield* typeParametersOf(inner, first.typeParameters)
           const extending = yield* Effect.forEach(present, (node) => Effect.forEach(node.extends, (heritage) => heritageOf(inner, heritage)))
           const members = yield* Effect.forEach(present, (node) => membersOf(inner, node.body.body))
-          const item: ApiItem = Object.assign({}, meta, { kind: 'interface' as const, name, typeParameters, extends: extending.flat(), members: sortByKey(memberSortName)(members.flat()) })
+          const item: ApiItem = Object.assign({}, meta, {
+            kind: 'interface' as const,
+            name,
+            typeParameters,
+            extends: extending.flat(),
+            members: sortByKey(memberSortName)(members.flat()),
+            ...metaOf(context, first.id.name, 'interface'),
+          })
           return item
         }),
       ),
@@ -418,6 +467,7 @@ const classItemOf = (
             extends: extended,
             implements: implemented,
             members: sortByKey(memberSortName)(members),
+            ...metaOf(context, classNodeName(node), 'class'),
           })
           return item
         }),
@@ -466,7 +516,13 @@ const variableItemOf = (
     onNonEmpty: ([variable]) =>
       Effect.asSome(
         Effect.map(variableType(context, variable.node), (type): ApiItem =>
-          Object.assign({}, meta, { kind: 'variable' as const, name, constant: variable.constant, type }),
+          Object.assign({}, meta, {
+            kind: 'variable' as const,
+            name,
+            constant: variable.constant,
+            type,
+            ...metaOf(context, Option.getOrElse(variableName(variable.node), () => name), 'variable'),
+          }),
         ),
       ),
   })
@@ -533,7 +589,13 @@ const enumItemOf = (
     onNonEmpty: (present) =>
       Effect.asSome(
         Effect.map(enumMembersOf(context, present), (members): ApiItem =>
-          Object.assign({}, meta, { kind: 'enum' as const, name, const: Arr.headNonEmpty(present).const, members }),
+          Object.assign({}, meta, {
+            kind: 'enum' as const,
+            name,
+            const: Arr.headNonEmpty(present).const,
+            members,
+            ...metaOf(context, Arr.headNonEmpty(present).id.name, 'enum'),
+          }),
         ),
       ),
   })
@@ -546,12 +608,14 @@ const namespaceItemOf = (
 ): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
   Arr.match(nodes, {
     onEmpty: () => Effect.succeedNone,
-    onNonEmpty: (present) =>
-      Effect.asSome(
-        Effect.map(namespaceBodyItems(context, present.map((node) => node.body ?? null)), (items): ApiItem =>
-          Object.assign({}, meta, { kind: 'namespace' as const, name, items }),
+    onNonEmpty: (present) => {
+      const declared = Option.getOrElse(namespaceName(Arr.headNonEmpty(present)), () => name)
+      return Effect.asSome(
+        Effect.map(namespaceBodyItems(inNamespace(context, declared), present.map((node) => node.body ?? null)), (items): ApiItem =>
+          Object.assign({}, meta, { kind: 'namespace' as const, name, items, ...metaOf(context, declared, 'namespace') }),
         ),
-      ),
+      )
+    },
   })
 
 const byGroupName: Order.Order<readonly [string, ReadonlyArray<Declaration>]> = Order.mapInput(Order.String, ([name]) => name)
@@ -642,10 +706,13 @@ const itemsForExport = (
       Match.value(symbol).pipe(
         Match.when({ kind: 'external' }, (external) => refuse(external.file, `re-export of "${name}" from "${external.module}"`)),
         Match.when({ kind: 'local' }, (local) => itemsOfDeclarations(contextFor(local.file), local.declarations, name)),
-        Match.when({ kind: 'namespace' }, (namespace) =>
-          Effect.map(itemsForFile(graph, contextFor, namespace.file, visited), (items): ReadonlyArray<ApiItem> => [
-            Object.assign({}, UNTAGGED, { kind: 'namespace' as const, name, items }),
-          ])),
+        Match.when({ kind: 'namespace' }, (namespace) => {
+          const origin = Option.getOrElse(exportOrigin(graph, entryFile, name), () => entryFile)
+          const anchorMeta = withModelTag(contextFor(origin).index.reExportMetaOf(origin, name))
+          return Effect.map(itemsForFile(graph, contextFor, namespace.file, visited), (items): ReadonlyArray<ApiItem> => [
+            Object.assign({}, UNTAGGED, anchorMeta, { kind: 'namespace' as const, name, items }),
+          ])
+        }),
         Match.exhaustive,
       ),
   })
@@ -682,7 +749,14 @@ const buildReachableLocals = (
   return drain()
 }
 
-const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageName: string, tsdocConfiguration: TSDocConfiguration | undefined, enumMemberOrder: 'by-name' | 'preserve'): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
+const buildEntry = (
+  graph: DeclarationGraph,
+  sourceIndex: SourceIndex,
+  entry: EntryDeclaration,
+  packageName: string,
+  tsdocConfiguration: TSDocConfiguration | undefined,
+  enumMemberOrder: 'by-name' | 'preserve',
+): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
   Effect.gen(function* () {
     const file = entry.declarationFile
     const exported = exportedNames(graph, file)
@@ -690,34 +764,98 @@ const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageNam
     const reachable = yield* Ref.make(HashMap.empty<string, LocalDeclaration>())
     const built = yield* Ref.make(HashMap.empty<string, TypeAliasItem>())
     const naming: Naming = { localNameOf: (at, name, declarations) => localNameOf(reachable, index, at, name, declarations) }
-    const contextFor = (at: string): TypeContext => ({ graph, file: at, naming, namesInScope: HashSet.empty(), valuesInScope: HashSet.empty(), tsdocConfiguration, enumMemberOrder })
+    const contextFor = (at: string): TypeContext => ({
+      graph,
+      file: at,
+      naming,
+      namesInScope: HashSet.empty(),
+      valuesInScope: HashSet.empty(),
+      index: sourceIndex,
+      namePath: [],
+      tsdocConfiguration,
+      enumMemberOrder,
+    })
     const items = yield* Effect.forEach(exported, (name) => itemsForExport(graph, contextFor, file, name, HashSet.empty()))
     yield* buildReachableLocals(contextFor, reachable, built)
     const rename = assignNames(exported, yield* Ref.get(reachable))
     const locals = (yield* Ref.get(built)).pipe(HashMap.values, Arr.fromIterable, Arr.map((alias) => renameAlias(alias, rename)))
     const renamed = items.flat().map((item) => renameItem(item, rename))
-    return { path: entry.exportPath, items: renamed.map(referenced(DeclarationReference.package(packageName))), locals }
+    return {
+      path: entry.exportPath,
+      target: entry.target ?? { key: entry.exportPath, condition: null, path: entry.declarationFile },
+      items: renamed.map(referenced(DeclarationReference.package(packageName))),
+      locals,
+    }
   })
+
+const unmappedReason = (entryPath: string, itemPath: ReadonlyArray<string>, item: ApiItem): ReadonlyArray<CoverageReason> =>
+  item.anchor === null
+    ? [{ kind: 'unmapped-anchor', detail: `the entry point "${entryPath}" holds \`${itemPath.join('.')}\` without a source anchor` }]
+    : []
+
+const nestedReasons = (entryPath: string, itemPath: ReadonlyArray<string>, item: ApiItem): ReadonlyArray<CoverageReason> =>
+  item.kind === 'namespace' ? Arr.flatMap(item.items, (child) => itemReasons(entryPath, itemPath, child)) : []
+
+/** The coverage reason an item adds when the source index could not map it back to a declaration. */
+const itemReasons = (entryPath: string, prefix: ReadonlyArray<string>, item: ApiItem): ReadonlyArray<CoverageReason> => {
+  const itemPath = [...prefix, item.name]
+  return [...unmappedReason(entryPath, itemPath, item), ...nestedReasons(entryPath, itemPath, item)]
+}
+
+const entryReasons = (entry: EntryPoint): ReadonlyArray<CoverageReason> => Arr.flatMap(entry.items, (item) => itemReasons(entry.path, [], item))
 
 export type ModelOfGraphRequest = {
   readonly graph: DeclarationGraph
   readonly producer: Declarations['producer']
-  readonly package: Declarations['package']
+  readonly package: PackageSurface
+  readonly anchorBase: AnchorBase
+  readonly index: SourceIndex
+  readonly messages: ReadonlyArray<AnalysisMessage>
+  /** Reasons the analysis already knows: parse failures and empty patterns. */
+  readonly reasons: ReadonlyArray<CoverageReason>
   readonly tsdocConfiguration: TSDocConfiguration | undefined
   readonly enumMemberOrder: 'by-name' | 'preserve' | undefined
 }
 
 export const modelOfGraph = (request: ModelOfGraphRequest): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
-  Effect.map(Effect.forEach(request.graph.entryPoints, (entry) => buildEntry(request.graph, entry, request.package.name, request.tsdocConfiguration, request.enumMemberOrder ?? 'by-name')), (entryPoints) =>
-    sortModel({
+  Effect.map(
+    Effect.forEach(request.graph.entryPoints, (entry) =>
+      buildEntry(request.graph, request.index, entry, request.package.name, request.tsdocConfiguration, request.enumMemberOrder ?? 'by-name'),
+    ),
+    (entryPoints) => {
+      const reasons = [...request.reasons, ...Arr.flatMap(entryPoints, entryReasons)]
+      return sortModel({
       schemaVersion: API_MODEL_SCHEMA_VERSION,
       producer: { engine: ENGINE, declarations: request.producer },
       package: request.package,
+      anchorBase: request.anchorBase,
       entryPoints,
-    }),
-  )
+      messages: request.messages,
+      coverage: { complete: reasons.length === 0, reasons },
+    })
+  })
+
+/** The surface a model built from declarations alone can name: no manifest facts are available. */
+const declaredSurface = (declarations: Declarations): PackageSurface => ({
+  name: declarations.package.name,
+  version: declarations.package.version,
+  exports: [],
+  imports: [],
+})
 
 export const buildModel = (declarations: Declarations): Effect.Effect<ApiModel, UnsupportedDeclaration, DeclarationParser> =>
   Effect.flatMap(declarationGraph(declarations), (graph) =>
-    modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: undefined, enumMemberOrder: 'by-name' }),
+    Effect.flatMap(messagesOfGraph(graph, emptySourceIndex), (messages) =>
+      modelOfGraph({
+        graph,
+        producer: declarations.producer,
+        package: declaredSurface(declarations),
+        anchorBase: 'package',
+        index: emptySourceIndex,
+        messages,
+        reasons: [],
+        tsdocConfiguration: undefined,
+        enumMemberOrder: 'by-name',
+      }),
+    ),
   )

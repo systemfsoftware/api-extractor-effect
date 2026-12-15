@@ -77,7 +77,7 @@ Feature('Release-note warnings for a package')
         Then('the function is reported as hiding Widget and the imported effect type draws no note')((scope, expect) =>
           expect({ pairs: asRows(scope.both.declarations, scope.both.messages), forgotten: forgottenAt(scope.both.messages) }).toEqual({
             pairs: oracleRows(scope.both.upstream),
-            forgotten: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'makeWidget', symbol: 'Widget' }],
+            forgotten: [{ anchor: null, messageId: 'ae-forgotten-export', entryPoint: '.', item: 'makeWidget', symbol: 'Widget' }],
           })),
       ),
     )
@@ -213,7 +213,7 @@ Feature('Release-note warnings for a package')
             forgotten: forgottenAt(scope.both.messages),
           }).toEqual({
             notes: oracleRows(scope.both.upstream),
-            forgotten: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'A' }],
+            forgotten: [{ anchor: null, messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'A' }],
           })),
       ),
     )
@@ -250,8 +250,8 @@ Feature('Release-note warnings for a package')
           }).toEqual({
             notes: oracleRows(scope.both.upstream),
             forgotten: [
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'K' },
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'U' },
+              { anchor: null, messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'K' },
+              { anchor: null, messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'U' },
             ],
           })),
       ),
@@ -285,9 +285,9 @@ Feature('Release-note warnings for a package')
             pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             notes: [
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'f', symbol: 'Missing' },
-              { messageId: 'ae-internal-missing-underscore', entryPoint: '.', item: 'secret', symbol: 'secret' },
-              { messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'f', symbol: 'f' },
+              { anchor: null, messageId: 'ae-forgotten-export', entryPoint: '.', item: 'f', symbol: 'Missing' },
+              { anchor: null, messageId: 'ae-internal-missing-underscore', entryPoint: '.', item: 'secret', symbol: 'secret' },
+              { anchor: null, messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'f', symbol: 'f' },
             ],
             pairs: oracleRows(scope.both.upstream),
           })),
@@ -303,6 +303,8 @@ Feature('Release-note warnings for a package')
             Effect.sync((): FrontEnd.Declarations => ({
               producer: 'fixture',
               package: { name: 'fixture', version: '1.0.0' },
+              anchorBase: 'package',
+              anchorPrefix: '',
               entryPoints: [
                 { exportPath: '.', declarationFile: 'index.d.ts' },
                 { exportPath: './util', declarationFile: 'util.d.ts' },
@@ -311,6 +313,7 @@ Feature('Release-note warnings for a package')
                 { path: 'index.d.ts', text: '/** @public */\nexport declare const main: string\n' },
                 { path: 'util.d.ts', text: 'interface Hidden { readonly a: string }\nexport declare function helper(): Hidden\nexport {}\n' },
               ],
+              sources: [],
             }))),
         When('the notes for each entry point are derived')('messages', (scope) => FrontEnd.resolveMessages(scope.declarations)),
         Then('the notes naming the util function are reported under `./util` and none under `.`')((scope, expect) =>
@@ -319,8 +322,8 @@ Feature('Release-note warnings for a package')
             underMain: scope.messages.filter((message) => message.entryPoint === '.'),
           }).toEqual({
             messages: [
-              { messageId: 'ae-forgotten-export', entryPoint: './util', item: 'helper', symbol: 'Hidden' },
-              { messageId: 'ae-missing-release-tag', entryPoint: './util', item: 'helper', symbol: 'helper' },
+              { anchor: null, messageId: 'ae-forgotten-export', entryPoint: './util', item: 'helper', symbol: 'Hidden' },
+              { anchor: null, messageId: 'ae-missing-release-tag', entryPoint: './util', item: 'helper', symbol: 'helper' },
             ],
             underMain: [],
           })),
@@ -391,8 +394,8 @@ Feature('Release-note warnings for a package')
             pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [
-              { messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' },
-              { messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'N', symbol: 'N' },
+              { anchor: null, messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' },
+              { anchor: null, messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'N', symbol: 'N' },
             ],
             pairs: oracleRows(scope.both.upstream),
           })),
@@ -465,7 +468,7 @@ Feature('Release-note warnings for a package')
             messages: scope.both.messages,
             pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
-            messages: [{ messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' }],
+            messages: [{ anchor: null, messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' }],
             pairs: oracleRows(scope.both.upstream),
           })),
       ),

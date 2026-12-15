@@ -1,7 +1,9 @@
-import { Array as Arr, Match, Option, Order } from 'effect'
-import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.js'
+/// <reference types="vitest/importMeta" />
+import { Array as Arr, Match, Option, Order, Schema } from 'effect'
+import { API_MODEL_SCHEMA_VERSION, type ApiItem, type ApiModel, type EntryPoint } from '../model/api-model.schema.js'
 import type { Member, Parameter, Signature, TypeExpr, TypeParameter } from '../model/type-expr.schema.js'
 import { sortByKey, sortByName } from '../model/member-order.js'
+import { canonicalJson } from '../canonical-json.schema.js'
 
 export type ReportVariant = 'alpha' | 'beta' | 'complete' | 'public'
 
@@ -352,3 +354,141 @@ const sortedEntries = (model: ApiModel): ReadonlyArray<EntryPoint> =>
 
 export const formatApiReport = (request: ApiReportRequest): string =>
   [...headerOf(request), ...sortedEntries(request.model).flatMap(bodyOf(request)), ...footer].join('\n') + '\n'
+
+if (import.meta.vitest !== undefined) {
+  const { it } = await import('@systemfsoftware/vitest')
+
+  const voidSignature = { typeParameters: [], parameters: [], returns: { kind: 'keyword', name: 'void' } } as const
+  const methodMemberOf = (name: string): Member => ({
+    kind: 'method',
+    name,
+    optional: false,
+    canonicalReference: `fixture!C#${name}:member`,
+    releaseTag: 'none',
+    signatures: [voidSignature],
+  })
+  const propertyMemberOf = (name: string): Member => ({
+    kind: 'property',
+    name,
+    optional: false,
+    readonly: false,
+    releaseTag: 'public',
+    type: { kind: 'keyword', name: 'string' },
+  })
+  const classItemOf = (name: string, members: ReadonlyArray<Member>): ApiItem => ({
+    kind: 'class',
+    anchor: null,
+    stability: null,
+    name,
+    abstract: false,
+    releaseTag: 'public',
+    canonicalReference: `fixture!${name}:class`,
+    typeParameters: [],
+    extends: [],
+    implements: [],
+    members,
+  })
+  const functionItemOf = (name: string, releaseTag: 'beta' | 'public'): ApiItem => ({
+    kind: 'function',
+    anchor: null,
+    stability: null,
+    name,
+    canonicalReference: `fixture!${name}:function`,
+    releaseTag,
+    signatures: [voidSignature],
+  })
+  const modelWithOf = (items: ReadonlyArray<ApiItem>, locals: ApiModel['entryPoints'][number]['locals'] = []): ApiModel => ({
+    schemaVersion: API_MODEL_SCHEMA_VERSION,
+    producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
+    package: { name: 'fixture', version: '1.0.0', exports: [], imports: [] },
+    anchorBase: 'package',
+    messages: [],
+    coverage: { complete: true, reasons: [] },
+    entryPoints: [{ path: '.', target: { key: '.', condition: null, path: 'index.d.ts' }, items, locals }],
+  })
+
+  it.prop(
+    '∀e_ApiReport_≡MembersSortedIgnoringUnderscore',
+    {
+      of: [Schema.String, Schema.Array(Schema.String)],
+      subject: formatApiReport,
+      cover: { manyMembers: [(_label, labels) => labels.length > 1, 0.05] },
+    },
+    (format, [label, labels]) => {
+      const names = labels.map((memberLabel, index) => (index % 2 === 0 ? `_k${index}${memberLabel}` : `k${index}${memberLabel}`))
+      const report = format({ model: modelWithOf([classItemOf(`C${label}`, names.map(propertyMemberOf))]), variant: 'complete' })
+      const positions = names.map((name) => report.indexOf(`    ${name}:`))
+      const expected = Arr.sort(names, Order.mapInput(Order.String, (name: string) => name.replace(/^_/, ''))).map((name) =>
+        report.indexOf(`    ${name}:`)
+      )
+      return canonicalJson(positions) === canonicalJson(expected) && positions.every((position) => position >= 0)
+    },
+  )
+
+  it.prop(
+    '∀e_ApiReport_≡WarningMatchesQualifiedMemberOnly',
+    { of: [Schema.String, Schema.String], subject: formatApiReport },
+    (format, [classLabel, memberLabel]) => {
+      const className = `C${classLabel}`
+      const member = `m${memberLabel}`
+      const report = format({
+        model: modelWithOf([classItemOf(className, [methodMemberOf(member)]), functionItemOf(member, 'public')]),
+        variant: 'complete',
+        warnings: [{ item: `${className}.${member}`, text: 'The member is deprecated.' }],
+      })
+      const count = report.split('// Warning: The member is deprecated.').length - 1
+      const view = {
+        count,
+        indented: report.includes('    // Warning: The member is deprecated.'),
+        topLevel: report.includes('\n// Warning: The member is deprecated.'),
+      }
+      return canonicalJson(view) === canonicalJson({ count: 1, indented: true, topLevel: false })
+    },
+  )
+
+  it.prop(
+    '∀e_ApiReport_≡PublicVariantOmitsBeta',
+    { of: [Schema.String, Schema.String], subject: formatApiReport },
+    (format, [betaLabel, publicLabel]) => {
+      const beta = `betaFn${betaLabel}`
+      const pub = `Pub${publicLabel}`
+      const report = format({ model: modelWithOf([functionItemOf(beta, 'beta'), classItemOf(pub, [])]), variant: 'public' })
+      const view = {
+        header: report.split('\n')[0] ?? '',
+        betaPresent: report.includes(`export function ${beta}`),
+        pubPresent: report.includes(`export class ${pub}`),
+      }
+      return canonicalJson(view) === canonicalJson({ header: '## Public API Report File for "fixture"', betaPresent: false, pubPresent: true })
+    },
+  )
+
+  it.prop(
+    '∀e_ApiReport_≡ForgottenExportsToggleLocals',
+    { of: [Schema.String], subject: formatApiReport },
+    (format, [label]) => {
+      const local = `Hidden${label}`
+      const model = modelWithOf([], [
+        { kind: 'typeAlias', anchor: null, stability: null, name: local, releaseTag: 'none', typeParameters: [], type: { kind: 'keyword', name: 'string' } },
+      ])
+      const included = format({ model, variant: 'complete', includeForgottenExports: true })
+      const omitted = format({ model, variant: 'complete' })
+      return included.includes(`declare type ${local} = string;`) && !omitted.includes(`declare type ${local} = string;`)
+    },
+  )
+
+  it.prop(
+    '∀e_ApiReport_≡WarningPrecedesMemberInContainer',
+    { of: [Schema.String, Schema.String, Schema.String], subject: formatApiReport },
+    (format, [classLabel, memberLabel, textLabel]) => {
+      const className = `C${classLabel}`
+      const member = `m${memberLabel}`
+      const text = `warn${textLabel}`
+      const report = format({
+        model: modelWithOf([classItemOf(className, [methodMemberOf(member)])]),
+        variant: 'complete',
+        warnings: [{ item: `${className}.${member}`, text }],
+      })
+      return report.includes(`    // Warning: ${text}`) && report.indexOf(`// Warning: ${text}`) < report.indexOf(`${member}(): void;`)
+    },
+  )
+}

@@ -1,8 +1,15 @@
+import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect } from 'effect'
+import { FrontEnd } from '@systemfsoftware/api-extractor'
+import { Effect, FileSystem, Layer, Path } from 'effect'
+import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
+
+const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
+)
 
 const BUNDLE = [
   'declare class Foo_base {',
@@ -69,18 +76,30 @@ const TAGS: FrontEnd.TagTree = new Map<string, FrontEnd.TagNode>([
   ['Outer', node('@public', [['Inner', node('@public', [['deepPublic', node('@public')], ['deepBeta', node('@beta')]])]])],
 ])
 
+const readBundleOf = (bundle: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'trimming-bundle-' })
+    const target = path.join(root, 'bundle.d.ts')
+    yield* fileSystem.writeFileString(target, bundle)
+    return yield* fileSystem.readFileString(target)
+  })
+
 const trimmedOf = (variant: FrontEnd.RollupVariantName) =>
   Effect.gen(function* () {
     const parser = yield* FrontEnd.DeclarationParser
-    const parsed = yield* parser.parse('bundle.d.ts', BUNDLE)
-    return FrontEnd.trimBundle({ text: BUNDLE, statements: parsed.program.body, comments: parsed.comments, tags: TAGS, variant })
+    const text = yield* readBundleOf(BUNDLE)
+    const parsed = yield* parser.parse('bundle.d.ts', text)
+    return FrontEnd.trimBundle({ text, statements: parsed.program.body, comments: parsed.comments, tags: TAGS, variant })
   })
 
 const trimmedTextOf = (bundle: string, tags: FrontEnd.TagTree) => (variant: FrontEnd.RollupVariantName) =>
   Effect.gen(function* () {
     const parser = yield* FrontEnd.DeclarationParser
-    const parsed = yield* parser.parse('bundle.d.ts', bundle)
-    return FrontEnd.trimBundle({ text: bundle, statements: parsed.program.body, comments: parsed.comments, tags, variant })
+    const text = yield* readBundleOf(bundle)
+    const parsed = yield* parser.parse('bundle.d.ts', text)
+    return FrontEnd.trimBundle({ text, statements: parsed.program.body, comments: parsed.comments, tags, variant })
   })
 
 const ALIAS_BUNDLE = [
@@ -120,29 +139,26 @@ const NESTED_TAGS: FrontEnd.TagTree = new Map<string, FrontEnd.TagNode>([
   ['Outer', node('@public', [['foo', node('@internal')], ['h', node('@public')], ['Inner', node('@public', [['use', node('@public')], ['foo', node('@public')], ['fooAlias', node('@public')]])]])],
 ])
 
-const tagMapModelOf = (): ApiModel.ApiModel => ({
-  schemaVersion: 4,
-  producer: { engine: 'fixture@0.0.0', declarations: 'hand-written' },
-  package: { name: 'fixture', version: '1.0.0' },
-  entryPoints: [
-    {
-      path: '.',
-      items: [
-        { kind: 'variable', name: 'a', constant: true, releaseTag: 'public', type: { kind: 'keyword', name: 'string' } },
-        {
-          kind: 'namespace',
-          name: 'N',
-          releaseTag: 'public',
-          items: [],
-        },
-      ],
-      locals: [],
-    },
-  ],
+const taggedPackageOf = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'trimming-tagged-' })
+  yield* fileSystem.makeDirectory(path.join(root, 'src'))
+  yield* fileSystem.writeFileString(
+    path.join(root, 'package.json'),
+    jsonText({ name: 'tagged', version: '1.0.0', exports: { '.': { [FrontEnd.FAMILY_SOURCE_CONDITION]: './src/mod.ts' } } }),
+  )
+  yield* fileSystem.writeFileString(
+    path.join(root, 'src', 'mod.ts'),
+    "/** @public */\nexport const a: string = 'x'\nexport namespace N {\n  export const inner: string = 'y'\n}\n",
+  )
+  return root
 })
 
+
 Feature('Trimming a declaration bundle by release tag')
-  .withLayer(FrontEnd.declarationParserLayer)
+  .withLayer(emitters)
+  .live('bundles and tagged packages are written to and read from a real temporary directory')
   .body(({ scenario }) => {
     scenario(
       'the public variant retains public declarations and drops internal and beta ones',
@@ -238,8 +254,12 @@ Feature('Trimming a declaration bundle by release tag')
     scenario(
       'the tag map records the nested namespace member tags',
       Gherkin.Do.pipe(
-        Given('a model with a public value and a namespace')('model', () => Effect.succeed(tagMapModelOf())),
-        When('the tag map is collected')('tags', (scope) => Effect.sync(() => FrontEnd.tagMapOf(scope.model))),
+        Given('a package whose public value and namespace are analysed from disk')('packageRoot', () => taggedPackageOf),
+        When('the tag map is collected from its model')('tags', (scope) =>
+          Effect.map(
+            Effect.flatMap(FrontEnd.readPackage({ packageRoot: scope.packageRoot }), FrontEnd.analyse),
+            (analysis) => FrontEnd.tagMapOf(analysis.model),
+          )),
         Then('the value tag is mapped')((scope, expect) => expect(scope.tags.get('a')).toEqual('@public')),
       ),
     )
@@ -284,4 +304,5 @@ Feature('Trimming a declaration bundle by release tag')
           }).toEqual({ keepsEnclosingTarget: true, rendersEnclosingReExport: true, rendersInnerDeclaration: true, rendersInnerAlias: true })),
       ),
     )
+
   })

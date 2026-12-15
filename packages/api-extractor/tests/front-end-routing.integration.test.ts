@@ -1,16 +1,14 @@
 import { FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
+import { NodeServices } from '@effect/platform-node'
 import { jsonText } from './__fixtures__/json-text.js'
-import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.js'
 
 const Feature = makeFeature({ it })
 
-const memory = memoryFileSystem()
-
 const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
-  Layer.provideMerge(Layer.succeed(FrontEnd.ProgramFiles, memory.callbacks)),
-  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, memory.layer, memoryPath)),
+  Layer.provideMerge(FrontEnd.operatingSystemFiles),
+  Layer.provideMerge(Layer.mergeAll(FrontEnd.declarationParserLayer, NodeServices.layer)),
 )
 
 const packageOf = (manifest: object, sources: Record<string, string>) =>
@@ -26,7 +24,7 @@ const packageOf = (manifest: object, sources: Record<string, string>) =>
 
 const sourceManifest = (name: string, entry: string) => ({ name, version: '1.0.0', exports: { '.': { [FrontEnd.FAMILY_SOURCE_CONDITION]: entry } } })
 
-const builtOnlyPackage = packageOf({ name: 'no-source', version: '1.0.0', exports: { '.': { types: './dist/mod.d.ts', default: './dist/mod.js' } } }, {})
+const builtOnlyPackage = packageOf({ name: 'no-source', version: '1.0.0', exports: { '.': { default: './dist/mod.js' } } }, {})
 
 const destructuredExportPackage = packageOf(sourceManifest('destructured', './src/mod.ts'), {
   'mod.ts': 'const pair = { a: 1, b: 2 }\nexport const { a, b } = pair\n',
@@ -103,7 +101,9 @@ const symlinkedEntryPackage = Effect.gen(function* () {
 
 Feature('A generated package is routed to the front-end its declarations allow')
   .withLayer(emitters)
+  .live('packages are written to and read from a real temporary directory through the operating-system file services')
   .body(({ scenario }) => {
+
     scenario(
       'a package whose annotated source is type-incorrect takes the fast path, which never type-checks',
       Gherkin.Do.pipe(
@@ -117,7 +117,16 @@ Feature('A generated package is routed to the front-end its declarations allow')
           }).toEqual({
             route: 'FastPath',
             exports: ['variable:count'],
-            count: { kind: 'variable', name: 'count', constant: true, canonicalReference: 'type-incorrect!count:var', releaseTag: 'none', type: { kind: 'keyword', name: 'number' } },
+            count: {
+              kind: 'variable',
+              name: 'count',
+              constant: true,
+              canonicalReference: 'type-incorrect!count:var',
+              releaseTag: 'none',
+              type: { kind: 'keyword', name: 'number' },
+              anchor: { file: 'src/mod.ts', line: 1 },
+              stability: null,
+            },
           })
         ),
       ),

@@ -48,7 +48,7 @@ export type ReportVariantRequest = {
   readonly spec: ExtractionSpec
   readonly local: boolean
   readonly model: ApiModel
-  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.js').AnalysisMessage>
+  readonly messages: ReadonlyArray<import('../model/message.schema.js').AnalysisMessage>
   readonly variant: { readonly kind: string; readonly fileName: string }
 }
 
@@ -71,7 +71,7 @@ export type ReportsRequest = {
   readonly spec: ExtractionSpec
   readonly local: boolean
   readonly model: ApiModel
-  readonly messages: ReadonlyArray<import('../front-end/analysis-message.schema.js').AnalysisMessage>
+  readonly messages: ReadonlyArray<import('../model/message.schema.js').AnalysisMessage>
 }
 
 const reportTextsOf = (path: Path.Path) => (request: ReportsRequest): Effect.Effect<ReadonlyArray<ReportVariantText>, PlatformError, FileSystem.FileSystem> =>
@@ -164,6 +164,7 @@ export const extractSurface = (request: ExtractSurfaceRequest): Effect.Effect<Ex
         entryPoint,
         item: incompatible.name,
         symbol: incompatible.referenced,
+        anchor: null,
       })),
     )
     return {

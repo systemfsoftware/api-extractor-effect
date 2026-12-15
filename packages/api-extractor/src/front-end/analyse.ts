@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import type { ApiModel } from '../model/api-model.schema.js'
-import type { AnalysisMessage } from './analysis-message.schema.js'
+import type { ApiModel, CoverageReason } from '../model/api-model.schema.js'
+import type { AnalysisMessage } from '../model/message.schema.js'
 import { modelOfGraph } from './build-model.js'
 import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
 import type { DeclarationParserId } from './declaration-parser.service.js'
@@ -10,6 +10,7 @@ import type { Declarations, PackageSource } from './declarations.schema.js'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.js'
 import { messagesOfGraphWith } from './resolve-messages.js'
 import type { Route } from './route.schema.js'
+import { sourceIndexOf } from './source-index.js'
 import type { TSDocConfiguration } from '@microsoft/tsdoc'
 
 export type Analysis = {
@@ -38,6 +39,11 @@ const routed = (source: PackageSource): Effect.Effect<Routed, CompilerRejected |
     )
   })
 
+const patternEmptyReason = (key: string): CoverageReason => ({
+  kind: 'pattern-empty',
+  detail: `the pattern export "${key}" resolves no source file`,
+})
+
 export type AnalyseOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath: string; readonly tsdocConfiguration?: TSDocConfiguration; readonly enumMemberOrder?: 'by-name' | 'preserve' }
 
 const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, mainEntryPointFilePath: '' }
@@ -48,10 +54,26 @@ export const analyseWith =
   Effect.gen(function* () {
     const { route, declarations } = yield* routed(source)
     const graph = yield* declarationGraph(declarations)
+    const index = sourceIndexOf({ sources: declarations.sources, anchorPrefix: declarations.anchorPrefix })
+    const messages = yield* messagesOfGraphWith({
+      apiReport: options.apiReport,
+      mainEntryPointFilePath: options.mainEntryPointFilePath,
+    })(graph, index)
+    const reasons = [...index.reasons, ...source.patternEmpties.map(patternEmptyReason)]
     const analysis: Analysis = {
       route,
-      model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration, enumMemberOrder: options.enumMemberOrder }),
-      messages: yield* messagesOfGraphWith(options)(graph),
+      model: yield* modelOfGraph({
+        graph,
+        producer: declarations.producer,
+        package: source.manifest,
+        anchorBase: declarations.anchorBase,
+        index,
+        messages,
+        reasons,
+        tsdocConfiguration: options.tsdocConfiguration,
+        enumMemberOrder: options.enumMemberOrder,
+      }),
+      messages,
       declarations,
     }
     return analysis
