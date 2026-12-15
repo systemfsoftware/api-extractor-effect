@@ -13,7 +13,10 @@ const type: Item = { kind: 'typeAlias', name: 'Shared', typeParameters: [], type
 const first: Item = functionItem(signature([], ref('A')))
 const second: Item = functionItem(signature([], ref('B')))
 
-const bytePairs = (left: Model, right: Model) => ({ left: ApiModel.serialise(left), right: ApiModel.serialise(right) })
+const bytePairs = (left: Model, right: Model) =>
+  Effect.gen(function* () {
+    return { left: yield* encodeBytes(left), right: yield* encodeBytes(right) }
+  })
 
 const SAMPLE_COUNT = 50
 const sample = Arbitrary.sampleEffect(Arbitrary.schema(ApiModel.ApiModel), { count: SAMPLE_COUNT, seed: 20261010 })
@@ -23,9 +26,15 @@ const reversed = (model: Model): Model => ({
   entryPoints: [...model.entryPoints].reverse().map((entry) => ({ ...entry, items: [...entry.items].reverse() })),
 })
 
-const decodeBytes = Schema.decodeEffect(Schema.fromJsonString(ApiModel.ApiModel))
+const encodeBytes = ApiModel.serialise
 
-const roundOf = (bytes: string) => Effect.map(decodeBytes(bytes), (decoded) => ({ bytes, again: ApiModel.serialise(decoded) }))
+const decodeBytes = Schema.decodeEffect(ApiModel.ApiModelFromJsonText)
+
+const roundOf = (bytes: string) =>
+  Effect.gen(function* () {
+    const decoded = yield* decodeBytes(bytes)
+    return { bytes, again: yield* encodeBytes(decoded) }
+  })
 
 const otherVersion: Schema.Json = {
   schemaVersion: 2,
@@ -42,7 +51,7 @@ Feature('The serialised model is a canonical, versioned form of the surface')
       Gherkin.Do.pipe(
         Given('a fixed sample of generated models')('models', () => sample),
         When('each model is serialised, decoded and serialised again')('rounds', (scope) =>
-          Effect.forEach(scope.models.map((model) => ApiModel.serialise(model)), roundOf),
+          Effect.forEach(scope.models, (model) => Effect.flatMap(encodeBytes(model), roundOf)),
         ),
         Then('every second serialisation equals the first')((scope, expect) =>
           expect(scope.rounds.filter((round) => round.again !== round.bytes)).toEqual([]),
@@ -54,7 +63,7 @@ Feature('The serialised model is a canonical, versioned form of the surface')
       'every generated model serialises the same whatever order its exports arrive in',
       Gherkin.Do.pipe(
         Given('a fixed sample of generated models')('models', () => sample),
-        When('each model and its reversal are serialised')('pairs', (scope) => Effect.sync(() => scope.models.map((model) => bytePairs(model, reversed(model))))),
+        When('each model and its reversal are serialised')('pairs', (scope) => Effect.forEach(scope.models, (model) => bytePairs(model, reversed(model)))),
         Then('every pair of byte strings is equal')((scope, expect) => expect(scope.pairs.filter((pair) => pair.left !== pair.right)).toEqual([])),
       ),
     )
@@ -65,7 +74,7 @@ Feature('The serialised model is a canonical, versioned form of the surface')
         Given('two models storing the same two exports in opposite order')('models', () =>
           Effect.sync(() => ({ left: rootedWith(empty, [first, second]), right: rootedWith(empty, [second, first]) })),
         ),
-        When('each model is serialised to canonical bytes')('bytes', (scope) => Effect.sync(() => bytePairs(scope.models.left, scope.models.right))),
+        When('each model is serialised to canonical bytes')('bytes', (scope) => bytePairs(scope.models.left, scope.models.right)),
         Then('the two byte strings are equal')((scope, expect) => expect(scope.bytes.left).toBe(scope.bytes.right)),
       ),
     )
@@ -76,7 +85,7 @@ Feature('The serialised model is a canonical, versioned form of the surface')
         Given('a value and a type sharing a name, stored in either order')('models', () =>
           Effect.sync(() => ({ left: rootedWith(empty, [value, type]), right: rootedWith(empty, [type, value]) })),
         ),
-        When('each model is serialised to canonical bytes')('bytes', (scope) => Effect.sync(() => bytePairs(scope.models.left, scope.models.right))),
+        When('each model is serialised to canonical bytes')('bytes', (scope) => bytePairs(scope.models.left, scope.models.right)),
         Then('the two byte strings are equal')((scope, expect) => expect(scope.bytes.left).toBe(scope.bytes.right)),
       ),
     )
@@ -85,12 +94,10 @@ Feature('The serialised model is a canonical, versioned form of the surface')
       'a model declaring an older schema version is refused',
       Gherkin.Do.pipe(
         Given('an encoded model declaring schema version 2')('encoded', () => Effect.succeed(otherVersion)),
-        When('the model is decoded')('refusal', (scope) =>
-          Effect.flip(Effect.try({ try: () => ApiModel.decode(scope.encoded), catch: String })),
-        ),
+        When('the model is decoded')('refusal', (scope) => Effect.flip(Schema.decodeUnknownEffect(ApiModel.ApiModel)(scope.encoded))),
         Then('the refusal names the schema version')((scope, expect) =>
           expect(scope.refusal).toSatisfy(
-            (message: string) => message.includes('schemaVersion'),
+            (refusal: Schema.SchemaError) => refusal.message.includes('schemaVersion'),
             'the refusal names schemaVersion',
           ),
         ),

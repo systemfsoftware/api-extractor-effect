@@ -1,5 +1,5 @@
 import { Result, Schema } from 'effect'
 
-const codec = Schema.fromJsonString(Schema.Unknown)
+const codec = Schema.fromJsonString(Schema.Json, { space: 2 })
 
-export const jsonText = (value: object): string => Result.getOrThrow(Schema.encodeResult(codec)(value))
+export const jsonText = (value: Schema.Json): string => Result.getOrThrow(Schema.encodeResult(codec)(value))

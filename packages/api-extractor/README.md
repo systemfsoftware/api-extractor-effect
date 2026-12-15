@@ -190,7 +190,7 @@ The config left `projectFolder` as `<lookup>`, and neither the package nor a par
 
 **`a surface or the corpus does not decode`**
 
-`Verdict.cell.run` was given a value that is not an API model, or a corpus that is not the rule corpus. Produce models with `FrontEnd.analyse`, or decode them with `ApiModel.decode`.
+`Verdict.cell.run` was given a value that is not an API model, or a corpus that is not the rule corpus. Produce models with `FrontEnd.analyse`, or decode them with `ApiModel.ApiModelFromJsonText`.
 
 **`api-extractor: the API report changed; run with --local to update it`**
 

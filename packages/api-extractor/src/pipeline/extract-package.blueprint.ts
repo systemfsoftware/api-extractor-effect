@@ -1,5 +1,5 @@
 import { Blueprint } from '@systemfsoftware/effect-cell-types'
-import { Effect } from 'effect'
+import { Effect, type Schema } from 'effect'
 import type { CompilerRejected, CompilerUnavailable, ManifestRejected, NoSourceEntry, NotIsolated, UnsupportedDeclaration } from '../front-end/front-end-error.schema.js'
 import type { ConfigRejected } from '../input/extraction-input-error.schema.js'
 import type { Platform } from '../input/config-file.js'
@@ -21,6 +21,7 @@ export type ExtractPackageError =
   | RollupRejected
   | UnsupportedDeclaration
   | PlatformError
+  | Schema.SchemaError
 
 export type ExtractPackageServices = ExtractionInputId | Platform | SurfaceServices
 

@@ -1,5 +1,4 @@
-import { Array as Arr, Function, Order, Schema } from 'effect'
-import { canonicalKey } from '../canonical-json.schema.js'
+import { Array as Arr, Function, Order, Result, Schema } from 'effect'
 import type {
   ApiItem,
   ApiModel,
@@ -13,6 +12,7 @@ import type {
   TypeAliasItem,
   VariableItem,
 } from '../model/api-model.schema.js'
+import { itemKey } from '../model/api-model.schema.js'
 import {
   type ArrayType,
   type FunctionType,
@@ -26,10 +26,16 @@ import {
   type TupleType,
   type TypeExpr,
   type TypeParameter,
+  signatureKey,
+  typeExprKey,
   typeKey,
 } from '../model/type-expr.schema.js'
 import { type Direction, direction } from './direction.schema.js'
 import { type ChannelType, compose, flip, type Position } from './position.schema.js'
+
+const StringsText: Schema.Codec<ReadonlyArray<string>, string> = Schema.String.pipe(Schema.Array, Schema.fromJsonString)
+
+const stringsKey = (values: ReadonlyArray<string>): string => Result.getOrThrow(Schema.encodeResult(StringsText)(values))
 
 const CHANGE_KINDS = [
   'entry-point-added',
@@ -331,7 +337,7 @@ const isTupleType = (type: TypeExpr): type is TupleType => type.kind === 'tuple'
 const compareType = (context: Context, before: TypeExpr, after: TypeExpr, at: At): ReadonlyArray<Change> => {
   const b = normaliseType(before)
   const a = normaliseType(after)
-  return canonicalKey(b) === canonicalKey(a) ? [] : compareNormalised(context, b, a, at)
+  return typeExprKey(b) === typeExprKey(a) ? [] : compareNormalised(context, b, a, at)
 }
 
 const compareNormalised = (context: Context, b: TypeExpr, a: TypeExpr, at: At): ReadonlyArray<Change> => {
@@ -436,8 +442,13 @@ const typeParameterKey = (parameter: TypeParameter) => ({
   default: optionalTypeKey(parameter.default),
 })
 
+const TypeParameterKeysText = Schema.Struct({ name: Schema.String, constraint: Schema.NullOr(Schema.String), default: Schema.NullOr(Schema.String) }).pipe(
+  Schema.Array,
+  Schema.fromJsonString,
+)
+
 const typeParametersKey = (parameters: ReadonlyArray<TypeParameter>): string =>
-  canonicalKey(parameters.map(typeParameterKey))
+  Result.getOrThrow(Schema.encodeResult(TypeParameterKeysText)(parameters.map(typeParameterKey)))
 
 const becameRequired = (before: { readonly optional: boolean }, after: { readonly optional: boolean }): boolean =>
   before.optional && !after.optional
@@ -540,7 +551,6 @@ const matchingPartner = (dataFirst: Signature, dataLast: Signature, dataLastRetu
 const partners = (dataFirst: Signature, dataLast: Signature): boolean =>
   dataLast.returns.kind === 'function' && matchingPartner(dataFirst, dataLast, dataLast.returns.signature)
 
-const signatureKey = (signature: Signature): string => canonicalKey(signature)
 
 interface SignatureEntry {
   readonly signature: Signature
@@ -718,7 +728,7 @@ const compareMembers = (
   return [...callChanges, ...removed, ...added, ...changed]
 }
 
-const heritageKey = (types: ReadonlyArray<TypeExpr>): string => canonicalKey(types.map(typeKey).sort(Order.String))
+const heritageKey = (types: ReadonlyArray<TypeExpr>): string => stringsKey(types.map(typeKey).sort(Order.String))
 
 const isFunctionItem = (item: ApiItem): item is FunctionItem => item.kind === 'function'
 const isVariableItem = (item: ApiItem): item is VariableItem => item.kind === 'variable'
@@ -752,7 +762,7 @@ const compareTypeAliasPair = (context: Context, before: TypeAliasItem, after: Ty
 const compareTypeAliasItem = (context: Context, before: TypeAliasItem, after: ApiItem, at: At): ReadonlyArray<Change> =>
   isTypeAliasItem(after) ? compareTypeAliasPair(context, before, after, at) : []
 
-const classHeritage = (item: ClassItem): string => canonicalKey([heritageKey(item.extends), heritageKey(item.implements)])
+const classHeritage = (item: ClassItem): string => stringsKey([heritageKey(item.extends), heritageKey(item.implements)])
 
 const interfaceHeritage = (item: InterfaceItem): string => heritageKey(item.extends)
 
@@ -861,7 +871,7 @@ const compareItems = (
 }
 
 const unmatched = (from: ReadonlyArray<ApiItem>, to: ReadonlyArray<ApiItem>): ReadonlyArray<ApiItem> => {
-  const [fromKeys, toKeys] = [from.map(canonicalKey), to.map(canonicalKey)]
+  const [fromKeys, toKeys] = [from.map(itemKey), to.map(itemKey)]
   return from.filter((_, index) => {
     const key = fromKeys[index]
     return fromKeys.slice(0, index).filter((other) => other === key).length >= toKeys.filter((other) => other === key).length
@@ -869,7 +879,7 @@ const unmatched = (from: ReadonlyArray<ApiItem>, to: ReadonlyArray<ApiItem>): Re
 }
 
 const inCanonicalOrder = (items: ReadonlyArray<ApiItem>): ReadonlyArray<ApiItem> =>
-  [...items].sort((left, right) => Order.String(canonicalKey(left), canonicalKey(right)))
+  [...items].sort((left, right) => Order.String(itemKey(left), itemKey(right)))
 
 const compareNamed = (
   context: Context,

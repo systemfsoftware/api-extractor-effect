@@ -3,8 +3,9 @@ import type { PlatformError } from 'effect/PlatformError'
 import type { PackageSource, SourceEntryPoint } from './declarations.schema.js'
 import { directoryOf, relativeWithin } from './declaration-graph.js'
 import { ManifestRejected, NoSourceEntry } from './front-end-error.schema.js'
+import type { ExportTarget } from './export-target.schema.js'
 import { isAbsent } from './package-file.js'
-import { type ExportTarget, PackageManifest } from './package-source.schema.js'
+import { type PackageManifest, PackageManifestFromJsonText } from './package-source.schema.js'
 
 export const FAMILY_SOURCE_CONDITION = '@systemfsoftware/source'
 
@@ -13,7 +14,7 @@ export type ReadPackageRequest = {
   readonly sourceCondition?: string
 }
 
-const decodeManifest = Schema.decodeEffect(Schema.fromJsonString(PackageManifest))
+const decodeManifest = Schema.decodeEffect(PackageManifestFromJsonText)
 
 const TYPESCRIPT_SOURCE = /\.(?:ts|tsx|mts|cts)$/
 

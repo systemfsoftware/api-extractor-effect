@@ -1,9 +1,16 @@
 import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, Layer, Path } from 'effect'
+import { Effect, Layer, Path, Schema } from 'effect'
 
 const Feature = makeFeature({ it })
+
+const roundTripped = (model: ApiModel.ApiModel): ApiModel.ApiModel =>
+  Effect.runSync(
+    Effect.flatMap(Schema.encodeEffect(ApiModel.ApiModelFromJsonText)(model), (bytes) =>
+      Schema.decodeEffect(ApiModel.ApiModelFromJsonText)(bytes),
+    ),
+  )
 
 const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(
   Layer.provideMerge(FrontEnd.operatingSystemFiles),
@@ -36,7 +43,7 @@ Feature('A package is routed to the front-end its declarations allow')
             producer: scope.analysis.model.producer.declarations,
             entryPoints: scope.analysis.model.entryPoints.map((entry) => entry.path),
             exports: scope.analysis.model.entryPoints.flatMap((entry) => entry.items.map((item) => `${item.kind}:${item.name}`)),
-            decoded: ApiModel.decode(ApiModel.encode(scope.analysis.model)),
+            decoded: roundTripped(scope.analysis.model),
           }).toEqual({
             route: 'FastPath',
             producer: FrontEnd.OXC_TRANSFORM_PRODUCER,

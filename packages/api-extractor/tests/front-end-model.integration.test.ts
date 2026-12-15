@@ -1,6 +1,6 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
 import { isolatedDeclarationSync } from 'oxc-transform'
 import { builtOf, declarations, entryAt, itemOf, itemsNamed, type Model } from './__fixtures__/declarations.js'
 
@@ -259,7 +259,14 @@ Feature('Building a package API model from its declaration text')
             ]),
           )),
         When('the model is built and encoded')('roundTrip', (scope) =>
-          Effect.map(FrontEnd.buildModel(scope.declarations), (model) => ({ model, decoded: ApiModel.decode(ApiModel.encode(model)) }))),
+          Effect.flatMap(FrontEnd.buildModel(scope.declarations), (model) =>
+            Effect.map(
+              Effect.flatMap(Schema.encodeEffect(ApiModel.ApiModelFromJsonText)(model), (bytes) =>
+                Schema.decodeEffect(ApiModel.ApiModelFromJsonText)(bytes),
+              ),
+              (decoded) => ({ model, decoded }),
+            ),
+          )),
         Then('decoding the bytes restores schema version four')((scope, expect) =>
           expect({
             built: scope.roundTrip.model.schemaVersion,

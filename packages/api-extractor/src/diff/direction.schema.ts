@@ -1,6 +1,5 @@
 import { Function, Match, Schema } from 'effect'
-import { canonicalKey } from '../canonical-json.schema.js'
-import type { KeywordName, TypeExpr } from '../model/type-expr.schema.js'
+import { type KeywordName, type TypeExpr, typeExprKey } from '../model/type-expr.schema.js'
 
 /** How a type moved: it admits more values, fewer, or neither. */
 export const Direction: Schema.Literals<readonly ['widened', 'narrowed', 'changed']> = Schema.Literals(['widened', 'narrowed', 'changed'])
@@ -44,7 +43,7 @@ const BELOW: ReadonlyArray<(left: Keyed, right: Keyed) => boolean> = [
 
 const below = (left: Keyed, right: Keyed): boolean => BELOW.some((assignable) => assignable(left, right))
 
-const keyed = (type: TypeExpr): Keyed => ({ type, key: canonicalKey(type) })
+const keyed = (type: TypeExpr): Keyed => ({ type, key: typeExprKey(type) })
 
 const membersOf = (type: TypeExpr): ReadonlyArray<Keyed> =>
   Match.value(type)

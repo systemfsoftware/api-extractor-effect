@@ -100,7 +100,7 @@ Feature('Formatting the doc model and tsdoc metadata')
       Gherkin.Do.pipe(
         Given('a package model with a class, an internal value and a namespace')('model', () => Effect.succeed(modelOf())),
         When('the doc model is formatted and deserialized')('decoded', (scope) =>
-          deserializeEffectOf(FrontEnd.formatDocModel({ model: scope.model })),
+          Effect.flatMap(Effect.fromResult(FrontEnd.formatDocModel({ model: scope.model })), deserializeEffectOf),
         ),
         Then('the package kind and the entry point item names come back')((scope, expect) =>
           expect({ kind: scope.decoded.kind, names: entryNamesOf(scope.decoded) }).toEqual({
@@ -115,7 +115,7 @@ Feature('Formatting the doc model and tsdoc metadata')
       Gherkin.Do.pipe(
         Given('a package model with an internal value')('model', () => Effect.succeed(modelOf())),
         When('the doc model is formatted trimming @internal')('json', (scope) =>
-          Effect.sync(() => FrontEnd.formatDocModel({ model: scope.model, releaseTagsToTrim: ['@internal'] })),
+          Effect.fromResult(FrontEnd.formatDocModel({ model: scope.model, releaseTagsToTrim: ['@internal'] })),
         ),
         Then('the internal value is absent and the public class is present')((scope, expect) =>
           expect({
@@ -126,10 +126,29 @@ Feature('Formatting the doc model and tsdoc metadata')
     )
 
     scenario(
+      'the committed JSON outputs end with a newline',
+      Gherkin.Do.pipe(
+        Given('a package model with a class, an internal value and a namespace')('model', () => Effect.succeed(modelOf())),
+        When('the doc model and the metadata are formatted')('texts', (scope) =>
+          Effect.gen(function* () {
+            const docModel = yield* Effect.fromResult(FrontEnd.formatDocModel({ model: scope.model }))
+            const metadata = yield* Effect.fromResult(FrontEnd.formatTsdocMetadata())
+            return { docModel, metadata }
+          })),
+        Then('each one ends in a single newline')((scope, expect) =>
+          expect({
+            docModel: scope.texts.docModel.endsWith('\n'),
+            docModelOne: !scope.texts.docModel.endsWith('\n\n'),
+            metadata: scope.texts.metadata.endsWith('\n'),
+          }).toEqual({ docModel: true, docModelOne: true, metadata: true })),
+      ),
+    )
+
+    scenario(
       'the tsdoc metadata names the tool package and its version',
       Gherkin.Do.pipe(
         Given('the engine run')('nothing', () => Effect.void),
-        When('the metadata is formatted')('metadata', () => Effect.sync(() => FrontEnd.formatTsdocMetadata())),
+        When('the metadata is formatted')('metadata', () => Effect.fromResult(FrontEnd.formatTsdocMetadata())),
         Then('it carries the tsdoc version and the tool package')((scope, expect) =>
           expect({
             hasTsdocVersion: scope.metadata.includes('0.12'),

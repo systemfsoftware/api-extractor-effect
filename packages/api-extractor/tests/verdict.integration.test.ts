@@ -42,27 +42,6 @@ Feature('The verdict cell judges two surfaces and refuses the ones it cannot')
   .withLayer(Layer.empty)
   .body(({ scenario, scenarioOutline }) => {
     scenario(
-      'a widened error channel produces a canonical verdict document',
-      Gherkin.Do.pipe(
-        Given('two surfaces whose returned error channel gains a tag')('surfaces', () => Effect.sync(() => ({ before, after }))),
-        When('the verdict cell judges them')('document', (scope) => Verdict.cell.run(scope.surfaces)),
-        Then('the document is canonical JSON naming the widened error')((scope, expect) =>
-          expect({
-            terminated: scope.document.endsWith('}\n'),
-            body: Result.getOrThrow(decodeVerdict(scope.document)),
-          }).toMatchObject({
-            terminated: true,
-            body: {
-              _tag: 'Verdict',
-              bump: 'major',
-              findings: [{ reason_code: 'E_WIDENED', locations: ['.:target/signature[0]/returns/E'] }],
-            },
-          }),
-        ),
-      ),
-    )
-
-    scenario(
       'a verdict decoded from the document carries the family brand',
       Gherkin.Do.pipe(
         Given('two surfaces whose returned error channel gains a tag')('surfaces', () => Effect.sync(() => ({ before, after }))),

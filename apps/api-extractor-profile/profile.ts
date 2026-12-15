@@ -9,6 +9,10 @@ import { parseSync } from 'oxc-parser'
 import { isolatedDeclarationSync } from 'oxc-transform'
 import ts59 from 'typescript-5.9'
 
+const JsonText: Schema.Codec<Schema.Json, string> = Schema.fromJsonString(Schema.Json, { space: 2 })
+
+const jsonText = (value: Schema.Json): Result.Result<string, Schema.SchemaError> => Schema.encodeResult(JsonText)(value)
+
 const WARM_RUNS = 5
 const require = createRequire(import.meta.url)
 
@@ -44,7 +48,7 @@ interface Subject {
   readonly workspaceRoot: string
 }
 
-interface Timing {
+type Timing = {
   readonly coldMs: number
   readonly warmMedianMs: number
 }
@@ -81,7 +85,8 @@ const readManifest = (root: string) =>
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const text = yield* fileSystem.readFileString(path.join(root, 'package.json'))
-    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(text)
+    const json = yield* Schema.decodeUnknownEffect(JsonText)(text)
+    return yield* Schema.decodeUnknownEffect(Manifest)(json)
   })
 
 const RELATIVE = /^\.\.?\//
@@ -160,28 +165,26 @@ const writeDerivedConfig = (tsconfig: string, workspaceRoot: string, outDir: str
     const readConfigFile = (fileName: string): string | undefined => ts59.sys.readFile(fileName)
     const parsed = ts59.parseJsonConfigFileContent(ts59.readConfigFile(tsconfig, readConfigFile).config, ts59.sys, path.dirname(tsconfig), undefined, tsconfig)
     const derived = path.join(outDir, 'tsconfig.json')
-    yield* fileSystem.writeFileString(
-      derived,
-      JSON.stringify({
-        extends: tsconfig,
-        compilerOptions: {
-          noEmit: false,
-          declaration: true,
-          emitDeclarationOnly: true,
-          declarationMap: false,
-          sourceMap: false,
-          stripInternal: false,
-          isolatedDeclarations: false,
-          removeComments: false,
-          incremental: false,
-          composite: false,
-          rootDir: workspaceRoot,
-          outDir,
-          declarationDir: outDir,
-        },
-        files: parsed.fileNames,
-      }),
-    )
+    const text = yield* Effect.fromResult(jsonText({
+      extends: tsconfig,
+      compilerOptions: {
+        noEmit: false,
+        declaration: true,
+        emitDeclarationOnly: true,
+        declarationMap: false,
+        sourceMap: false,
+        stripInternal: false,
+        isolatedDeclarations: false,
+        removeComments: false,
+        incremental: false,
+        composite: false,
+        rootDir: workspaceRoot,
+        outDir,
+        declarationDir: outDir,
+      },
+      files: parsed.fileNames,
+    }))
+    yield* fileSystem.writeFileString(derived, text)
     return derived
   })
 
@@ -254,12 +257,12 @@ const PHASES = [
 ] as const
 type Phase = (typeof PHASES)[number]
 
-interface Cleanliness {
+type Cleanliness = {
   readonly diagnostics: number
   readonly clean: boolean
 }
 
-interface PackageProfile {
+type PackageProfile = {
   readonly name: string
   readonly version: string
   readonly origin: Subject['origin']
@@ -275,7 +278,7 @@ interface PackageProfile {
   readonly phases: Readonly<Record<Phase, Timing>>
 }
 
-interface FrontEndOutcome {
+type FrontEndOutcome = {
   readonly route: 'FastPath' | 'Fallback' | 'refused'
   readonly outcome: string
   readonly items: number
@@ -408,7 +411,7 @@ const versionOf = (specifier: string) =>
     return manifest.version
   })
 
-interface Report {
+type Report = {
   readonly corpus: { readonly repository: string; readonly commit: string }
   readonly ownPackage: { readonly repository: string; readonly commit: string }
   readonly host: { readonly cpu: string; readonly cores: number; readonly platform: string; readonly node: string }
@@ -421,29 +424,31 @@ interface Report {
 const total = (packages: ReadonlyArray<PackageProfile>, phase: Phase, key: keyof Timing): number =>
   round(packages.reduce((sum, item) => sum + item.phases[phase][key], 0))
 
-const markdownOf = (report: Report): string => {
+const markdownOf = (report: Report): Result.Result<string, Schema.SchemaError> => {
   const header = `| Package | Origin | Sources | oxc clean | tD clean | tsc ID clean | ${PHASES.join(' | ')} | TS7≠5.9.3 | no 5.9.3 emit | route | model |`
   const rule = `|${'---|'.repeat(PHASES.length + 10)}`
   const rows = report.packages.map((item) =>
     `| ${item.name} | ${item.origin} | ${item.sourceFiles} | ${item.clean['oxc-transform'].diagnostics} | ${item.clean.transpileDeclaration.diagnostics} | ${item.clean['tsc --isolatedDeclarations'].diagnostics} | ${PHASES.map((phase) => item.phases[phase].warmMedianMs).join(' | ')} | ${item.divergence.differing}/${item.divergence.compared} | ${item.divergence.missing} | ${item.frontEnd.route} | ${item.frontEnd.outcome} |`
   )
   const totals = `| **total** | | ${report.packages.reduce((sum, item) => sum + item.sourceFiles, 0)} | | | | ${PHASES.map((phase) => report.totals[phase]).join(' | ')} | ${report.packages.reduce((sum, item) => sum + item.divergence.differing, 0)}/${report.packages.reduce((sum, item) => sum + item.divergence.compared, 0)} | ${report.packages.reduce((sum, item) => sum + item.divergence.missing, 0)} | | |`
-  return [
-    '# Front-end phase profile',
-    '',
-    'Generated by `apps/api-extractor-profile/profile.ts`; the JSON beside this file is the record. Times are warm medians in milliseconds;',
-    'the clean columns count isolated-declaration diagnostics over the files the entry sources reach.',
-    '',
-    '```json',
-    JSON.stringify(Object.fromEntries(Object.entries(report).filter(([key]) => key !== 'packages')), null, 2),
-    '```',
-    '',
-    header,
-    rule,
-    ...rows,
-    totals,
-    '',
-  ].join('\n')
+  return Result.map(jsonText(Object.fromEntries(Object.entries(report).filter(([key]) => key !== 'packages'))), (summary) =>
+    [
+      '# Front-end phase profile',
+      '',
+      'Generated by `apps/api-extractor-profile/profile.ts`; the JSON beside this file is the record. Times are warm medians in milliseconds;',
+      'the clean columns count isolated-declaration diagnostics over the files the entry sources reach.',
+      '',
+      '```json',
+      summary,
+      '```',
+      '',
+      header,
+      rule,
+      ...rows,
+      totals,
+      '',
+    ].join('\n'),
+  )
 }
 
 const program = Effect.gen(function* () {
@@ -468,8 +473,8 @@ const program = Effect.gen(function* () {
     totals: Object.fromEntries(PHASES.map((phase) => [phase, total(packages, phase, 'warmMedianMs')])),
     packages,
   }
-  yield* fileSystem.writeFileString(`${outputArgument}.json`, `${JSON.stringify(report, null, 2)}\n`)
-  yield* fileSystem.writeFileString(`${outputArgument}.md`, markdownOf(report))
+  yield* fileSystem.writeFileString(`${outputArgument}.json`, yield* Effect.fromResult(jsonText(report)))
+  yield* fileSystem.writeFileString(`${outputArgument}.md`, yield* Effect.fromResult(markdownOf(report)))
 })
 
 const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compilerEmitterLayer).pipe(

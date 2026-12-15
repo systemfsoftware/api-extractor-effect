@@ -1,5 +1,9 @@
-import { canonicalJson, type Json } from '../canonical-json.schema.js'
+import { Result, Schema } from 'effect'
+
+import { jsonFileText } from './json-file.schema.js'
 import { ENGINE } from '../version.js'
+
+type Json = Schema.Json
 
 const TSDOC_VERSION = '0.12'
 const TOOL_PACKAGE = '@systemfsoftware/api-extractor'
@@ -13,4 +17,4 @@ export const tsdocMetadataJson = (): Json => ({
   toolPackages: [toolPackageJson()],
 })
 
-export const formatTsdocMetadata = (): string => canonicalJson(tsdocMetadataJson())
+export const formatTsdocMetadata = (): Result.Result<string, Schema.SchemaError> => jsonFileText(tsdocMetadataJson())

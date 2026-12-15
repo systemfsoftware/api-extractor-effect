@@ -11,7 +11,7 @@ export const rejected: {
   (issue: string): (configFile: string) => ConfigRejected
 } = Fn.dual(2, (configFile: string, issue: string): ConfigRejected => new ConfigRejected({ configFile, issue }))
 
-const jsonTextCodec = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))
+const jsonTextCodec = Schema.decodeEffect(Schema.fromJsonString(Schema.Json))
 
 const parseJson = (configFile: string, text: string): Effect.Effect<JsonObject, ConfigRejected> =>
   jsonTextCodec(text).pipe(
