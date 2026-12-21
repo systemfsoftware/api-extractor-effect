@@ -1,4 +1,4 @@
-import { type StandardModifierTagSet, TSDocParser } from '@microsoft/tsdoc'
+import { type StandardModifierTagSet, type TSDocConfiguration, TSDocParser } from '@microsoft/tsdoc'
 import { Array as Arr, Effect, HashMap, HashSet, Match, Option, Order, Predicate } from 'effect'
 import {
   type Class,
@@ -37,7 +37,7 @@ import type { Declared, Declaration, DeclarationGraph, EntryDeclaration, FileSco
 import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveFile, resolveName } from './declaration-graph.js'
 import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.js'
 import type { Declarations } from './declarations.schema.js'
-import { linksOf } from './doc-comment.js'
+import { docCommentIssuesOf, linksOf } from './doc-comment.js'
 import type { UnsupportedDeclaration } from './front-end-error.schema.js'
 
 type ReleaseTag = 'internal' | 'alpha' | 'beta' | 'public'
@@ -478,6 +478,7 @@ const mergeByKey = (items: ReadonlyArray<ExportedItem>): HashMap.HashMap<string,
     HashMap.set(merged, itemKey(item.file, item.name), intoItem(HashMap.get(merged, itemKey(item.file, item.name)), item)))
 
 const analysisMessage = (messageId: AnalysisMessageId, entryPoint: string, item: string, symbol: string): AnalysisMessage => ({
+  category: 'Extractor',
   messageId,
   entryPoint,
   item,
@@ -614,7 +615,7 @@ const referenceMessages = (
 ): ReadonlyArray<AnalysisMessage> =>
   Arr.flatMap(item.declarations, (declaration) => declarationMessages(resolution, entry, consumable, item, declaration))
 
-type MessageOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath?: string }
+type MessageOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath?: string; readonly tsdocConfiguration?: TSDocConfiguration }
 
 const DEFAULT_OPTIONS: MessageOptions = { apiReport: false, mainEntryPointFilePath: '' }
 
@@ -633,22 +634,34 @@ const releaseTagsIn = (comment: string): ReadonlyArray<ReleaseTag> => {
 }
 
 const messageAt = (id: AnalysisMessageId) => (entry: EntryDeclaration) => (item: string, symbol: string): AnalysisMessage => ({
+  category: 'Extractor',
   messageId: id,
   entryPoint: entry.exportPath,
   item,
   symbol,
 })
 
-const commentTextsOf = (graph: DeclarationGraph, file: string, declaration: Declaration): ReadonlyArray<string> =>
+type CommentInfo = { readonly text: string; readonly start: number }
+
+const commentInfosOf = (graph: DeclarationGraph, file: string, declaration: Declaration): ReadonlyArray<CommentInfo> =>
   Option.toArray(
     Option.map(
       Option.flatMap(HashMap.get(graph.files, file), (scope) => leadingCommentOf(scope, declaration.statementStart)),
-      (comment) => comment.value,
+      (comment): CommentInfo => ({ text: comment.value, start: comment.start }),
     ),
   )
 
+const commentTextsOf = (graph: DeclarationGraph, file: string, declaration: Declaration): ReadonlyArray<string> =>
+  commentInfosOf(graph, file, declaration).map((comment) => comment.text)
+
+const commentInfoAt = (graph: DeclarationGraph, file: string, start: number): Option.Option<CommentInfo> =>
+  Option.map(Option.flatMap(HashMap.get(graph.files, file), (scope) => leadingCommentOf(scope, start)), (comment) => ({
+    text: comment.value,
+    start: comment.start,
+  }))
+
 const commentTextAt = (graph: DeclarationGraph, file: string, start: number): Option.Option<string> =>
-  Option.map(Option.flatMap(HashMap.get(graph.files, file), (scope) => leadingCommentOf(scope, start)), (comment) => comment.value)
+  Option.map(commentInfoAt(graph, file, start), (comment) => comment.text)
 
 const memberReleaseTagsOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<{ readonly path: string; readonly name: string; readonly text: string }> =>
   itemDocSitesOf(graph, item).filter((site) => site.path !== item.namePath)
@@ -743,7 +756,7 @@ const inheritDocReferenceOf = (comment: string): Option.Option<string> => {
   )
 }
 
-type DocSite = { readonly file: string; readonly path: string; readonly name: string; readonly text: string }
+type DocSite = { readonly file: string; readonly path: string; readonly name: string; readonly text: string; readonly start: number }
 
 const literalKeyNameOf = (key: PropertyKey): Option.Option<string> =>
   key.type === 'Literal' ? Option.filter(Option.fromNullishOr(key.value), Predicate.isString) : Option.none()
@@ -834,7 +847,7 @@ const nestedMembersOfNode = (node: NestedNode): ReadonlyArray<NestedMember> =>
 const memberDocSitesUnder = (graph: DeclarationGraph, file: string, prefix: string) => (member: NestedMember): ReadonlyArray<DocSite> => {
   const path = `${prefix}.${member.name}`
   return [
-    ...Option.toArray(Option.map(commentTextAt(graph, file, member.start), (text) => ({ file, path, name: member.name, text }))),
+    ...Option.toArray(Option.map(commentInfoAt(graph, file, member.start), (comment) => ({ file, path, name: member.name, text: comment.text, start: comment.start }))),
     ...member.children.flatMap(memberDocSitesUnder(graph, file, path)),
   ]
 }
@@ -846,7 +859,13 @@ const memberDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): Readonly
 
 const itemDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<DocSite> => [
   ...item.declarations.flatMap((declaration) =>
-    commentTextsOf(graph, item.file, declaration).map((text) => ({ file: item.file, path: item.namePath, name: item.name, text })),
+    commentInfosOf(graph, item.file, declaration).map((comment) => ({
+      file: item.file,
+      path: item.namePath,
+      name: item.name,
+      text: comment.text,
+      start: comment.start,
+    })),
   ),
   ...memberDocSitesOf(graph, item),
 ]
@@ -1030,7 +1049,33 @@ const accessorMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item
     return [...missingGetter, ...setterDocs]
   })
 
+const offsetPositionOf = (text: string, offset: number): { readonly line: number; readonly column: number } => {
+  const before = text.slice(0, Math.max(0, offset))
+  const lastNewline = before.lastIndexOf('\n')
+  return { line: before.split('\n').length, column: before.length - lastNewline }
+}
+
+const tsdocMessages = (options: MessageOptions, graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
+  itemDocSitesOf(graph, item).flatMap((site) => {
+    const fileText = Option.getOrElse(Option.map(HashMap.get(graph.files, site.file), (scope) => scope.text), () => '')
+    return docCommentIssuesOf(site.text, options.tsdocConfiguration).map((issue) => {
+      const position = offsetPositionOf(fileText, site.start + issue.pos)
+      return {
+        category: 'TSDoc' as const,
+        messageId: issue.messageId,
+        text: issue.text,
+        entryPoint: entry.exportPath,
+        item: site.path,
+        symbol: site.name,
+        sourceFile: site.file,
+        line: position.line,
+        column: position.column,
+      }
+    })
+  })
+
 const documentationMessages = (options: MessageOptions) => (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> => [
+  ...tsdocMessages(options, graph, entry, item),
   ...extraReleaseTagMessages(graph, entry, item),
   ...differentReleaseTagsMessages(graph, entry, item),
   ...undocumentedMessages(options)(graph, entry, item),
@@ -1114,7 +1159,18 @@ const entryMessages = (options: MessageOptions) => (resolution: Resolution, entr
   ]
 }
 
-const messageKey = (message: AnalysisMessage): string => [message.messageId, message.entryPoint, message.item, message.symbol].join('\u0000')
+const messageKey = (message: AnalysisMessage): string =>
+  [
+    message.category ?? 'Extractor',
+    message.messageId,
+    message.entryPoint,
+    message.item,
+    message.symbol,
+    message.text ?? '',
+    message.sourceFile ?? '',
+    message.line === undefined ? '' : String(message.line),
+    message.column === undefined ? '' : String(message.column),
+  ].join('\u0000')
 
 const deduped = (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
   Arr.dedupeWith(messages, (left, right) => messageKey(left) === messageKey(right))

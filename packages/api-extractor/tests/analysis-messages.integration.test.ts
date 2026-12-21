@@ -1,5 +1,6 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { FrontEnd } from '@systemfsoftware/api-extractor'
+import { TSDocConfiguration, TSDocTagDefinition, TSDocTagSyntaxKind } from '@microsoft/tsdoc'
 import { Effect } from 'effect'
 import { declarations } from './__fixtures__/declarations.js'
 
@@ -20,6 +21,44 @@ const single = (files: ReadonlyArray<readonly [string, string]>) => declarations
 Feature('Analysing a declaration surface for extractor messages')
   .withLayer(FrontEnd.declarationParserLayer)
   .body(({ scenario }) => {
+    scenario(
+      'a doc comment with an undefined TSDoc tag reports a TSDoc parser message with its source location',
+      Gherkin.Do.pipe(
+        Given('an export documented with an undefined tag')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @bogus */\nexport declare const x: number\n']]))),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the TSDoc parser message names the tag and the declaration source')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'tsdoc-undefined-tag').map((message) => ({
+            category: message.category,
+            text: message.text,
+            sourceFile: message.sourceFile,
+            line: message.line,
+          }))).toEqual([
+            {
+              category: 'TSDoc',
+              text: 'The TSDoc tag "@bogus" is not defined in this configuration',
+              sourceFile: 'index.d.ts',
+              line: 1,
+            },
+          ])),
+      ),
+    )
+
+    scenario(
+      'a configured custom TSDoc tag suppresses the undefined-tag message',
+      Gherkin.Do.pipe(
+        Given('an export documented with a custom tag declared in the TSDoc configuration')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', '/** @customTag */\nexport declare const x: number\n']]))),
+        When('the surface is analysed with that configuration')('messages', (scope) => {
+          const configuration = new TSDocConfiguration()
+          configuration.addTagDefinition(new TSDocTagDefinition({ tagName: '@customTag', syntaxKind: TSDocTagSyntaxKind.ModifierTag }))
+          return FrontEnd.resolveMessagesWith({ apiReport: true, tsdocConfiguration: configuration })(scope.declarations)
+        }),
+        Then('no undefined-tag message is reported')((scope, expect) =>
+          expect({ reported: hasId(scope.messages)('tsdoc-undefined-tag') }).toEqual({ reported: false })),
+      ),
+    )
+
     scenario(
       'a doc comment carrying two release tags draws ae-extra-release-tag',
       Gherkin.Do.pipe(

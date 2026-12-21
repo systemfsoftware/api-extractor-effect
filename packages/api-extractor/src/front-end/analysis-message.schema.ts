@@ -25,16 +25,29 @@ const ANALYSIS_MESSAGE_IDS = [
 export const AnalysisMessageId: Schema.Literals<typeof ANALYSIS_MESSAGE_IDS> = Schema.Literals(ANALYSIS_MESSAGE_IDS)
 export type AnalysisMessageId = typeof AnalysisMessageId.Type
 
+export const MessageCategory: Schema.Codec<'Extractor' | 'TSDoc' | 'Compiler'> = Schema.Literals(['Extractor', 'TSDoc', 'Compiler'])
+export type MessageCategory = typeof MessageCategory.Type
+
 export type AnalysisMessage = {
-  readonly messageId: AnalysisMessageId
+  readonly category?: MessageCategory
+  readonly messageId: string
   readonly entryPoint: string
   readonly item: string
   readonly symbol: string
+  readonly text?: string
+  readonly sourceFile?: string
+  readonly line?: number
+  readonly column?: number
 }
 
 export const AnalysisMessage: Schema.Codec<AnalysisMessage> = Schema.Struct({
-  messageId: AnalysisMessageId,
+  category: Schema.optionalKey(MessageCategory),
+  messageId: Schema.String,
   entryPoint: Schema.String,
   item: Schema.String,
   symbol: Schema.String,
+  text: Schema.optionalKey(Schema.String),
+  sourceFile: Schema.optionalKey(Schema.String),
+  line: Schema.optionalKey(Schema.Int),
+  column: Schema.optionalKey(Schema.Int),
 })

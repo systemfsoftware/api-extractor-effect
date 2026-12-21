@@ -1,9 +1,9 @@
-import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
+import type { AnalysisMessage, MessageCategory } from '../front-end/analysis-message.schema.js'
 import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
 import type { MessageSettings } from '../input/extraction-input.service.js'
 
 export type MessageRouting = {
-  readonly ruleFor: (messageId: string) => MessageReportingRule
+  readonly ruleFor: (message: AnalysisMessage) => MessageReportingRule
   readonly reportEnabled: boolean
 }
 
@@ -14,16 +14,25 @@ const tableDefault = (table: MessageReportingTable): MessageReportingRule => tab
 const ruleIn = (table: MessageReportingTable) => (messageId: string): MessageReportingRule =>
   table[messageId] ?? tableDefault(table)
 
+const categoryOf = (message: AnalysisMessage): MessageCategory => message.category ?? 'Extractor'
+
+const tableFor = (settings: MessageSettings) => (message: AnalysisMessage): MessageReportingTable =>
+  categoryOf(message) === 'TSDoc'
+    ? settings.tsdoc
+    : categoryOf(message) === 'Compiler'
+      ? settings.compiler
+      : settings.extractor
+
 export const messageRoutingOf = (input: { readonly settings: MessageSettings; readonly reportEnabled: boolean }): MessageRouting => ({
-  ruleFor: ruleIn(input.settings.extractor),
+  ruleFor: (message) => ruleIn(tableFor(input.settings)(message))(message.messageId),
   reportEnabled: input.reportEnabled,
 })
 
 const visibleRule = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
-  routing.ruleFor(message.messageId).logLevel !== 'none'
+  routing.ruleFor(message).logLevel !== 'none'
 
 const reportRouted = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
-  routing.ruleFor(message.messageId).addToApiReportFile === true
+  routing.ruleFor(message).addToApiReportFile === true
 
 const handledByReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
   routing.reportEnabled && reportRouted(routing)(message)
@@ -38,7 +47,7 @@ export const consoleMessages = (routing: MessageRouting) => (messages: ReadonlyA
   messages.filter(visibleRule(routing)).filter(notReportHandled(routing))
 
 const levelIs = (routing: MessageRouting) => (level: string) => (message: AnalysisMessage): boolean =>
-  routing.ruleFor(message.messageId).logLevel === level
+  routing.ruleFor(message).logLevel === level
 
 const countOf = (routing: MessageRouting) => (level: string) => (messages: ReadonlyArray<AnalysisMessage>): number =>
   consoleMessages(routing)(messages).filter(levelIs(routing)(level)).length
@@ -63,6 +72,9 @@ export const reportWarnings = (routing: MessageRouting) => (
 const quoted = (value: string): string => `"${value}"`
 
 export const messageTextOf = (message: AnalysisMessage): string => {
+  if (message.category !== undefined && message.category !== 'Extractor') {
+    return message.text ?? message.messageId
+  }
   switch (message.messageId) {
     case 'ae-forgotten-export':
       return `The symbol ${quoted(message.symbol)} needs to be exported by the entry point ${message.entryPoint}`
@@ -102,5 +114,7 @@ export const messageTextOf = (message: AnalysisMessage): string => {
       return `The @inheritDoc reference could not be resolved: ${quoted(message.item)} is not exported`
     case 'ae-unresolved-link':
       return `The @link reference could not be resolved: ${quoted(message.symbol)} is not exported`
+    default:
+      return message.text ?? message.messageId
   }
 }

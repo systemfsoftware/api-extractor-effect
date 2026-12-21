@@ -130,6 +130,21 @@ const paramOfBlock = (block: { readonly parameterName: string; readonly content:
   text: paragraphsOf(block.content).join('\n\n'),
 })
 
+export type DocCommentIssue = {
+  readonly messageId: string
+  readonly text: string
+  readonly pos: number
+}
+
+export const docCommentIssuesOf = (comment: string, tsdocConfiguration?: TSDocConfiguration): ReadonlyArray<DocCommentIssue> =>
+  parserOf(tsdocConfiguration)
+    .parseString(docCommentText(comment))
+    .log.messages.map((message) => ({
+      messageId: message.messageId,
+      text: message.unformattedText,
+      pos: message.textRange.pos,
+    }))
+
 const parseDocCommentWith = (comment: string, tsdocConfiguration?: TSDocConfiguration): DocComment => {
   const parsed = parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment
   return {
