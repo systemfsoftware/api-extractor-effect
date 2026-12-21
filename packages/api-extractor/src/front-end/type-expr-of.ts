@@ -51,10 +51,11 @@ const unknownKeyword: TypeExpr = { kind: 'keyword', name: 'unknown' }
 const moduleField = (module: Option.Option<string>): { readonly module?: string } =>
   Option.match(module, { onNone: () => ({}), onSome: (value) => ({ module: value }) })
 
-const referenceExpr = (name: string, module: Option.Option<string>, args: ReadonlyArray<TypeExpr>): TypeExpr => ({
+const referenceExpr = (name: string, module: Option.Option<string>, imported: string | undefined, args: ReadonlyArray<TypeExpr>): TypeExpr => ({
   kind: 'reference',
   name,
   ...moduleField(module),
+  ...(imported === undefined ? {} : { imported }),
   args,
 })
 
@@ -90,7 +91,7 @@ const referenceTypeOf = (
   Effect.gen(function* () {
     const target = yield* referenceTargetFor(request.targetContext, request.segments, request.source)
     const args = yield* typeArgumentsOf(context, typeArguments)
-    return referenceExpr(target.name, target.module, args)
+    return referenceExpr(target.name, target.module, target.imported, args)
   })
 
 const annotationTypeOrDefault = (
@@ -545,7 +546,7 @@ const typeExprOf = (context: TypeContext, node: TSType): Effect.Effect<TypeExpr,
   Match.value(node).pipe(
     Match.when({ type: Match.is(...KEYWORD_NODE_NAMES) }, (keyword) =>
       Effect.succeed<TypeExpr>({ kind: 'keyword', name: Option.getOrThrow(keywordNameOf(keyword.type)) })),
-    Match.when({ type: 'TSThisType' }, () => Effect.succeed(referenceExpr('this', Option.none(), []))),
+    Match.when({ type: 'TSThisType' }, () => Effect.succeed(referenceExpr('this', Option.none(), undefined, []))),
     Match.when({ type: 'TSLiteralType' }, (literal) => literalExpr(context, literal)),
     Match.when({ type: 'TSTypeReference' }, (reference) =>
       referenceTypeOf(context, { targetContext: context, segments: nameSegments(reference.typeName), source: Option.none() }, reference.typeArguments)),

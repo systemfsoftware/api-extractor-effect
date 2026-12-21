@@ -18,7 +18,7 @@ catalog:
   oxc-transform: 0.161.0
   tsdown: 0.23.8
   turbo: 2.11.13
-  typescript: 7.1.0-dev.20261202.1
+  typescript: 7.1.2
   vite: 8.4.1
   vitest: 5.1.2
 
@@ -28,10 +28,6 @@ minimumReleaseAgeExclude:
   - effect
   - "@effect/*"
   - "@systemfsoftware/*"
-
-peerDependencyRules:
-  allowedVersions:
-    "tsdown>typescript": "7.1.0-beta"
 
 overrides:
   "@effect/tsgo": "catalog:"

@@ -84,21 +84,6 @@ Feature('Refusing declaration text the model cannot hold')
     )
 
     scenario(
-      'a named re-export from another package is refused naming the file and the re-export',
-      Gherkin.Do.pipe(
-        Given('an entry re-exporting one name from another package')('declarations', () =>
-          Effect.succeed(declarations([['index.d.ts', "export { X } from 'other-pkg'\n"]]))),
-        When('the model is built')('refusal', (scope) => Effect.flip(FrontEnd.buildModel(scope.declarations))),
-        Then('the refusal names the file and the re-export')((scope, expect) =>
-          expect(scope.refusal).toMatchObject({
-            _tag: 'UnsupportedDeclaration',
-            file: 'index.d.ts',
-            construct: 're-export of "X" from "other-pkg"',
-          })),
-      ),
-    )
-
-    scenario(
       'an export list naming a name with no declaration is refused naming the file and the export',
       Gherkin.Do.pipe(
         Given('an entry declaring `present` and exporting `{ present, Missing }`')('declarations', () =>
@@ -130,40 +115,6 @@ Feature('Refusing declaration text the model cannot hold')
             file: scope.refusal.file,
             construct: scope.refusal.construct,
           }).toEqual({ _tag: 'UnsupportedDeclaration', file: 'a.d.ts', construct: '`export { Missing }`, which names no declaration' })),
-      ),
-    )
-
-    scenario(
-      'a re-export from another package reached through a star export is refused naming the file that re-exports it, past an earlier star target listing the name unresolved',
-      Gherkin.Do.pipe(
-        Given("an entry star-exporting a file holding `export { x } from 'lodash'`")('direct', () =>
-          Effect.succeed(
-            declarations([
-              ['index.d.ts', "export * from './a.js'\n"],
-              ['a.d.ts', "export { x } from 'lodash'\n"],
-            ]),
-          )),
-        Given("an entry star-exporting `a.d.ts`, which lists `x` with no declaration, then `b.d.ts`, holding `export { x } from 'lodash'`")('behindUnresolved', () =>
-          Effect.succeed(
-            declarations([
-              ['index.d.ts', "export * from './a.js'\nexport * from './b.js'\n"],
-              ['a.d.ts', 'declare const present: number\nexport { present, x }\n'],
-              ['b.d.ts', "export { x } from 'lodash'\n"],
-            ]),
-          )),
-        When('each model is built')('refusals', (scope) =>
-          Effect.all({
-            direct: Effect.flip(FrontEnd.buildModel(scope.direct)),
-            behindUnresolved: Effect.flip(FrontEnd.buildModel(scope.behindUnresolved)),
-          })),
-        Then('each refusal names the file holding the re-export')((scope, expect) =>
-          expect({
-            direct: { _tag: scope.refusals.direct._tag, file: scope.refusals.direct.file, construct: scope.refusals.direct.construct },
-            behindUnresolved: { _tag: scope.refusals.behindUnresolved._tag, file: scope.refusals.behindUnresolved.file, construct: scope.refusals.behindUnresolved.construct },
-          }).toEqual({
-            direct: { _tag: 'UnsupportedDeclaration', file: 'a.d.ts', construct: 're-export of "x" from "lodash"' },
-            behindUnresolved: { _tag: 'UnsupportedDeclaration', file: 'b.d.ts', construct: 're-export of "x" from "lodash"' },
-          })),
       ),
     )
 

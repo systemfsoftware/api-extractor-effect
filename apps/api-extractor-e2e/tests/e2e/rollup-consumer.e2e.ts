@@ -108,6 +108,44 @@ const preparedPackage = () =>
     return root
   })
 
+
+const preparedExternalPackage = () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'rollup-external-' })
+    yield* fileSystem.makeDirectory(path.join(root, 'lib'), { recursive: true })
+    yield* fileSystem.makeDirectory(path.join(root, 'node_modules', 'external-dep'), { recursive: true })
+    yield* fileSystem.writeFileString(
+      path.join(root, 'package.json'),
+      jsonText({ name: '@demo/external', version: '1.0.0', exports: { '.': { types: './lib/mod.d.ts' } } }),
+    )
+    yield* fileSystem.writeFileString(
+      path.join(root, 'node_modules', 'external-dep', 'package.json'),
+      jsonText({ name: 'external-dep', version: '1.0.0', types: './index.d.ts' }),
+    )
+    yield* fileSystem.writeFileString(path.join(root, 'node_modules', 'external-dep', 'index.d.ts'), 'export interface External { readonly value: string }\n')
+    yield* fileSystem.writeFileString(
+      path.join(root, 'lib', 'mod.d.ts'),
+      "import { External } from 'external-dep';\nexport declare function useExternal(value: External): External;\n",
+    )
+    yield* fileSystem.writeFileString(path.join(root, 'tsconfig.json'), jsonText({ compilerOptions: { skipLibCheck: true } }))
+    yield* fileSystem.writeFileString(
+      path.join(root, 'api-extractor.json'),
+      jsonText({
+        mainEntryPointFilePath: '<projectFolder>/lib/mod.d.ts',
+        compiler: { tsconfigFilePath: '<projectFolder>/tsconfig.json' },
+        apiReport: { enabled: false },
+        docModel: { enabled: false },
+        dtsRollup: { enabled: true, untrimmedFilePath: '<projectFolder>/out/fixture.d.ts' },
+        tsdocMetadata: { enabled: false },
+        messages: { compilerMessageReporting: { default: { logLevel: 'warning' } } },
+        projectFolder: root,
+      }),
+    )
+    return root
+  })
+
 Feature('A consumer type-checks against the public declarations the extractor writes')
   .withLayer(NodeServices.layer)
   .live('every scenario compiles the sources with tsc in a real child process and runs the built extractor over a real temporary directory')
@@ -120,6 +158,25 @@ Feature('A consumer type-checks against the public declarations the extractor wr
           Effect.map(cliMustSucceed({ args: ['run', scope.root, '--local'], cwd: scope.root }), () => scope.root)),
         Then('a strict consumer compiles against them with no diagnostics')((scope, expect) =>
           Effect.map(tscDiagnostics(`${scope.root}/tsconfig.consumer.json`), (diagnostics) => expect(diagnostics).toEqual(''))),
+      ),
+    )
+
+    scenario(
+      'a dependency outside bundledPackages stays an import in the declaration rollup',
+      Gherkin.Do.pipe(
+        Given('a package whose entry imports a declaration from an external dependency')('root', () => preparedExternalPackage()),
+        When('the extractor writes the rollup')( 'rollup', (scope) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem
+            const path = yield* Path.Path
+            yield* cliMustSucceed({ args: ['run', scope.root, '--local'], cwd: scope.root })
+            return yield* fileSystem.readFileString(path.join(scope.root, 'out', 'fixture.d.ts'))
+          })),
+        Then('the external dependency is imported rather than inlined')((scope, expect) =>
+          expect({
+            importsExternal: scope.rollup.includes("from 'external-dep'"),
+            inlinedExternal: scope.rollup.includes('interface External'),
+          }).toEqual({ importsExternal: true, inlinedExternal: false })),
       ),
     )
   })

@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, FileSystem, HashMap, HashSet, Layer, Option, Path } from 'effect'
+import { Array as Arr, Effect, FileSystem, HashMap, HashSet, Layer, Option, Order, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { Diagnostic as ApiDiagnostic, RawCompilerOptions } from 'typescript/async'
 import typescriptManifest from 'typescript/package.json' with { type: 'json' }
@@ -172,12 +172,54 @@ const missingConfigDiagnostic: Diagnostic = {
   message: 'Cannot read file: the tsconfig file was not found.',
 }
 
+const hiddenTypeEntry = (name: string): boolean => name.startsWith('.') || name === 'package.json'
+
+const directoryEntryOf = (fileSystem: FileSystem.FileSystem, path: Path.Path) => (root: string) => (name: string) =>
+  fileSystem.stat(path.join(root, name)).pipe(
+    Effect.map((info) => info.type === 'Directory'),
+    Effect.orElseSucceed(() => false),
+  )
+
+const automaticTypesOf = (roots: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<string>, never, Platform> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const isDirectory = directoryEntryOf(fileSystem, path)
+    const perRoot = yield* Effect.forEach(roots, (root) =>
+      fileSystem.readDirectory(root).pipe(
+        Effect.orElseSucceed(() => []),
+        Effect.flatMap((names: ReadonlyArray<string>) =>
+          Effect.filter(names, (name) => hiddenTypeEntry(name) ? Effect.succeed(false) : isDirectory(root)(name)),
+        ),
+      ),
+    )
+    return Arr.sort(Arr.dedupe(perRoot.flat()), Order.String)
+  })
+
+const detectedTypesFor = (options: RawCompilerOptions, roots: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<string>, never, Platform> =>
+  options.types === undefined ? automaticTypesOf(roots) : Effect.succeed([])
+
+const optionFor = <A>(key: string, values: ReadonlyArray<A>): Record<string, ReadonlyArray<A>> =>
+  values.length === 0 ? {} : { [key]: values }
+
+const typesFor = (declared: ReadonlyArray<string> | undefined, detected: ReadonlyArray<string>): ReadonlyArray<string> => declared ?? detected
+
+const programOptionsOf = (options: RawCompilerOptions, typeRoots: ReadonlyArray<string>, types: ReadonlyArray<string> | undefined) => ({
+  ...options,
+  ...EMIT_OPTIONS,
+  customConditions: [],
+  ...optionFor('typeRoots', typeRoots),
+  ...optionFor('types', types ?? []),
+})
+
 const acceptedWith = (handle: ProgramHandle, config: { readonly options: RawCompilerOptions; readonly fileNames: ReadonlyArray<string> }) =>
 (source: PackageSource) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
+    const typeRoots = yield* handle.effectiveTypeRoots(config.options)
+    const automaticTypes = yield* detectedTypesFor(config.options, typeRoots)
     const program = yield* handle.open({
-      options: { ...config.options, ...EMIT_OPTIONS, customConditions: [] },
+      options: programOptionsOf(config.options, typeRoots, typesFor(config.options.types, automaticTypes)),
       rootFiles: config.fileNames,
     })
     const diagnostics = errorDiagnostics(yield* program.diagnostics)

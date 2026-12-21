@@ -110,7 +110,7 @@ The corpus is [corpus.v1.json](https://github.com/systemfsoftware/api-extractor-
 
 A removed error tag is major because a caller's `catchTag` for that tag stops compiling. An added requirement is major because the caller must now provide it.
 
-The model schema version is 4 (`API_MODEL_SCHEMA_VERSION`). The verdict document's own `schemaVersion` is 1. 0.1.1 shipped model schema version 2.
+The model schema version is 5 (`API_MODEL_SCHEMA_VERSION`). The verdict document's own `schemaVersion` is 1. 0.1.1 shipped model schema version 2.
 
 ## CLI
 
