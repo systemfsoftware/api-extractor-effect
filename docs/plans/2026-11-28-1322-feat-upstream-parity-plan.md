@@ -114,7 +114,7 @@ Product Contract preservation: changed: R8 — the pin moves from the beta to th
 - Upstream exempts `unique symbol` constants from `ae-forgotten-export` (`lib-commonjs/enhancers/ValidationEnhancer.js`) and emits non-exported reached declarations in its rollup (`generators/DtsRollupGenerator.js`).
 - TypeScript 7.1.0-beta (published 2026-10-20) exports `./sync`, `./async`, `./fs`, `./path`, `./ast*`, and no `./unstable/*`; `Program` gains `getDeclarationEmit` and `getDeclarationDiagnostics`.
 - TypeScript 7.1.2 (published 2026-12-17T21:07Z) exports the same entry points; 7.0.2 exports them only under `./unstable/*`. This workspace's `minimumReleaseAge` is 4320 minutes (`docs/solutions/build-errors/dependency-pins-wait-out-minimum-release-age.md`).
-- Monorepo `main` on 2026-12-20: the `typescript` catalog is `^7.0.2` (lock 7.0.2), `effect` is `^4.1.4` (lock 4.1.4), and `@microsoft/api-extractor` is `^7.60.2` (its lock entry pulls `typescript@6.0.3`). `minimumReleaseAgeExclude` covers `@systemfsoftware/*`, `effect` and `@effect/*`. Twelve packages carry `api-extractor.json`, and every `build` is `tsdown && pnpm api:check`.
+- Monorepo `main` on 2026-12-20: the default `typescript` catalog is `^7.0.2` and the `typescript-api` catalog pins `~7.0.2` (lock 7.0.2), `effect` is `^4.1.4` in the default and `peers` catalogs (lock 4.1.4), and `@microsoft/api-extractor` is `^7.60.2` (its lock entry pulls `typescript@6.0.3`). `minimumReleaseAgeExclude` covers `@systemfsoftware/*`, `effect` and `@effect/*`. Twelve packages carry `api-extractor.json`, and every `build` is `tsdown && pnpm api:check`.
 - Monorepo learnings: `docs/solutions/build-errors/exports-types-rollup-drift.md` (build writes every file `exports.types` names) and `docs/solutions/build-errors/api-extractor-bump-rewrites-api-reports.md` (regenerate reports, choose each intent's bump from the packed tarball).
 - Report follow-up from PR #69: warnings on a member of an enum nested in a namespace are keyed `E.A`, not `Ns.E.A` (`enumLinesOf` in `packages/api-extractor/src/output/api-report.ts`).
 - `@systemfsoftware/rolldown-plugin-dts` 0.30.3 bundles declaration files, peers `rolldown` `^1.2.0` and `typescript` `~7.1.0-0`; rolldown 1.3.3 is pinned.
@@ -222,7 +222,7 @@ cli/main.ts
 
 - TypeScript 7.1.2 keeps the `typescript/async` calls the program handle makes under `7.1.0-dev.20261202.1`. U17's CI confirms this first.
 - The front end accepts a `.ts` `mainEntryPointFilePath` and emits its declarations in-process (KTD2). U18 confirms it on every monorepo package.
-- A monorepo package that exports a memberless `export * as Ns` hits the fork's TS2304 case (`docs/solutions/logic-errors/dts-bundlers-flatten-namespace-merges.md`). U18 finds out whether any package does.
+- A monorepo package that exports a memberless `export * as Ns` hits the fork's TS2304 case (this repository's `docs/solutions/logic-errors/dts-bundlers-flatten-namespace-merges.md`). U18 finds out whether any package does.
 
 ### Sequencing
 
@@ -281,7 +281,7 @@ Waits on: nothing.
 - **Requirements:** R9.
 - **Dependencies:** none.
 - **Files:** `pnpm-workspace.yaml` (`@systemfsoftware/oxlint-config-recommended` 9.x and the `oxlint`, `oxlint-tsgolint` and `@effect/tsgo` versions its peers declare), `packages/api-extractor/oxlint.config.ts` only for a config shape change, source files the new preset rejects.
-- **Approach:** pin the lint tools to the preset's declared peers, not to npm latest. Fix code the preset rejects and never disable a rule. `.mergify.yml` keeps the review app's approval condition: the org policy's merge authority is that approval, the review-gate check posts under another name, and the account is public on every PR it approves.
+- **Approach:** pin the lint tools to the preset's declared peers, not to npm latest. Fix code the preset rejects and never disable a rule. `.mergify.yml` keeps its existing approval condition for the merge queue.
 - **Execution note:** prove the gate per `SF-GATE-5`: CI shows the new preset passing the clean tree, and the PR body shows one case it refuses.
 - **Test expectation:** none -- grader change; CI's lint job and the recorded refusal are the proof.
 - **Verification:** lint passes on CI and the merge queue still merges a reviewed PR.
@@ -298,7 +298,7 @@ Waits on: PR1, merge order only. It is separate because `SF-GATE-5` keeps grader
 - **Files:** `pnpm-workspace.yaml`, `package.json`, `packages/api-extractor/package.json`, `apps/api-extractor-e2e/package.json`, `apps/api-extractor-profile/package.json` if CI typechecks it, `pnpm-lock.yaml`, `flake.lock`.
 - **Approach:**
   1. Pin `typescript` exactly `7.1.0-beta` and add the KTD3 exception.
-  2. Bump `effect` and `@effect/platform-node` to 4.1.7, `@effect/tsgo` to 0.74.1 (keeping the override `docs/solutions/build-errors/tsgo-override-preserves-lint-preset.md` describes), `@microsoft/api-extractor` to 7.60.2, `@microsoft/tsdoc` to 0.17.1, `oxc-parser` and `oxc-transform` to 0.160.0, `tsdown` to 0.23.7, `turbo`, `vite`, `vitest`, `@types/node` and the `@systemfsoftware/*` packages.
+  2. Bump `effect` and `@effect/platform-node` to 4.1.7, `@effect/tsgo` to 0.74.1 (keeping the override this repository's `docs/solutions/build-errors/tsgo-override-preserves-lint-preset.md` describes), `@microsoft/api-extractor` to 7.60.2, `@microsoft/tsdoc` to 0.17.1, `oxc-parser` and `oxc-transform` to 0.160.0, `tsdown` to 0.23.7, `turbo`, `vite`, `vitest`, `@types/node` and the `@systemfsoftware/*` packages.
   3. Add `rolldown` 1.3.x, `@microsoft/tsdoc-config` and, as a dev dependency, `@microsoft/api-extractor-model`; U7 adds `@systemfsoftware/rolldown-plugin-dts` 0.30.3.
   4. Update the family flake inputs.
 - **Execution note:** packaging; prove it with install, typecheck and lint on CI.
@@ -523,17 +523,17 @@ Waits on: PR2, merge order only. It is separate because PR2 has already merged a
 - **Dependencies:** U17, U19.
 - **Files:** a reduced fixture per defect under `packages/api-extractor/tests/__fixtures__/` or `apps/api-extractor-e2e/tests/__fixtures__/`, the fix wherever the defect lives, and a `docs/solutions/` entry per R0.
 - **Approach:**
-  1. Pack PR5's build and install it into a scratch checkout of the monorepo's `main`, with U20 and U14's configuration applied there (KTD16).
-  2. For each of the 12 packages, run `build`, `attw`, and `test:types` where it has one. Then compile KTD10's strict consumer against each package's rollup.
+  1. Pack PR5's build and install it into a scratch checkout of the monorepo's `main`, with the edits U20 and U14 specify applied there uncommitted (KTD16). U18 depends on their written steps, not on their delivery: U20 and U14 land those edits in the monorepo only after PR5 releases.
+  2. For each of the 12 packages, run `build` and `attw`. Then compile KTD10's strict consumer against each package's rollup. `test:types` and every other test task stay on the monorepo's CI under U14.
   3. Reduce each failure to a fixture with invented names in this repository, then fix it in PR5.
   4. Fix a failure in the fork's namespace lowering in `systemfsoftware/rolldown-plugin-dts`, release it, and bump the pin here (KTD5).
   5. Write a per-package outcome table (package, each step's result, consumer compile result) into PR5's body.
-- **Execution note:** each defect starts as a failing fixture. The trial runs builds on the host and leaves test suites to CI.
+- **Execution note:** each defect starts as a failing fixture. The trial runs only builds, `attw` and the consumer compile locally; no test suite, `test:types` included, runs on a shared host (`SF-WRK-4`).
 - **Test scenarios:**
   - For each defect found, its reduced fixture fails on the pre-fix build with the trial's symptom (message, diagnostic or crash) and passes after the fix.
   - If a package exports a memberless `export * as Ns`, a fixture of that shape passes the strict-consumer compile against the fork release PR5 pins.
   - If a workspace dependency's source condition reaches the program, a fixture shows it resolving to the dependency's declaration file instead (KTD11).
-  - If an Effect service class reaches the oxc emitter, a fixture shows it routed to the TypeScript emitter (`docs/solutions/build-errors/oxc-transform-refuses-effect-service-classes.md`).
+  - If an Effect service class reaches the oxc emitter, a fixture shows it routed to the TypeScript emitter (this repository's `docs/solutions/build-errors/oxc-transform-refuses-effect-service-classes.md`).
 - **Verification:** the final PR5 build passes every step on all 12 packages, and PR5's body carries the table.
 
 ### PR4: Adoption in systemfsoftware/systemfsoftware
@@ -546,7 +546,7 @@ Waits on: PR5, needed before this group can start, because it installs PR5's rel
 - **Requirements:** R11.
 - **Dependencies:** U18 released.
 - **Files (monorepo):** `pnpm-workspace.yaml` (every `typescript` catalog entry, `effect` in the default and `peers` catalogs), `pnpm-lock.yaml`, and any source file the new compiler rejects.
-- **Approach:** per KTD18. Move `typescript` to `^7.1.2` and `effect` to the newest 4.x release, then fix the code the new compiler rejects without loosening any check.
+- **Approach:** per KTD18. Move every `typescript` catalog entry (the default `^7.0.2` and `typescript-api`'s `~7.0.2`) to 7.1.2 or later, keeping each entry's range operator, and `effect` to the newest 4.x release, then fix the code the new compiler rejects without loosening any check.
 - **Execution note:** packaging; the monorepo's CI is the proof.
 - **Test expectation:** none -- dependency change; the monorepo's existing typecheck, lint and test jobs are the proof.
 - **Verification:** the lockfile resolves TypeScript 7.1.x and `effect` at or above this package's `^4.1.7` peer, and the monorepo's CI passes.
@@ -566,7 +566,7 @@ Waits on: PR5, needed before this group can start, because it installs PR5's rel
   6. Set `differential-spec`'s `ae-forgotten-export` to `error`.
   7. Drop forced-apart untrimmed paths where a package publishes only one variant.
   8. Regenerate every `etc/*.api.md` with `api:update` after a cold build. The diff may hold only R6's removed forgotten-export warnings and report naming changes. Give each package an intent whose bump comes from its packed tarball (monorepo `docs/solutions/build-errors/api-extractor-bump-rewrites-api-reports.md`).
-  9. For each workspace package that publishes an `exports` map but has no API Extractor config, enrol it, or record beside its `tsdown.config.ts` why it is not enrolled (R12).
+  9. For each workspace package that publishes an `exports` map but has no API Extractor config, find why. When the reason is upstream's handling of Effect declarations, that absence is a workaround: enrol the package (R12). Otherwise record the reason beside its `tsdown.config.ts`.
   10. Confirm the lockfile no longer holds `@microsoft/api-extractor` or `typescript@6.0.3`.
 - **Patterns to follow:** monorepo `docs/solutions/build-errors/exports-types-rollup-drift.md`: `build` writes every file `exports.types` names.
 - **Test expectation:** none -- configuration; the checks KTD17 names are the proof.
@@ -585,7 +585,7 @@ Waits on: PR5, needed before this group can start, because it installs PR5's rel
 | End-to-end | the `apps/api-extractor-e2e` tasks, on CI | U11, U12, U17, U19 |
 | Package surface | the `attw` task (ESM-only profile) | U10, U11, U13, U17 |
 | Release | the Release workflow on `main` publishes each changeset release: 0.2.0 for PR2, a patch for PR5 | U13, U18 |
-| Trial | PR5's packed build on a scratch monorepo checkout: each package's `build`, `attw`, `test:types`, plus KTD10's consumer compile; builds only | U18 |
+| Trial | PR5's packed build on a scratch monorepo checkout: each package's `build` and `attw`, plus KTD10's consumer compile; no test suite | U18 |
 | Monorepo | each package's `build`, `attw`, `test:types` and lint on its CI | U14, U20 |
 
 Mutation testing runs on `main` only, per `AGENTS.md`.
