@@ -99,9 +99,15 @@ const routed = (source: PackageSource): Effect.Effect<Routed, CompilerRejected |
     )
   })
 
-export type AnalyseOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath: string; readonly tsdocConfiguration?: TSDocConfiguration; readonly enumMemberOrder?: 'by-name' | 'preserve' }
+export type AnalyseOptions = {
+  readonly apiReport: boolean
+  readonly dtsRollup?: boolean
+  readonly mainEntryPointFilePath: string
+  readonly tsdocConfiguration?: TSDocConfiguration
+  readonly enumMemberOrder?: 'by-name' | 'preserve'
+}
 
-const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, mainEntryPointFilePath: '' }
+const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, dtsRollup: false, mainEntryPointFilePath: '' }
 
 export const analyseWith =
   (options: AnalyseOptions) =>

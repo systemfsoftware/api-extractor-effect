@@ -171,6 +171,22 @@ const parseDocCommentWith = (comment: string, tsdocConfiguration?: TSDocConfigur
 
 export const parseDocComment = (comment: string): DocComment => parseDocCommentWith(comment)
 
+const inheritDocReferenceText = (tag: { readonly declarationReference?: { emitAsTsdoc(): string } | undefined }): string =>
+  Option.getOrElse(
+    Option.map(Option.fromNullishOr(tag.declarationReference), (reference) => reference.emitAsTsdoc()),
+    () => '',
+  )
+
+export const inheritDocReferenceOf: {
+  (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): Option.Option<string>
+  (tsdocConfiguration: TSDocConfiguration | undefined): (comment: string) => Option.Option<string>
+} = Fn.dual(2, (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): Option.Option<string> =>
+  Option.map(
+    Option.fromNullishOr(parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment.inheritDocTag),
+    inheritDocReferenceText,
+  ),
+)
+
 const MINIMUM_DOCUMENTATION_CHARACTERS = 10
 
 export const commentIsDocumented: {

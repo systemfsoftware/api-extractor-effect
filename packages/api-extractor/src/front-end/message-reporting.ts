@@ -128,15 +128,15 @@ const extractorMessageText = (message: ExtractorMessage): string => {
     case 'ae-missing-release-tag':
       return `${quoted(message.symbol)} is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)`
     case 'ae-setter-with-docs':
-      return `The doc comment for the property ${quoted(message.symbol)} must appear on the getter, not the setter`
+      return `The doc comment for the property ${quoted(message.symbol)} must appear on the getter, not the setter.`
     case 'ae-missing-getter':
       return `The property ${quoted(message.symbol)} has a setter but no getter.`
     case 'ae-unresolved-import-path':
-      return `The inline import path ${quoted(message.symbol)} could not be resolved, so it would be emitted unchanged into the .d.ts rollup, where it does not resolve to anything`
+      return `The inline import path ${quoted(message.symbol)} could not be resolved, so it would be emitted unchanged into the .d.ts rollup, where it does not resolve to anything. Import the symbol at the top of the file instead of using an inline import() type.`
     case 'ae-wrong-input-file-type':
-      return 'Incorrect file type; API Extractor expects to analyze compiler outputs with the .d.ts file extension'
+      return 'Incorrect file type; API Extractor expects to analyze compiler outputs with the .d.ts file extension. Troubleshooting tips: https://api-extractor.com/link/dts-error'
     case 'ae-preapproved-bad-release-tag':
-      return `The @preapproved tag cannot be applied to ${quoted(message.symbol)} because it is not marked as @internal`
+      return `The @preapproved tag cannot be applied to ${quoted(message.symbol)} without an @internal release tag`
     case 'ae-preapproved-unsupported-type':
       return `The @preapproved tag cannot be applied to ${quoted(message.symbol)} because it is not a supported declaration type`
     case 'ae-cyclic-inherit-doc':
@@ -150,8 +150,11 @@ const extractorMessageText = (message: ExtractorMessage): string => {
   }
 }
 
+const extractorTextOf = (message: ExtractorMessage): string =>
+  Option.getOrElse(Option.fromNullishOr(message.text), () => extractorMessageText(message))
+
 export const messageTextOf = (message: AnalysisMessage): string =>
   Match.value(message).pipe(
-    Match.when({ category: 'Extractor' }, extractorMessageText),
+    Match.when({ category: 'Extractor' }, extractorTextOf),
     Match.orElse((other) => other.text),
   )

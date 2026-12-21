@@ -42,7 +42,7 @@ import {
   type DeclarationTypeProbeSession,
 } from './declaration-type-probe.js'
 import type { Declarations } from './declarations.schema.js'
-import { commentIsDocumented, docCommentIssuesOf, linksOf } from './doc-comment.js'
+import { commentIsDocumented, docCommentIssuesOf, inheritDocReferenceOf, linksOf } from './doc-comment.js'
 import type { CompilerUnavailable, UnsupportedDeclaration } from './front-end-error.schema.js'
 
 type ReleaseTag = 'internal' | 'alpha' | 'beta' | 'public'
@@ -106,7 +106,7 @@ type ReferenceKind = 'type' | 'value' | 'heritage' | 'computed' | 'typeof'
 
 type Reference = { readonly start: number; readonly name: string; readonly kind: ReferenceKind }
 
-type ImportReference = { readonly file: string; readonly specifier: string }
+type ImportReference = { readonly file: string; readonly specifier: string; readonly qualified: boolean }
 
 type ReferenceScan = {
   readonly references: ReadonlyArray<Reference>
@@ -343,7 +343,7 @@ const scanOf = (parser: DeclarationParserShape, file: string, program: Program):
     TSConditionalType: (node: TSConditionalType) => openConditional(scopes, conditionals, node),
     'TSConditionalType:exit': () => closeConditional(scopes, conditionals),
     TSInferType: (node: TSInferType) => bindInfer(conditionals, node),
-    TSImportType: (node: TSImportType) => void imports.push({ file, specifier: node.source.value }),
+    TSImportType: (node: TSImportType) => void imports.push({ file, specifier: node.source.value, qualified: node.qualifier?.type === 'TSQualifiedName' }),
     TSPropertySignature: (node: TSPropertySignature) => recordComputedKey(node),
     PropertyDefinition: (node: PropertyDefinition) => recordComputedKey(node),
   })
@@ -449,12 +449,22 @@ const mergeByKey = (items: ReadonlyArray<ExportedItem>): HashMap.HashMap<string,
   Arr.reduce(items, HashMap.empty<string, ExportedItem>(), (merged, item) =>
     HashMap.set(merged, itemKey(item.file, item.name), intoItem(HashMap.get(merged, itemKey(item.file, item.name)), item)))
 
-const analysisMessage = (messageId: AnalysisMessageId, entryPoint: string, item: string, symbol: string): AnalysisMessage => ({
+const fileBaseName = (file: string): string => file.slice(Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')) + 1)
+
+const RELEASE_TAG_NAMES: Record<ReleaseTag, string> = {
+  internal: '@internal',
+  alpha: '@alpha',
+  beta: '@beta',
+  public: '@public',
+}
+
+const analysisMessage = (messageId: AnalysisMessageId, entryPoint: string, item: string, symbol: string, text?: string): AnalysisMessage => ({
   category: 'Extractor',
   messageId,
   entryPoint,
   item,
   symbol,
+  ...(text === undefined ? {} : { text }),
 })
 
 const untagged = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<Declaration> =>
@@ -499,10 +509,21 @@ const incompatibleMessages = (
   item: ExportedItem,
   declaration: Declaration,
   referenced: ExportedItem,
-): ReadonlyArray<AnalysisMessage> =>
-  morePublic(declaringTag(graph, item.file, declaration), maxTagIn(graph, referenced))
-    ? [analysisMessage('ae-incompatible-release-tags', entry.exportPath, item.namePath, item.name)]
+): ReadonlyArray<AnalysisMessage> => {
+  const declaring = declaringTag(graph, item.file, declaration)
+  const referencedTag = maxTagIn(graph, referenced)
+  return morePublic(declaring, referencedTag)
+    ? [
+        analysisMessage(
+          'ae-incompatible-release-tags',
+          entry.exportPath,
+          item.namePath,
+          item.name,
+          `The symbol "${item.name}" is marked as ${RELEASE_TAG_NAMES[declaring]}, but its signature references "${referenced.name}" which is marked as ${RELEASE_TAG_NAMES[referencedTag]}`,
+        ),
+      ]
     : []
+}
 
 const referencedDeclarationsOf = (graph: DeclarationGraph, symbol: Extract<ResolvedSymbol, { kind: 'local' }>): ReadonlyArray<Declaration> =>
   Option.getOrElse(
@@ -597,7 +618,17 @@ const localMessages = (
   Option.match(HashMap.get(consumable, itemKey(symbol.file, symbol.name)), {
     onNone: () =>
       Effect.map(forgottenExempt(resolution, item, name, symbol), (exempt) =>
-        exempt ? [] : [analysisMessage('ae-forgotten-export', entry.exportPath, item.namePath, symbol.name)]),
+        exempt
+          ? []
+          : [
+              analysisMessage(
+                'ae-forgotten-export',
+                entry.exportPath,
+                item.namePath,
+                symbol.name,
+                `The symbol "${symbol.name}" needs to be exported by the entry point ${fileBaseName(entry.declarationFile)}`,
+              ),
+            ]),
     onSome: (referenced) => Effect.succeed(incompatibleMessages(resolution.graph, entry, item, declaration, referenced)),
   })
 
@@ -661,12 +692,13 @@ const referenceMessages = (
 
 type MessageOptions = {
   readonly apiReport: boolean
+  readonly dtsRollup?: boolean
   readonly mainEntryPointFilePath?: string
   readonly tsdocConfiguration?: TSDocConfiguration
   readonly probeSource?: DeclarationProbeSource
 }
 
-const DEFAULT_OPTIONS: MessageOptions = { apiReport: false, mainEntryPointFilePath: '' }
+const DEFAULT_OPTIONS: MessageOptions = { apiReport: false, dtsRollup: false, mainEntryPointFilePath: '' }
 
 const RELEASE_TAG_TESTS: ReadonlyArray<readonly [(tags: StandardModifierTagSet) => boolean, ReleaseTag]> = [
   [(tags) => tags.isPublic(), 'public'],
@@ -682,12 +714,13 @@ const releaseTagsIn = (comment: string): ReadonlyArray<ReleaseTag> => {
   return RELEASE_TAG_TESTS.filter(([test]) => test(tags)).map(([, tag]) => tag)
 }
 
-const messageAt = (id: AnalysisMessageId) => (entry: EntryDeclaration) => (item: string, symbol: string): AnalysisMessage => ({
+const messageAt = (id: AnalysisMessageId) => (entry: EntryDeclaration) => (item: string, symbol: string, text?: string): AnalysisMessage => ({
   category: 'Extractor',
   messageId: id,
   entryPoint: entry.exportPath,
   item,
   symbol,
+  ...(text === undefined ? {} : { text }),
 })
 
 type CommentInfo = { readonly text: string; readonly start: number }
@@ -790,21 +823,6 @@ const preapprovedMessageOf = (graph: DeclarationGraph, entry: EntryDeclaration, 
 
 const preapprovedMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
   item.declarations.filter(declaresPreapproved(graph, item)).flatMap(preapprovedMessageOf(graph, entry, item))
-
-const INHERIT_DOC_PATTERN = /@inheritdoc\s*\{?\s*/i
-
-const inheritDocReferenceOf = (comment: string): Option.Option<string> => {
-  const match = INHERIT_DOC_PATTERN.exec(comment)
-  return Option.map(Option.fromNullishOr(match), (found) =>
-    (
-      comment
-        .slice(found.index + found[0].length)
-        .split('\n')[0] ?? ''
-    )
-      .replace(/[{}]/g, '')
-      .trim(),
-  )
-}
 
 type DocSite = { readonly file: string; readonly path: string; readonly name: string; readonly text: string; readonly start: number }
 
@@ -982,21 +1000,42 @@ const resolvesReference = (graph: DeclarationGraph, file: string, text: string):
   )
 }
 
+const secondSegmentOf = (segments: ReadonlyArray<string>): string =>
+  Option.getOrElse(Option.fromNullishOr(segments[1]), () => '')
+
+const unresolvedReasonFor = (segments: ReadonlyArray<string>) => (resolved: ResolvedSymbol): string =>
+  resolved.kind === 'local'
+    ? `No member was found with name "${secondSegmentOf(segments)}"`
+    : 'This type of declaration is not supported yet by the resolver'
+
+const unresolvedReferenceReason = (graph: DeclarationGraph, file: string, text: string): string =>
+  Match.value(referenceRootOf(text)).pipe(
+    Match.when('', () => 'This type of declaration is not supported yet by the resolver'),
+    Match.orElse((root) =>
+      Option.match(resolveName(graph, file, root), {
+        onNone: () => `The package "${graph.packageName}" does not have an export "${root}"`,
+        onSome: unresolvedReasonFor(referenceSegmentsOf(text)),
+      }),
+    ),
+  )
+
 const resolvedLocalTarget = (graph: DeclarationGraph, file: string, text: string): Option.Option<{ readonly file: string; readonly name: string }> =>
   Option.flatMap(resolveName(graph, file, referenceRootOf(text)), (resolved) =>
     resolved.kind === 'local' ? Option.some({ file: resolved.file, name: resolved.name }) : Option.none(),
   )
 
-const inheritDocTextOf = (graph: DeclarationGraph, file: string, name: string): Option.Option<string> =>
+const inheritDocTextOf = (options: MessageOptions, graph: DeclarationGraph, file: string, name: string): Option.Option<string> =>
   Option.firstSomeOf(
-    declarationsFor(graph, file, name).map((declaration) => Option.flatMap(commentTextAt(graph, file, declaration.statementStart), inheritDocReferenceOf)),
+    declarationsFor(graph, file, name).map((declaration) =>
+      Option.flatMap(commentTextAt(graph, file, declaration.statementStart), (text) => inheritDocReferenceOf(text, options.tsdocConfiguration)),
+    ),
   )
 
-const chainCycles = (graph: DeclarationGraph, start: { readonly file: string; readonly name: string }): boolean => {
+const chainCycles = (options: MessageOptions, graph: DeclarationGraph, start: { readonly file: string; readonly name: string }): boolean => {
   const visited = new Set<string>([`${start.file}\u0000${start.name}`])
   const follow = (current: { readonly file: string; readonly name: string }, remaining: number): boolean => {
     if (remaining <= 0) return false
-    return Option.match(inheritDocTextOf(graph, current.file, current.name), {
+    return Option.match(inheritDocTextOf(options, graph, current.file, current.name), {
       onNone: () => false,
       onSome: (text) =>
         Option.match(resolvedLocalTarget(graph, current.file, text), {
@@ -1015,8 +1054,8 @@ const chainCycles = (graph: DeclarationGraph, start: { readonly file: string; re
 
 const isBlankText = (text: string): boolean => text.trim() === ''
 
-const cycleAtSite = (graph: DeclarationGraph, site: DocSite, text: string): boolean =>
-  Option.getOrElse(Option.map(resolvedLocalTarget(graph, site.file, text), (target) => chainCycles(graph, target)), () => false)
+const cycleAtSite = (options: MessageOptions, graph: DeclarationGraph, site: DocSite, text: string): boolean =>
+  Option.getOrElse(Option.map(resolvedLocalTarget(graph, site.file, text), (target) => chainCycles(options, graph, target)), () => false)
 
 type InheritDocOutcome = { readonly entry: EntryDeclaration; readonly site: DocSite }
 
@@ -1039,13 +1078,29 @@ const INHERIT_DOC_OUTCOMES: Readonly<Record<string, (outcome: InheritDocOutcome)
   '000': unresolvedMessageOf,
 }
 
-const inheritDocMessageAt = (graph: DeclarationGraph, entry: EntryDeclaration, site: DocSite, text: string): ReadonlyArray<AnalysisMessage> => {
-  const key = `${Number(isBlankText(text))}${Number(cycleAtSite(graph, site, text))}${Number(resolvesReference(graph, site.file, text))}`
-  return Option.getOrElse(Option.fromNullishOr(INHERIT_DOC_OUTCOMES[key]), () => unresolvedMessageOf)({ entry, site })
+const withInheritDocUnresolvedText = (graph: DeclarationGraph, site: DocSite, text: string) => (message: AnalysisMessage): AnalysisMessage =>
+  Match.value(message).pipe(
+    Match.when({ category: 'Extractor', messageId: 'ae-unresolved-inheritdoc-reference' }, (unresolved) => ({
+      ...unresolved,
+      symbol: text,
+      text: `The @inheritDoc reference could not be resolved: ${unresolvedReferenceReason(graph, site.file, text)}`,
+    })),
+    Match.orElse(() => message),
+  )
+
+const inheritDocMessageAt = (options: MessageOptions, graph: DeclarationGraph, entry: EntryDeclaration, site: DocSite, text: string): ReadonlyArray<AnalysisMessage> => {
+  const key = `${Number(isBlankText(text))}${Number(cycleAtSite(options, graph, site, text))}${Number(resolvesReference(graph, site.file, text))}`
+  const messages = Option.getOrElse(Option.fromNullishOr(INHERIT_DOC_OUTCOMES[key]), () => unresolvedMessageOf)({ entry, site })
+  return messages.map(withInheritDocUnresolvedText(graph, site, text))
 }
 
-const inheritDocMessages = (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
-  itemDocSitesOf(graph, item).flatMap((site) => Option.match(inheritDocReferenceOf(site.text), { onNone: () => [], onSome: (text) => inheritDocMessageAt(graph, entry, site, text) }))
+const inheritDocMessages = (options: MessageOptions, graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
+  itemDocSitesOf(graph, item).flatMap((site) =>
+    Option.match(inheritDocReferenceOf(site.text, options.tsdocConfiguration), {
+      onNone: () => [],
+      onSome: (text) => inheritDocMessageAt(options, graph, entry, site, text),
+    }),
+  )
 
 const isBlankLink = (link: string): boolean => link.trim() === ''
 
@@ -1055,7 +1110,13 @@ const unresolvedLinkMessages = (graph: DeclarationGraph, entry: EntryDeclaration
   itemDocSitesOf(graph, item).flatMap((site) =>
     linksOf(site.text)
       .filter((link) => !isBlankLink(link) && isUnresolvedLink(graph, site.file)(link))
-      .map((link) => messageAt('ae-unresolved-link')(entry)(site.path, link)),
+      .map((link) =>
+        messageAt('ae-unresolved-link')(entry)(
+          site.path,
+          link,
+          `The @link reference could not be resolved: ${unresolvedReferenceReason(graph, site.file, link)}`,
+        ),
+      ),
   )
 
 type AccessorEntry = { readonly name: string; readonly accessor: 'get' | 'set'; readonly start: number; readonly static: boolean }
@@ -1132,7 +1193,7 @@ const documentationMessages = (options: MessageOptions) => (graph: DeclarationGr
   ...differentReleaseTagsMessages(graph, entry, item),
   ...undocumentedMessages(options)(graph, entry, item),
   ...preapprovedMessages(graph, entry, item),
-  ...inheritDocMessages(graph, entry, item),
+  ...inheritDocMessages(options, graph, entry, item),
   ...unresolvedLinkMessages(graph, entry, item),
   ...accessorMessages(graph, entry, item),
 ]
@@ -1156,8 +1217,8 @@ const scansImports = (resolution: Resolution): ReadonlyArray<ImportReference> =>
 
 const unresolvedImportPathMessages = (resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
   scansImports(resolution)
-    .filter((imported) => imported.specifier.startsWith('.'))
-    .filter((imported) => Option.isNone(resolveFile(resolution.graph, imported.file, imported.specifier)))
+    .filter((imported) => imported.qualified)
+    .filter((imported) => Option.isSome(resolveFile(resolution.graph, imported.file, imported.specifier)))
     .map((imported) => messageAt('ae-unresolved-import-path')(entry)(entry.exportPath, imported.specifier))
 
 const WRONG_INPUT_SUFFIXES: ReadonlyArray<string> = ['.d.ts', '.d.mts', '.d.cts']
@@ -1220,9 +1281,14 @@ const wrongInputFileTypeMessages = (options: MessageOptions, graph: DeclarationG
   return configured === '' ? graphWrongInputMessages(graph, entry) : configuredWrongInputMessages(entry)(configured)
 }
 
+const outputEnabled = (options: MessageOptions): boolean => options.apiReport || options.dtsRollup === true
+
+const importPathMessages = (options: MessageOptions, resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
+  outputEnabled(options) ? unresolvedImportPathMessages(resolution, entry) : []
+
 const fileMessages = (options: MessageOptions, resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => [
   ...misplacedPackageTagMessages(resolution.graph, entry),
-  ...unresolvedImportPathMessages(resolution, entry),
+  ...importPathMessages(options, resolution, entry),
   ...wrongInputFileTypeMessages(options, resolution.graph)(entry),
 ]
 
