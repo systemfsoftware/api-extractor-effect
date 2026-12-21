@@ -13,7 +13,7 @@ type Evidence = Readonly<Record<string, ReadonlyArray<string>>>
 
 const EVIDENCE_BY_REQUIREMENT: Evidence = {
   R0: ['docs/solutions/logic-errors/forgotten-export-exemption-is-a-shape-test.md'],
-  R1: ['packages/api-extractor/src/input/api-extractor-file.schema.ts', 'packages/api-extractor/tests/extraction-input.integration.test.ts'],
+  R1: ['packages/api-extractor/src/input/api-extractor-file.schema.ts', 'apps/api-extractor-e2e/tests/e2e/extraction-input.e2e.ts'],
   R2: ['packages/api-extractor/tests/api-report.integration.test.ts', 'apps/api-extractor-e2e/tests/e2e/upstream-differential.e2e.ts'],
   R3: ['packages/api-extractor/tests/doc-model.integration.test.ts', 'packages/api-extractor/tests/release-trimming.integration.test.ts'],
   R4: ['packages/api-extractor/tests/analysis-messages.integration.test.ts'],
@@ -25,7 +25,7 @@ const EVIDENCE_BY_REQUIREMENT: Evidence = {
   R10: ['packages/api-extractor/src/front-end/typescript-program.handle.ts'],
   R11: ['docs/solutions/logic-errors/monorepo-trial-adoption-defects.md'],
   R12: ['docs/solutions/logic-errors/monorepo-trial-adoption-defects.md'],
-  R13: ['packages/api-extractor/tests/message-reporting.integration.test.ts'],
+  R13: ['packages/api-extractor/src/front-end/__tests__/message-reporting.workflow.property.test.ts'],
   R14: ['docs/solutions/logic-errors/monorepo-trial-adoption-defects.md'],
 }
 
@@ -36,7 +36,7 @@ const EVIDENCE_BY_ACCEPTANCE_EXAMPLE: Evidence = {
   AE4: ['apps/api-extractor-e2e/tests/e2e/rollup-consumer.e2e.ts'],
   AE5: ['apps/api-extractor-e2e/tests/e2e/upstream-differential.e2e.ts'],
   AE6: ['packages/api-extractor/tests/release-trimming.integration.test.ts'],
-  AE7: ['packages/api-extractor/tests/message-reporting.integration.test.ts'],
+  AE7: ['packages/api-extractor/src/front-end/__tests__/message-reporting.workflow.property.test.ts'],
   AE8: ['apps/api-extractor-e2e/tests/e2e/cli.e2e.ts'],
   AE9: ['packages/api-extractor/tests/__fixtures__/effect-helpers/src/mod.ts'],
 }
@@ -96,8 +96,8 @@ const MESSAGE_EVIDENCE: Evidence = Object.fromEntries(
 
 const MESSAGE_CLASS_EVIDENCE: Evidence = {
   'ae-*': ['packages/api-extractor/src/front-end/analysis-message.schema.ts'],
-  'tsdoc-*': ['packages/api-extractor/src/front-end/analysis-message.schema.ts', 'packages/api-extractor/tests/message-reporting.integration.test.ts'],
-  'TS####': ['packages/api-extractor/src/front-end/analysis-message.schema.ts', 'packages/api-extractor/tests/message-reporting.integration.test.ts'],
+  'tsdoc-*': ['packages/api-extractor/src/front-end/analysis-message.schema.ts', 'packages/api-extractor/src/front-end/__tests__/message-reporting.workflow.property.test.ts'],
+  'TS####': ['packages/api-extractor/src/front-end/analysis-message.schema.ts', 'packages/api-extractor/src/front-end/__tests__/message-reporting.workflow.property.test.ts'],
 }
 
 const CLI_CASE_EVIDENCE: Evidence = {

@@ -65,7 +65,18 @@ Feature('Analysing a declaration surface for extractor messages')
         Given('an export documented with both @public and @beta')('declarations', () =>
           Effect.succeed(single([['index.d.ts', '/** @public @beta */\nexport declare const x: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
-        Then('the extra release tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-extra-release-tag') }).toEqual({ reported: true })),
+        Then('the extra release tag is reported')((scope, expect) =>
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-extra-release-tag')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-extra-release-tag', entryPoint: '.', item: 'x', symbol: 'x' }])),
       ),
     )
 
@@ -117,7 +128,17 @@ Feature('Analysing a declaration surface for extractor messages')
           Effect.succeed(single([['index.d.ts', 'declare interface Helper { a: string }\nexport declare type Uses = Helper\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the forgotten helper is reported')((scope, expect) =>
-          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Helper'])),
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-forgotten-export')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'Uses', symbol: 'Helper' }])),
       ),
     )
 
@@ -127,7 +148,18 @@ Feature('Analysing a declaration surface for extractor messages')
         Given('a public alias naming an internal type')('declarations', () =>
           Effect.succeed(single([['index.d.ts', '/** @internal */\nexport declare type Hidden = string\n/** @public */\nexport declare type Shown = Hidden\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
-        Then('the incompatible tags are reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-incompatible-release-tags') }).toEqual({ reported: true })),
+        Then('the incompatible tags are reported')((scope, expect) =>
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-incompatible-release-tags')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-incompatible-release-tags', entryPoint: '.', item: 'Shown', symbol: 'Shown' }])),
       ),
     )
 
@@ -158,7 +190,18 @@ Feature('Analysing a declaration surface for extractor messages')
       Gherkin.Do.pipe(
         Given('an export with no release tag')('declarations', () => Effect.succeed(single([['index.d.ts', '/** A value. */\nexport declare const value: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
-        Then('the missing release tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-missing-release-tag') }).toEqual({ reported: true })),
+        Then('the missing release tag is reported')((scope, expect) =>
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-missing-release-tag')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'value', symbol: 'value' }])),
       ),
     )
 
@@ -188,7 +231,18 @@ Feature('Analysing a declaration surface for extractor messages')
         Given('an export documented with a bare @inheritDoc')('declarations', () =>
           Effect.succeed(single([['index.d.ts', '/** @inheritDoc */\nexport declare const inherited: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
-        Then('the missing inheritDoc base is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-inheritdoc-base') }).toEqual({ reported: true })),
+        Then('the missing inheritDoc base is reported')((scope, expect) =>
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-unresolved-inheritdoc-base')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-unresolved-inheritdoc-base', entryPoint: '.', item: 'inherited', symbol: 'inherited' }])),
       ),
     )
 
@@ -293,7 +347,18 @@ Feature('Analysing a declaration surface for extractor messages')
       Gherkin.Do.pipe(
         Given('an entry loaded from a .ts source file')('declarations', () => Effect.succeed(single([['index.ts', 'export declare const value: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
-        Then('the wrong input file type is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-wrong-input-file-type') }).toEqual({ reported: true })),
+        Then('the wrong input file type is reported')((scope, expect) =>
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-wrong-input-file-type')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-wrong-input-file-type', entryPoint: '.', item: '.', symbol: 'index.ts' }])),
       ),
     )
 
@@ -398,7 +463,17 @@ Feature('Analysing a declaration surface for extractor messages')
           Effect.succeed(single([['index.d.ts', 'declare class InternalBase {}\nexport declare class PublicChild extends InternalBase {}\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the base class is reported as forgotten')((scope, expect) =>
-          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['InternalBase'])),
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-forgotten-export')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'PublicChild', symbol: 'InternalBase' }])),
       ),
     )
 
@@ -466,7 +541,17 @@ Feature('Analysing a declaration surface for extractor messages')
           Effect.succeed(single([['index.d.ts', 'declare const Foo_base: number\nexport declare type Uses = Foo_base\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the message fires, so the name is never the test')((scope, expect) =>
-          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Foo_base'])),
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-forgotten-export')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'Uses', symbol: 'Foo_base' }])),
       ),
     )
 
@@ -546,7 +631,17 @@ Feature('Analysing a declaration surface for extractor messages')
           )),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the base is reported as forgotten')((scope, expect) =>
-          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Foo_base'])),
+          expect(
+            scope.messages
+              .filter((message) => message.messageId === 'ae-forgotten-export')
+              .map((message) => ({
+                category: message.category,
+                messageId: message.messageId,
+                entryPoint: message.entryPoint,
+                item: message.item,
+                symbol: message.symbol,
+              })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'takes', symbol: 'Foo_base' }])),
       ),
     )
 
