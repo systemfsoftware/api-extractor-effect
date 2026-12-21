@@ -469,4 +469,97 @@ Feature('Analysing a declaration surface for extractor messages')
           expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Foo_base'])),
       ),
     )
+
+    scenario(
+      'a heritage-only variable whose constructor type is named through a type alias draws no ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('a type alias to a construct signature used only as an unexported base')('declarations', () =>
+          Effect.succeed(
+            single([[
+              'index.d.ts',
+              'type BaseCtor = new (...args: any[]) => { x: string }\ndeclare const Foo_base: BaseCtor\nexport declare class Foo extends Foo_base {}\n',
+            ]]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('no forgotten export is reported for the base')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a heritage-only variable whose generic constructable interface has a construct signature draws no ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('a generic constructable interface used only by an unexported base variable')('declarations', () =>
+          Effect.succeed(
+            single([[
+              'index.d.ts',
+              'interface Ctor<T> { new (): T }\ndeclare const Foo_base: Ctor<{ x: string }>\nexport declare class Foo extends Foo_base {}\n',
+            ]]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('no forgotten export is reported for the base')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a heritage-only variable whose type is a local class constructor draws no ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('a local class whose constructor type is assigned to an unexported base')('declarations', () =>
+          Effect.succeed(
+            single([[
+              'index.d.ts',
+              'declare class Local { x: string }\ndeclare const Foo_base: typeof Local\nexport declare class Foo extends Foo_base {}\n',
+            ]]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('no forgotten export is reported for the base')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export')).toEqual([])),
+      ),
+    )
+
+    scenario(
+      'a heritage-only variable whose type is a local class instance draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('a local class instance type assigned to an unexported base that a public class extends')('declarations', () =>
+          Effect.succeed(
+            single([[
+              'index.d.ts',
+              'declare class Local { x: string }\ndeclare const Foo_base: Local\nexport declare class Foo extends Foo_base {}\n',
+            ]]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the base is reported as forgotten')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Foo_base'])),
+      ),
+    )
+
+    scenario(
+      'a heritage-only constructor-typed base also used as a parameter type draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('a public class extending an unexported constructor-typed base and a public function taking it')('declarations', () =>
+          Effect.succeed(
+            single([[
+              'index.d.ts',
+              'declare const Foo_base: new (...args: any[]) => { x: string }\nexport declare class Foo extends Foo_base {}\nexport declare function takes(value: Foo_base): void\n',
+            ]]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the base is reported as forgotten')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['Foo_base'])),
+      ),
+    )
+
+    scenario(
+      'a non-literal string constant used only as a computed key draws ae-forgotten-export',
+      Gherkin.Do.pipe(
+        Given('an exported interface whose only computed key is an unexported string constant')('declarations', () =>
+          Effect.succeed(
+            single([['index.d.ts', 'declare const TypeId: string\nexport interface X { [TypeId]: string }\n']]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the TypeId is reported as forgotten')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-forgotten-export').map((message) => message.symbol)).toEqual(['TypeId'])),
+      ),
+    )
   })

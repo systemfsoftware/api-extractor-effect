@@ -5,6 +5,7 @@ import type { ApiModel } from '../model/api-model.schema.js'
 import { analyseWith } from '../front-end/analyse.js'
 import { messageRoutingOf, reportWarnings } from '../front-end/message-reporting.js'
 import type { CompilerEmitterId, IsolatedEmitterId } from '../front-end/declaration-emitter.service.js'
+import type { DeclarationTypeProbeId } from '../front-end/declaration-type-probe.js'
 import { DeclarationParser, type DeclarationParserId } from '../front-end/declaration-parser.service.js'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from '../front-end/front-end-error.schema.js'
 import type { ExtractionSpec } from '../input/extraction-input.service.js'
@@ -19,7 +20,7 @@ import { ReportOutcomeCommand, type ReportOutcome, reportOutcomeFor } from './re
 
 export type SurfaceError = CompilerRejected | CompilerUnavailable | NotIsolated | UnsupportedDeclaration | RollupRejected | PlatformError
 
-export type SurfaceServices = FileSystem.FileSystem | Path.Path | IsolatedEmitterId | CompilerEmitterId | DeclarationParserId | RollupBundlerId
+export type SurfaceServices = FileSystem.FileSystem | Path.Path | IsolatedEmitterId | CompilerEmitterId | DeclarationParserId | DeclarationTypeProbeId | RollupBundlerId
 
 const committedTextOf = (file: string) =>
   Effect.gen(function* () {

@@ -6,6 +6,7 @@ import { modelOfGraph } from './build-model.js'
 import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
 import type { DeclarationParserId } from './declaration-parser.service.js'
 import { declarationGraph } from './declaration-graph.js'
+import type { DeclarationTypeProbeId } from './declaration-type-probe.js'
 import type { Declarations, PackageSource } from './declarations.schema.js'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.js'
 import { messagesOfGraphWith } from './resolve-messages.js'
@@ -59,14 +60,14 @@ const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, mainEntryPoi
 
 export const analyseWith =
   (options: AnalyseOptions) =>
-  (source: PackageSource): Effect.Effect<Analysis, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, IsolatedEmitterId | CompilerEmitterId | DeclarationParserId> =>
+  (source: PackageSource): Effect.Effect<Analysis, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, IsolatedEmitterId | CompilerEmitterId | DeclarationParserId | DeclarationTypeProbeId> =>
   Effect.gen(function* () {
     const { route, declarations } = yield* routed(source)
     const graph = yield* declarationGraph(declarations)
     const analysis: Analysis = {
       route,
       model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration, enumMemberOrder: options.enumMemberOrder }),
-      messages: [...compilerMessagesOf(declarations), ...(yield* messagesOfGraphWith(options)(graph))],
+      messages: [...compilerMessagesOf(declarations), ...(yield* messagesOfGraphWith({ ...options, probeSource: source })(graph))],
       declarations,
     }
     return analysis

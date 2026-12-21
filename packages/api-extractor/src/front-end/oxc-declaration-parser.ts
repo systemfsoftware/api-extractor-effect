@@ -1,8 +1,9 @@
 import { Array as Arr, Effect, Layer } from 'effect'
 import { DeclarationParser, type DeclarationParserId } from './declaration-parser.service.js'
+import { layer as declarationTypeProbeLayer, type DeclarationTypeProbeId } from './declaration-type-probe.js'
 import { refuse } from './declaration-graph.js'
 
-export const layer: Layer.Layer<DeclarationParserId> = Layer.effect(
+const parserLayer: Layer.Layer<DeclarationParserId> = Layer.effect(
   DeclarationParser,
   Effect.gen(function* () {
     const oxc = yield* Effect.promise(() => import('oxc-parser'))
@@ -21,3 +22,5 @@ export const layer: Layer.Layer<DeclarationParserId> = Layer.effect(
     }
   }),
 )
+
+export const layer: Layer.Layer<DeclarationParserId | DeclarationTypeProbeId> = Layer.merge(parserLayer, declarationTypeProbeLayer)

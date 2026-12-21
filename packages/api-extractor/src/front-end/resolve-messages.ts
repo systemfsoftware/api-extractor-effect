@@ -4,14 +4,12 @@ import {
   type Class,
   type Comment,
   type Declaration as DeclarationNode,
-  type TSType,
   type VariableDeclarator,
   type Expression,
   type ClassElement,
   type PropertyDefinition,
   type PropertyKey,
   type TSSignature,
-  type TSTypeAnnotation,
   type TSEnumDeclaration,
   type TSInterfaceDeclaration,
   type Statement,
@@ -36,6 +34,13 @@ import { typeParameterNames } from './canonical-type-text.js'
 import type { Declared, Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.js'
 import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveFile, resolveName } from './declaration-graph.js'
 import { DeclarationParser, type DeclarationParserShape } from './declaration-parser.service.js'
+import type { DeclarationTypeProbeResult } from './typescript-program.handle.js'
+import {
+  DeclarationTypeProbe,
+  type DeclarationProbeSource,
+  type DeclarationTypeProbeId,
+  type DeclarationTypeProbeSession,
+} from './declaration-type-probe.js'
 import type { Declarations } from './declarations.schema.js'
 import { docCommentIssuesOf, linksOf } from './doc-comment.js'
 import type { UnsupportedDeclaration } from './front-end-error.schema.js'
@@ -345,10 +350,11 @@ const scansOf = (graph: DeclarationGraph): Effect.Effect<HashMap.HashMap<string,
 type Resolution = {
   readonly graph: DeclarationGraph
   readonly scans: HashMap.HashMap<string, ReferenceScan>
+  readonly probe: DeclarationTypeProbeSession
 }
 
-const resolutionOf = (graph: DeclarationGraph): Effect.Effect<Resolution, never, DeclarationParser> =>
-  Effect.map(scansOf(graph), (scans) => ({ graph, scans }))
+const resolutionOf = (graph: DeclarationGraph, probe: DeclarationTypeProbeSession): Effect.Effect<Resolution, never, DeclarationParser> =>
+  Effect.map(scansOf(graph), (scans) => ({ graph, scans, probe }))
 
 const scanFor = (resolution: Resolution, file: string): ReferenceScan =>
   Option.getOrElse(HashMap.get(resolution.scans, file), () => EMPTY_SCAN)
@@ -368,49 +374,6 @@ const referencesWithin = (scan: ReferenceScan, scope: FileScope, declaration: De
 
 const referenceNames = (scan: ReferenceScan, scope: FileScope, declaration: Declaration): ReadonlyArray<string> =>
   Arr.map(referencesWithin(scan, scope, declaration), (reference) => reference.name)
-
-const hasConstructSignature = (members: ReadonlyArray<{ readonly type: string }>): boolean =>
-  members.some((member) => member.type === 'TSConstructSignatureDeclaration')
-
-const constructorTyped = (type: TSType): boolean =>
-  Match.value(type).pipe(
-    Match.when({ type: 'TSConstructorType' }, () => true),
-    Match.when({ type: 'TSTypeLiteral' }, (literal) => hasConstructSignature(literal.members)),
-    Match.orElse(() => false),
-  )
-
-const constructorTypedVariableDeclared = (declared: Declared): boolean =>
-  Match.value(declared).pipe(
-    Match.when({ kind: 'variable' }, (variable) => variable.constant && Option.exists(declaratorTypeOf(variable.node), constructorTyped)),
-    Match.orElse(() => false),
-  )
-
-const isUniqueSymbolType = (node: TSType): boolean =>
-  Match.value(node).pipe(
-    Match.when({ type: 'TSTypeOperator', operator: 'unique' }, (operator) => operator.typeAnnotation.type === 'TSSymbolKeyword'),
-    Match.orElse(() => false),
-  )
-
-const isStringLiteralType = (node: TSType): boolean =>
-  Match.value(node).pipe(
-    Match.when({ type: 'TSLiteralType' }, (literal) => literal.literal.type === 'Literal' && typeof literal.literal.value === 'string'),
-    Match.orElse(() => false),
-  )
-
-const annotationOfDeclarator = (declarator: VariableDeclarator): Option.Option<TSTypeAnnotation> =>
-  declarator.id.type === 'Identifier' ? Option.fromNullishOr(declarator.id.typeAnnotation) : Option.none()
-
-const declaratorTypeOf = (declarator: VariableDeclarator): Option.Option<TSType> =>
-  Option.map(annotationOfDeclarator(declarator), (annotation) => annotation.typeAnnotation)
-
-const keyShapedVariable = (declarator: VariableDeclarator): boolean =>
-  Option.exists(declaratorTypeOf(declarator), (type) => isUniqueSymbolType(type) || isStringLiteralType(type))
-
-const keyShapedDeclared = (declared: Declared): boolean =>
-  Match.value(declared).pipe(
-    Match.when({ kind: 'variable' }, (variable) => keyShapedVariable(variable.node)),
-    Match.orElse(() => false),
-  )
 
 const heritageOnly = (kinds: ReadonlyArray<ReferenceKind>): boolean => kinds.length > 0 && Arr.every(kinds, (kind) => kind === 'heritage')
 
@@ -538,17 +501,74 @@ const referencedDeclarationsOf = (graph: DeclarationGraph, symbol: Extract<Resol
     () => [],
   )
 
-const heritageExempt = (kinds: ReadonlyArray<ReferenceKind>) => (declared: Declared): boolean =>
-  constructorTypedVariableDeclared(declared) && heritageOnly(kinds)
+const declarationNamePosition = (scope: FileScope, declaration: Declaration): number => {
+  const at = scope.text.indexOf(declaration.declared.name, declaration.statementStart)
+  return at >= 0 ? at : declaration.statementStart
+}
 
-const keyExempt = (kinds: ReadonlyArray<ReferenceKind>) => (declared: Declared): boolean => keyShapedDeclared(declared) && computedOnly(kinds)
+const variableOf = (declaration: Declaration): Option.Option<Extract<Declared, { kind: 'variable' }>> =>
+  declaration.declared.kind === 'variable' ? Option.some(declaration.declared) : Option.none()
 
-const exemptFor = (kinds: ReadonlyArray<ReferenceKind>) => (declared: Declaration): boolean =>
-  heritageExempt(kinds)(declared.declared) || keyExempt(kinds)(declared.declared)
+const constructableUseOf = (variable: Extract<Declared, { kind: 'variable' }>, kinds: ReadonlyArray<ReferenceKind>): boolean =>
+  heritageOnly(kinds) && variable.constant
 
-const forgottenExempt = (resolution: Resolution, item: ExportedItem, name: string, symbol: Extract<ResolvedSymbol, { kind: 'local' }>): boolean => {
+const constructableMatch = (use: boolean, result: DeclarationTypeProbeResult): boolean => use && result.constructable
+const keyMatch = (use: boolean, result: DeclarationTypeProbeResult): boolean => use && result.keyShaped
+const resultMatches = (constructableUse: boolean, keyUse: boolean, result: DeclarationTypeProbeResult): boolean =>
+  constructableMatch(constructableUse, result) || keyMatch(keyUse, result)
+const probeExempt = (constructableUse: boolean, keyUse: boolean, result: DeclarationTypeProbeResult | undefined): boolean =>
+  result !== undefined && resultMatches(constructableUse, keyUse, result)
+
+const probeDeclaration = (
+  resolution: Resolution,
+  symbol: Extract<ResolvedSymbol, { kind: 'local' }>,
+  declaration: Declaration,
+  constructableUse: boolean,
+  keyUse: boolean,
+): Effect.Effect<boolean, never> =>
+  Option.match(HashMap.get(resolution.graph.files, symbol.file), {
+    onNone: () => Effect.succeed(false),
+    onSome: (scope) =>
+      Effect.map(resolution.probe.classify(symbol.file, declarationNamePosition(scope, declaration)), (result) =>
+        probeExempt(constructableUse, keyUse, result)),
+  })
+
+const useAnyExemption = (constructableUse: boolean, keyUse: boolean): boolean => constructableUse || keyUse
+
+const exemptionOf = (
+  resolution: Resolution,
+  symbol: Extract<ResolvedSymbol, { kind: 'local' }>,
+  declaration: Declaration,
+  constructableUse: boolean,
+  keyUse: boolean,
+): Effect.Effect<boolean, never> =>
+  useAnyExemption(constructableUse, keyUse)
+    ? probeDeclaration(resolution, symbol, declaration, constructableUse, keyUse)
+    : Effect.succeed(false)
+
+const exemptForVariable = (
+  resolution: Resolution,
+  symbol: Extract<ResolvedSymbol, { kind: 'local' }>,
+  declaration: Declaration,
+  kinds: ReadonlyArray<ReferenceKind>,
+  variable: Extract<Declared, { kind: 'variable' }>,
+): Effect.Effect<boolean, never> =>
+  exemptionOf(resolution, symbol, declaration, constructableUseOf(variable, kinds), computedOnly(kinds))
+
+const declarationExempt = (resolution: Resolution, symbol: Extract<ResolvedSymbol, { kind: 'local' }>, declaration: Declaration, kinds: ReadonlyArray<ReferenceKind>): Effect.Effect<boolean, never> =>
+  Option.match(variableOf(declaration), {
+    onNone: () => Effect.succeed(false),
+    onSome: (variable) => exemptForVariable(resolution, symbol, declaration, kinds, variable),
+  })
+
+const forgottenExempt = (resolution: Resolution, item: ExportedItem, name: string, symbol: Extract<ResolvedSymbol, { kind: 'local' }>): Effect.Effect<boolean, never> => {
   const declarations = referencedDeclarationsOf(resolution.graph, symbol)
-  return declarations.length > 0 && Arr.every(declarations, exemptFor(referenceKindsAcross(resolution, item, name)))
+  if (declarations.length === 0) return Effect.succeed(false)
+  const kinds = referenceKindsAcross(resolution, item, name)
+  return Effect.map(
+    Effect.forEach(declarations, (declaration) => declarationExempt(resolution, symbol, declaration, kinds), { concurrency: 1 }),
+    (results) => results.every(Boolean),
+  )
 }
 
 const localMessages = (
@@ -559,11 +579,12 @@ const localMessages = (
   declaration: Declaration,
   name: string,
   symbol: Extract<ResolvedSymbol, { kind: 'local' }>,
-): ReadonlyArray<AnalysisMessage> =>
+): Effect.Effect<ReadonlyArray<AnalysisMessage>, never> =>
   Option.match(HashMap.get(consumable, itemKey(symbol.file, symbol.name)), {
     onNone: () =>
-      forgottenExempt(resolution, item, name, symbol) ? [] : [analysisMessage('ae-forgotten-export', entry.exportPath, item.namePath, symbol.name)],
-    onSome: (referenced) => incompatibleMessages(resolution.graph, entry, item, declaration, referenced),
+      Effect.map(forgottenExempt(resolution, item, name, symbol), (exempt) =>
+        exempt ? [] : [analysisMessage('ae-forgotten-export', entry.exportPath, item.namePath, symbol.name)]),
+    onSome: (referenced) => Effect.succeed(incompatibleMessages(resolution.graph, entry, item, declaration, referenced)),
   })
 
 const resolvedNameMessages = (
@@ -574,10 +595,10 @@ const resolvedNameMessages = (
   declaration: Declaration,
   name: string,
   symbol: ResolvedSymbol,
-): ReadonlyArray<AnalysisMessage> =>
+): Effect.Effect<ReadonlyArray<AnalysisMessage>, never> =>
   Match.value(symbol).pipe(
     Match.when({ kind: 'local' }, (local) => localMessages(resolution, entry, consumable, item, declaration, name, local)),
-    Match.orElse(() => []),
+    Match.orElse(() => Effect.succeed([])),
   )
 
 const nameMessages = (
@@ -587,9 +608,9 @@ const nameMessages = (
   item: ExportedItem,
   declaration: Declaration,
   name: string,
-): ReadonlyArray<AnalysisMessage> =>
+): Effect.Effect<ReadonlyArray<AnalysisMessage>, never> =>
   Option.match(resolveName(resolution.graph, item.file, name), {
-    onNone: () => [],
+    onNone: () => Effect.succeed([]),
     onSome: (symbol) => resolvedNameMessages(resolution, entry, consumable, item, declaration, name, symbol),
   })
 
@@ -599,12 +620,18 @@ const declarationMessages = (
   consumable: HashMap.HashMap<string, ExportedItem>,
   item: ExportedItem,
   declaration: Declaration,
-): ReadonlyArray<AnalysisMessage> =>
+): Effect.Effect<ReadonlyArray<AnalysisMessage>, never> =>
   Option.match(HashMap.get(resolution.graph.files, item.file), {
-    onNone: () => [],
+    onNone: () => Effect.succeed([]),
     onSome: (scope) =>
-      Arr.flatMap(referenceNames(scanFor(resolution, item.file), scope, declaration), (name) =>
-        nameMessages(resolution, entry, consumable, item, declaration, name)),
+      Effect.map(
+        Effect.forEach(
+          referenceNames(scanFor(resolution, item.file), scope, declaration),
+          (name) => nameMessages(resolution, entry, consumable, item, declaration, name),
+          { concurrency: 1 },
+        ),
+        (parts) => parts.flat(),
+      ),
   })
 
 const referenceMessages = (
@@ -612,10 +639,18 @@ const referenceMessages = (
   entry: EntryDeclaration,
   consumable: HashMap.HashMap<string, ExportedItem>,
   item: ExportedItem,
-): ReadonlyArray<AnalysisMessage> =>
-  Arr.flatMap(item.declarations, (declaration) => declarationMessages(resolution, entry, consumable, item, declaration))
+): Effect.Effect<ReadonlyArray<AnalysisMessage>, never> =>
+  Effect.map(
+    Effect.forEach(item.declarations, (declaration) => declarationMessages(resolution, entry, consumable, item, declaration), { concurrency: 1 }),
+    (parts) => parts.flat(),
+  )
 
-type MessageOptions = { readonly apiReport: boolean; readonly mainEntryPointFilePath?: string; readonly tsdocConfiguration?: TSDocConfiguration }
+type MessageOptions = {
+  readonly apiReport: boolean
+  readonly mainEntryPointFilePath?: string
+  readonly tsdocConfiguration?: TSDocConfiguration
+  readonly probeSource?: DeclarationProbeSource
+}
 
 const DEFAULT_OPTIONS: MessageOptions = { apiReport: false, mainEntryPointFilePath: '' }
 
@@ -1055,6 +1090,8 @@ const offsetPositionOf = (text: string, offset: number): { readonly line: number
   return { line: before.split('\n').length, column: before.length - lastNewline }
 }
 
+const tsdocMessageIdOf = (messageId: string): TSDocMessageId => `tsdoc-${messageId.replace(/^tsdoc-/, '')}`
+
 const tsdocMessages = (options: MessageOptions, graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
   itemDocSitesOf(graph, item).flatMap((site) => {
     const fileText = Option.getOrElse(Option.map(HashMap.get(graph.files, site.file), (scope) => scope.text), () => '')
@@ -1062,7 +1099,7 @@ const tsdocMessages = (options: MessageOptions, graph: DeclarationGraph, entry: 
       const position = offsetPositionOf(fileText, site.start + issue.pos)
       return {
         category: 'TSDoc' as const,
-        messageId: issue.messageId as TSDocMessageId,
+        messageId: tsdocMessageIdOf(issue.messageId),
         text: issue.text,
         entryPoint: entry.exportPath,
         item: site.path,
@@ -1139,30 +1176,35 @@ const itemMessages = (
   entry: EntryDeclaration,
   consumable: HashMap.HashMap<string, ExportedItem>,
   item: ExportedItem,
-): ReadonlyArray<AnalysisMessage> => {
+): Effect.Effect<ReadonlyArray<AnalysisMessage>, never> => {
   const tags = effectiveTagsOf(resolution.graph, item)
   const maxTag = maxTagOf(tags)
-  return [
+  return Effect.map(referenceMessages(resolution, entry, consumable, item), (references) => [
     ...missingTagMessages(resolution.graph, entry, item),
     ...underscoreMessages(maxTag, entry, item),
     ...mixedMessages(entry, item, maxTag, tags),
-    ...referenceMessages(resolution, entry, consumable, item),
+    ...references,
     ...documentationMessages(options)(resolution.graph, entry, item),
-  ]
+  ])
 }
 
-const entryMessages = (options: MessageOptions) => (resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => {
+const entryMessages = (options: MessageOptions) => (resolution: Resolution, entry: EntryDeclaration): Effect.Effect<ReadonlyArray<AnalysisMessage>, never> => {
   const consumable = mergeByKey(itemList(resolution.graph, entry.declarationFile))
-  return [
-    ...consumable.pipe(HashMap.values, Arr.fromIterable, Arr.flatMap((item) => itemMessages(options, resolution, entry, consumable, item))),
-    ...fileMessages(options, resolution, entry),
-  ]
+  return Effect.map(
+    Effect.forEach(
+      consumable.pipe(HashMap.values, Arr.fromIterable),
+      (item) => itemMessages(options, resolution, entry, consumable, item),
+      { concurrency: 1 },
+    ),
+    (parts) => [...parts.flat(), ...fileMessages(options, resolution, entry)],
+  )
 }
 
 const messageText = (message: AnalysisMessage): string => (message.category === 'Extractor' ? '' : message.text)
 
+const sourceOrEmpty = (sourceFile: string | undefined): string => sourceFile ?? ''
 const messageSource = (message: AnalysisMessage): string =>
-  message.category === 'Extractor' ? '' : (message.sourceFile ?? '')
+  message.category === 'Extractor' ? '' : sourceOrEmpty(message.sourceFile)
 
 const messageLine = (message: AnalysisMessage): string => (message.category === 'TSDoc' ? String(message.line) : '')
 
@@ -1191,18 +1233,30 @@ const analysisMessageOrder: Order.Order<AnalysisMessage> = Order.combineAll([
   Order.mapInput(Order.String, (message: AnalysisMessage) => message.symbol),
 ])
 
-const messagesFor = (graph: DeclarationGraph, options: MessageOptions): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser> =>
-  Effect.map(resolutionOf(graph), (resolution) =>
-    Arr.sort(deduped(Arr.flatMap(graph.entryPoints, (entry) => entryMessages(options)(resolution, entry))), analysisMessageOrder))
+const messagesFor = (graph: DeclarationGraph, options: MessageOptions): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser | DeclarationTypeProbeId> =>
+  Effect.gen(function* () {
+    const probe = yield* DeclarationTypeProbe
+    return yield* probe.withProbe(graph, options.probeSource, (session) =>
+      Effect.gen(function* () {
+        const resolution = yield* resolutionOf(graph, session)
+        const entries = yield* Effect.forEach(
+          graph.entryPoints,
+          (entry) => entryMessages(options)(resolution, entry),
+          { concurrency: 1 },
+        )
+        return Arr.sort(deduped(entries.flat()), analysisMessageOrder)
+      }),
+    )
+  })
 
-export const messagesOfGraphWith = (options: MessageOptions): ((graph: DeclarationGraph) => Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser>) =>
+export const messagesOfGraphWith = (options: MessageOptions): ((graph: DeclarationGraph) => Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser | DeclarationTypeProbeId>) =>
   (graph) => messagesFor(graph, options)
 
-export const messagesOfGraph = (graph: DeclarationGraph): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser> =>
+export const messagesOfGraph = (graph: DeclarationGraph): Effect.Effect<ReadonlyArray<AnalysisMessage>, never, DeclarationParser | DeclarationTypeProbeId> =>
   messagesFor(graph, DEFAULT_OPTIONS)
 
-export const resolveMessagesWith = (options: MessageOptions): ((declarations: Declarations) => Effect.Effect<ReadonlyArray<AnalysisMessage>, UnsupportedDeclaration, DeclarationParser>) =>
+export const resolveMessagesWith = (options: MessageOptions): ((declarations: Declarations) => Effect.Effect<ReadonlyArray<AnalysisMessage>, UnsupportedDeclaration, DeclarationParser | DeclarationTypeProbeId>) =>
   (declarations) => Effect.flatMap(declarationGraph(declarations), (graph) => messagesFor(graph, options))
 
-export const resolveMessages = (declarations: Declarations): Effect.Effect<ReadonlyArray<AnalysisMessage>, UnsupportedDeclaration, DeclarationParser> =>
+export const resolveMessages = (declarations: Declarations): Effect.Effect<ReadonlyArray<AnalysisMessage>, UnsupportedDeclaration, DeclarationParser | DeclarationTypeProbeId> =>
   Effect.flatMap(declarationGraph(declarations), (graph) => messagesFor(graph, DEFAULT_OPTIONS))

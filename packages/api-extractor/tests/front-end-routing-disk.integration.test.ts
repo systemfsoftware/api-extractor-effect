@@ -12,6 +12,8 @@ const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compiler
 
 const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
+const effectHelpersRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/effect-helpers', import.meta.url)), (root) => path.resolve(root)))
+
 const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
 
 const typeIncorrectFallbackRoot = Effect.gen(function* () {
@@ -92,6 +94,32 @@ Feature('A package is routed to the front-end its declarations allow')
             ),
           ).toEqual([{ tag: 'Reported', code: 2322, file: 'src/mod.ts' }])
         ),
+      ),
+    )
+
+    scenario(
+      'both declaration routes agree on the checker-backed forgotten-export decisions for constructor and literal helpers',
+      Gherkin.Do.pipe(
+        Given('a package with constructable helpers, a literal key and a non-literal key')('source', () =>
+          Effect.flatMap(effectHelpersRoot, (root) => FrontEnd.readPackage({ packageRoot: root }))),
+        When('both emitters emit and the surfaces are resolved')('decisions', (scope) =>
+          Effect.gen(function* () {
+            const fast = yield* Effect.flatMap(FrontEnd.IsolatedEmitter, (emitter) => emitter.emit(scope.source))
+            const compiled = yield* Effect.flatMap(FrontEnd.CompilerEmitter, (emitter) => emitter.emit(scope.source))
+            const forgottenOf = (declarations: FrontEnd.Declarations) =>
+              Effect.map(FrontEnd.resolveMessages(declarations), (messages) =>
+                messages.filter((message) => message.messageId === 'ae-forgotten-export').map((message) => message.symbol).sort(),
+              )
+            return {
+              fast: yield* forgottenOf(fast),
+              compiled: yield* forgottenOf(compiled),
+            }
+          })),
+        Then('both routes report the non-exempt helpers and no checker-exempt helper')((scope, expect) =>
+          expect(scope.decisions).toEqual({
+            fast: ['Foo_base', 'NonKey'],
+            compiled: ['Foo_base', 'NonKey'],
+          })),
       ),
     )
 
