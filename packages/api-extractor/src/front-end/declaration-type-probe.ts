@@ -1,4 +1,4 @@
-import { Context, DateTime, Effect, HashMap, HashSet, Layer, Option, Ref, Scope, Semaphore } from 'effect'
+import { Context, DateTime, Effect, Exit, HashMap, HashSet, Layer, Option, Ref, Scope, Semaphore } from 'effect'
 import type { RawCompilerOptions } from 'typescript/async'
 import type { FileSystemCallbacks } from 'typescript/fs'
 import type { DeclarationGraph } from './declaration-graph.js'
@@ -200,10 +200,14 @@ const optionsOf = (program: ProgramHandle, source: DeclarationProbeSource | unde
         mergedOptionsOf(program.defaultDeclarationOptions, configured, skipLibCheckOptionsOf(source)),
       )
 
-const sessionOf = (opened: OpenedProgram, absolutePaths: HashMap.HashMap<string, string>, baseDir: string): DeclarationTypeProbeSession => ({
+const sessionOf = (
+  openedOf: Effect.Effect<OpenedProgram, CompilerUnavailable>,
+  absolutePaths: HashMap.HashMap<string, string>,
+  baseDir: string,
+): DeclarationTypeProbeSession => ({
   classify: (file, position) => {
     const absolute = Option.getOrElse(HashMap.get(absolutePaths, file), () => resolvePath(baseDir, file))
-    return opened.declarationTypeAt(absolute, position)
+    return Effect.flatMap(openedOf, (opened) => opened.declarationTypeAt(absolute, position))
   },
 })
 
@@ -238,19 +242,33 @@ export const layer: Layer.Layer<DeclarationTypeProbeId> = Layer.effect(
         Effect.gen(function* () {
           const baseDir = baseDirOf(source)
           overlay = overlayOf(graph, source)
+          const runScope = yield* Scope.make()
           const run = Effect.gen(function* () {
-            const program = yield* handleOf
-            const options = yield* optionsOf(program, source)
-            return yield* Effect.scoped(
-              Effect.gen(function* () {
-                const opened = yield* program.open({ options, rootFiles: [...HashMap.keys(overlay.files)] })
-                return yield* use(sessionOf(opened, overlay.absolutePaths, baseDir))
-              }),
-            )
+            const cached = yield* Ref.make<Option.Option<OpenedProgram>>(Option.none())
+            const openedOf = Effect.gen(function* () {
+              const existing = yield* Ref.get(cached)
+              return yield* Option.match(existing, {
+                onSome: Effect.succeed,
+                onNone: () =>
+                  Effect.gen(function* () {
+                    const program = yield* handleOf
+                    const options = yield* optionsOf(program, source)
+                    const opened = yield* Effect.provideService(
+                      program.open({ options, rootFiles: [...HashMap.keys(overlay.files)] }),
+                      Scope.Scope,
+                      runScope,
+                    )
+                    yield* Ref.set(cached, Option.some(opened))
+                    return opened
+                  }),
+              })
+            })
+            return yield* use(sessionOf(openedOf, overlay.absolutePaths, baseDir))
           })
           return yield* Effect.ensuring(
             run,
-            Effect.sync(() => {
+            Effect.gen(function* () {
+              yield* Effect.ignoreCause(Scope.close(runScope, Exit.void))
               overlay = emptyOverlay()
             }),
           )
