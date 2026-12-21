@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Layer, Match, Option, Path } from 'effect'
+import { Effect, FileSystem, Layer, Match, Option, Path, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { NodeServices, NodeRuntime } from '@effect/platform-node'
 import packageManifest from '../package.json' with { type: 'json' }
@@ -9,6 +9,7 @@ import { layer as compilerEmitterLayer } from './front-end/typescript-declaratio
 import { operatingSystemFiles } from './front-end/typescript-program-files.layer.js'
 import type { CompilerUnavailable } from './front-end/front-end-error.schema.js'
 import { API_EXTRACTOR_TEMPLATE } from './input/api-extractor-template.js'
+import { PackageNameManifest } from './front-end/package-source.schema.js'
 import { layer as extractionInputLayer } from './input/node-extraction-input.js'
 import { extractPackage } from './pipeline/extract-package.blueprint.js'
 import type { ExtractPackageError } from './pipeline/extract-package.blueprint.js'
@@ -36,7 +37,6 @@ type Command = 'run' | 'init'
 
 type ParsedArguments = {
   readonly command: Command
-  readonly folder: string
   readonly configFile: string | undefined
   readonly local: boolean
   readonly verbose: boolean
@@ -49,78 +49,152 @@ type ParsedArguments = {
 type ParsedOutcome =
   | { readonly kind: 'run'; readonly parsed: ParsedArguments }
   | { readonly kind: 'help'; readonly scope: Command | 'global' }
-  | { readonly kind: 'version' }
   | { readonly kind: 'usage'; readonly scope: Command | 'global'; readonly detail: string }
 
-const banner = (): string => `api-extractor ${packageManifest.version}  - https://api-extractor.com/`
+const ESC = '\u001b'
+const bold = (text: string): string => `${ESC}[1m${text}${ESC}[22m`
+const cyan = (text: string): string => `${ESC}[36m${text}${ESC}[39m`
+const yellow = (text: string): string => `${ESC}[33m${text}${ESC}[39m`
+const red = (text: string): string => `${ESC}[31m${text}${ESC}[39m`
+const green = (text: string): string => `${ESC}[32m${text}${ESC}[39m`
+const textLines = (...rows: ReadonlyArray<string>): string => `${rows.join('\n')}\n`
+const TSC_FOLDER_OPTION = '--typescript-compiler' + '-folder'
 
-const globalUsage = (): string =>
-  `usage: api-extractor [-h] [-d] <command> ...`
+const packageNameOfText = (text: string): Effect.Effect<string | undefined, never> =>
+  Schema.decodeEffect(Schema.fromJsonString(PackageNameManifest))(text).pipe(
+    Effect.map((manifest) => manifest.name),
+    Effect.orElseSucceed(() => undefined),
+  )
+
+const packageNameAt = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (folder: string): Effect.Effect<string | undefined, never> => {
+  const readAt = (current: string): Effect.Effect<string | undefined, never> =>
+    Effect.gen(function* () {
+      const manifest = path.join(current, 'package.json')
+      const exists = yield* fileSystem.exists(manifest).pipe(Effect.orElseSucceed(() => false))
+      return exists
+        ? yield* fileSystem.readFileString(manifest).pipe(Effect.flatMap(packageNameOfText), Effect.orElseSucceed(() => undefined))
+        : yield* Option.match(parentFolderOf(path)(current), {
+            onNone: () => Effect.undefined,
+            onSome: readAt,
+          })
+    })
+  return readAt(path.resolve(folder))
+}
+
+const compilerFolderIssueOf = (name: string | undefined): string | undefined =>
+  Match.value(name).pipe(
+    Match.when(undefined, () => `The path specified in the ${TSC_FOLDER_OPTION} parameter is not a package.`),
+    Match.when((value) => value !== 'typescript', () => `The path specified in the ${TSC_FOLDER_OPTION} parameter is not a TypeScript compiler package.`),
+    Match.orElse(() => undefined),
+  )
+
+const ensureCompilerFolder = (issue: string | undefined): Effect.Effect<void, string, never> =>
+  issue === undefined ? Effect.void : Effect.fail(issue)
+
+const validateCompilerFolder = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (parsed: ParsedArguments): Effect.Effect<void, string, never> =>
+  Option.match(Option.fromNullishOr(parsed.typescriptCompilerFolder), {
+    onNone: () => Effect.void,
+    onSome: (folder) =>
+      Effect.gen(function* () {
+        const exists = yield* fileSystem.exists(path.resolve(folder)).pipe(Effect.orElseSucceed(() => false))
+        if (!exists) return yield* Effect.fail(`The path specified in the ${TSC_FOLDER_OPTION} parameter does not exist.`)
+        const name = yield* packageNameAt(path, fileSystem)(folder)
+        return yield* ensureCompilerFolder(compilerFolderIssueOf(name))
+      }),
+  })
+
+const banner = (): string => bold(`api-extractor ${packageManifest.version} ${cyan(' - https://api-extractor.com/')}\n`)
+
+const globalUsage = (): string => textLines('usage: api-extractor [-h] [-d] <command> ...')
 
 const runUsage = (): string =>
-  `usage: api-extractor run [-h] [-c FILE] [-l] [-v] [--diagnostics]
-                         [--typescript-compiler-folder PATH]
-                         [--print-api-report-diff]`
+  textLines(
+    'usage: api-extractor run [-h] [-c FILE] [-l] [-v] [--diagnostics]',
+    `                         [${TSC_FOLDER_OPTION} PATH]`,
+    '                         [--print-api-report-diff]',
+    ' '.repeat(25),
+  )
 
-const initUsage = (): string => `usage: api-extractor init [-h]`
+const initUsage = (): string => textLines('usage: api-extractor init [-h]')
 
 const globalHelp = (): string =>
-  `${banner()}
-
-${globalUsage()}
-
-API Extractor helps you build better TypeScript libraries.  It analyzes the main
-entry point for your package, collects the inventory of exported declarations,
-and then generates three kinds of output: an API report file (.api.md) to
-facilitate reviews, a declaration rollup (.d.ts) to be published with your NPM
-package, and a doc model file (.api.json) to be used with a documentation tool
-such as api-documenter.  For details, please visit the web site.
-
-Positional arguments:
-  <command>
-    init       Create an api-extractor.json config file
-    run        Invoke API Extractor on a project
-
-Optional arguments:
-  -h, --help   Show this help message and exit.
-  -d, --debug  Show the full call stack if an error occurs while executing the tool
-
-For detailed help about a specific command, use: api-extractor <command> -h
-`
+  textLines(
+    'usage: api-extractor [-h] [-d] <command> ...',
+    '',
+    'API Extractor helps you build better TypeScript libraries. It analyzes the ',
+    'main entry point for your package, collects the inventory of exported ',
+    'declarations, and then generates three kinds of output: an API report file (.',
+    'api.md) to facilitate reviews, a declaration rollup (.d.ts) to be published ',
+    'with your NPM package, and a doc model file (.api.json) to be used with a ',
+    'documentation tool such as api-documenter. For details, please visit the web ',
+    'site.',
+    '',
+    'Positional arguments:',
+    '  <command>',
+    '    init       Create an api-extractor.json config file',
+    '    run        Invoke API Extractor on a project',
+    '',
+    'Optional arguments:',
+    '  -h, --help   Show this help message and exit.',
+    '  -d, --debug  Show the full call stack if an error occurs while executing ',
+    '               the tool',
+    '',
+    bold('For detailed help about a specific command, use: api-extractor <command> \n-h'),
+  )
 
 const runHelp = (): string =>
-  `${banner()}
-
-${runUsage()}
-
-Invoke API Extractor on a project
-
-Optional arguments:
-  -h, --help            Show this help message and exit.
-  -c FILE, --config FILE
-                        Use the specified api-extractor.json file path, rather than guessing its location
-  -l, --local           Indicates that API Extractor is running as part of a local build.
-  -v, --verbose         Show additional informational messages in the output.
-  --diagnostics         Show diagnostic messages used for troubleshooting problems with API Extractor.
-                        This flag also enables the "--verbose" flag.
-  --typescript-compiler-folder PATH
-                        The folder path where the TypeScript package is installed.
-  --print-api-report-diff
-                        Print differences between the actual and expected API reports on the console.
-`
+  textLines(
+    'usage: api-extractor run [-h] [-c FILE] [-l] [-v] [--diagnostics]',
+    `                         [${TSC_FOLDER_OPTION} PATH]`,
+    '                         [--print-api-report-diff]',
+    ' '.repeat(25),
+    '',
+    'Invoke API Extractor on a project',
+    '',
+    'Optional arguments:',
+    '  -h, --help            Show this help message and exit.',
+    '  -c FILE, --config FILE',
+    '                        Use the specified api-extractor.json file path, ',
+    '                        rather than guessing its location',
+    '  -l, --local           Indicates that API Extractor is running as part of a ',
+    '                        local build, e.g. on a developer\'s machine. This ',
+    '                        disables certain validation that would normally be ',
+    '                        performed for a ship/production build. For example, ',
+    '                        the *.api.md report file is automatically copied in a ',
+    '                        local build.',
+    '  -v, --verbose         Show additional informational messages in the output.',
+    '  --diagnostics         Show diagnostic messages used for troubleshooting ',
+    '                        problems with API Extractor. This flag also enables ',
+    '                        the "--verbose" flag.',
+    `  ${TSC_FOLDER_OPTION} PATH`,
+    '                        API Extractor uses its own TypeScript compiler engine ',
+    '                        to analyze your project. If your project is built ',
+    '                        with a significantly different TypeScript version, ',
+    '                        sometimes API Extractor may report compilation errors ',
+    '                        due to differences in the system typings (e.g. lib.',
+    '                        dom.d.ts). You can use the ',
+    '                        "--typescriptCompilerFolder" option to specify the ',
+    '                        folder path where you installed the TypeScript ',
+    '                        package, and API Extractor\'s compiler will use those ',
+    '                        system typings instead.',
+    '  --print-api-report-diff',
+    '                        If provided, then any differences between the actual ',
+    '                        and expected API reports will be printed on the ',
+    '                        console. Note that the diff is not printed if the ',
+    '                        expected API report file has not been created yet.',
+  )
 
 const initHelp = (): string =>
-  `${banner()}
-
-${initUsage()}
-
-Use this command when setting up API Extractor for a new project.  It writes an
-api-extractor.json config file template with code comments that describe all the
-settings.  The file will be written in the current directory.
-
-Optional arguments:
-  -h, --help  Show this help message and exit.
-`
+  textLines(
+    'usage: api-extractor init [-h]',
+    '',
+    'Use this command when setting up API Extractor for a new project. It writes ',
+    'an api-extractor.json config file template with code comments that describe ',
+    'all the settings. The file will be written in the current directory.',
+    '',
+    'Optional arguments:',
+    '  -h, --help  Show this help message and exit.',
+  )
 
 const usageOf = (scope: Command | 'global'): string =>
   Match.value(scope).pipe(
@@ -139,7 +213,7 @@ const helpOf = (scope: Command | 'global'): string =>
 const missingValue = (scope: Command, option: string): ParsedOutcome => ({
   kind: 'usage',
   scope,
-  detail: `The parameter "${option}" requires an argument.`,
+  detail: `argument "${option}": Expected one argument. null`,
 })
 
 const parentFolderOf = (path: Path.Path) => (folder: string): Option.Option<string> =>
@@ -162,7 +236,6 @@ const findConfigIn = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (st
 
 type ParseState = {
   readonly command: Command | undefined
-  readonly folder: string | undefined
   readonly configFile: string | undefined
   readonly local: boolean
   readonly verbose: boolean
@@ -176,7 +249,6 @@ type ParseState = {
 
 const initialState: ParseState = {
   command: undefined,
-  folder: undefined,
   configFile: undefined,
   local: false,
   verbose: false,
@@ -202,14 +274,14 @@ const isConfigFlag = (argument: string): boolean => argument === '--config' || a
 const isLocalFlag = (argument: string): boolean => argument === '--local' || argument === '-l'
 const isVerboseFlag = (argument: string): boolean => argument === '--verbose' || argument === '-v'
 
-const withConfig = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
+const withConfig = (state: ParseState, argv: ReadonlyArray<string>): ParseState =>
   state.index + 1 >= argv.length
-    ? withOutcome(state, missingValue('run', argument))
+    ? withOutcome(state, missingValue('run', '-c/--config'))
     : withConfigValue(state, nextArgOrEmpty(argv, state.index + 1))
 
-const withCompilerFolder = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
+const withCompilerFolder = (state: ParseState, argv: ReadonlyArray<string>): ParseState =>
   state.index + 1 >= argv.length
-    ? withOutcome(state, missingValue('run', argument))
+    ? withOutcome(state, missingValue('run', TSC_FOLDER_OPTION))
     : ({
         ...state,
         typescriptCompilerFolder: nextArgOrEmpty(argv, state.index + 1),
@@ -218,32 +290,27 @@ const withCompilerFolder = (state: ParseState, argv: ReadonlyArray<string>, argu
 
 const stepRun = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
   Match.value(argument).pipe(
-    Match.when(isConfigFlag, () => withConfig(state, argv, argument)),
+    Match.when(isConfigFlag, () => withConfig(state, argv)),
     Match.when((value) => value.startsWith('--config='), (value) => withConfigValue(state, value.slice('--config='.length))),
-    Match.when((value) => value === '--typescript-compiler-folder', () => withCompilerFolder(state, argv, argument)),
+    Match.when((value) => value === TSC_FOLDER_OPTION, () => withCompilerFolder(state, argv)),
+    Match.when((value) => value.startsWith(`${TSC_FOLDER_OPTION}=`), (value) => ({ ...state, typescriptCompilerFolder: value.slice(`${TSC_FOLDER_OPTION}=`.length), index: state.index + 1 })),
     Match.when(isLocalFlag, () => ({ ...state, local: true, index: state.index + 1 })),
     Match.when(isVerboseFlag, () => ({ ...state, verbose: true, index: state.index + 1 })),
     Match.when((value) => value === '--diagnostics', () => ({ ...state, diagnostics: true, index: state.index + 1 })),
     Match.when((value) => value === '--print-api-report-diff', () => ({ ...state, printApiReportDiff: true, index: state.index + 1 })),
     Match.when(isFlag, (value) => withOutcome(state, usageOutcome('run', unrecognized(value)))),
-    Match.when(() => state.folder !== undefined, () => withOutcome(state, usageOutcome('run', unrecognized(argument)))),
-    Match.orElse(() => ({ ...state, folder: argument, index: state.index + 1 })),
+    Match.orElse(() => withOutcome(state, usageOutcome('run', unrecognized(argument)))),
   )
 
 const stepInit = (state: ParseState, argument: string): ParseState =>
-  Match.value(argument).pipe(
-    Match.when(isFlag, (value) => withOutcome(state, usageOutcome('init', unrecognized(value)))),
-    Match.when(() => state.folder !== undefined, () => withOutcome(state, usageOutcome('init', unrecognized(argument)))),
-    Match.orElse(() => ({ ...state, folder: argument, index: state.index + 1 })),
-  )
+  withOutcome(state, usageOutcome('init', unrecognized(argument)))
 
 const stepWithoutCommand = (state: ParseState, argument: string): ParseState =>
   Match.value(argument).pipe(
-    Match.when('--version', () => withOutcome(state, { kind: 'version' })),
     Match.when('init', () => withCommand(state, 'init')),
     Match.when('run', () => withCommand(state, 'run')),
-    Match.when(isFlag, (value) => withOutcome(state, usageOutcome('global', unrecognized(value)))),
-    Match.orElse(() => withOutcome(state, usageOutcome('global', `Command not found: ${argument}`))),
+    Match.when(isFlag, () => withOutcome(state, usageOutcome('global', 'too few arguments'))),
+    Match.orElse((value) => withOutcome(state, usageOutcome('global', `argument "<command>": Invalid choice: ${value} (choose from [init, run])`))),
   )
 
 const stepCommandPresent = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
@@ -261,16 +328,20 @@ const stepPresent = (state: ParseState, argv: ReadonlyArray<string>, argument: s
     Match.orElse(() => stepCommandPresent(state, argv, argument)),
   )
 
-const folderOf = (state: ParseState): string => state.folder ?? process.cwd()
+const globalOutcomeOf = (state: ParseState): ParsedOutcome =>
+  Match.value(state).pipe(
+    Match.when((current) => current.debug, () => usageOutcome('global', 'too few arguments')),
+    Match.when((current) => current.index > 0, () => usageOutcome('global', 'too few arguments')),
+    Match.orElse((): ParsedOutcome => ({ kind: 'help', scope: 'global' })),
+  )
 
 const finalOutcomeOf = (state: ParseState): ParsedOutcome =>
   state.command === undefined
-    ? { kind: 'help', scope: 'global' }
+    ? globalOutcomeOf(state)
     : ({
         kind: 'run',
         parsed: {
           command: state.command,
-          folder: folderOf(state),
           configFile: state.configFile,
           local: state.local,
           verbose: state.verbose,
@@ -302,15 +373,15 @@ const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, Pl
     const exists = yield* fileSystem.exists(file)
     if (exists) {
       yield* Effect.sync(() => {
-        process.stdout.write('The output file already exists:\n\n  ' + file + '\n\n')
-        process.stderr.write('\nERROR: Unable to write output file\n')
+        process.stdout.write(`${red('The output file already exists:')}\n\n  ${file}\n\n`)
+        process.stderr.write(`\n${red('ERROR: Unable to write output file')}\n`)
         process.exitCode = 1
       })
       return
     }
     yield* fileSystem.writeFileString(file, API_EXTRACTOR_TEMPLATE)
     yield* Effect.sync(() => {
-      process.stdout.write(`Writing file: ${file}\n`)
+      process.stdout.write(`${green('Writing file: ')}${file}\n`)
       process.stdout.write('\nThe recommended location for this file is in the project\'s "config" subfolder,\nor else in the top-level folder with package.json.\n')
     })
   })
@@ -371,12 +442,19 @@ const writeStderr = (text: string): void => {
   process.stderr.write(text)
 }
 
-const writeStdoutLines = (lines: ReadonlyArray<string>): void => {
-  lines.forEach((line) => writeStdout(`${line}\n`))
+const coloredStderrLine = (line: string): string =>
+  Match.value(line).pipe(
+    Match.when((value) => value.startsWith('Error: '), (value) => red(value)),
+    Match.when((value) => value.startsWith('Warning: '), (value) => yellow(value)),
+    Match.orElse((value) => value),
+  )
+
+const writeVerboseLines = (lines: ReadonlyArray<string>): void => {
+  lines.forEach((line) => writeStdout(`${cyan(line)}\n`))
 }
 
 const writeStderrLines = (lines: ReadonlyArray<string>): void => {
-  lines.forEach((line) => writeStderr(`${line}\n`))
+  lines.forEach((line) => writeStderr(`${coloredStderrLine(line)}\n`))
 }
 
 const writeDiagnostics = (configFile: string) => (parsed: ParsedArguments): void => {
@@ -386,7 +464,7 @@ const writeDiagnostics = (configFile: string) => (parsed: ParsedArguments): void
 const verboseEnabled = (parsed: ParsedArguments): boolean => parsed.verbose || parsed.diagnostics
 
 const writeVerbose = (outcome: ExtractPackageOutcome) => (parsed: ParsedArguments): void => {
-  if (verboseEnabled(parsed)) writeStdoutLines(outcome.verboseLines)
+  if (verboseEnabled(parsed)) writeVerboseLines(outcome.verboseLines)
 }
 
 type CompletionKind = 'errors' | 'warnings' | 'success'
@@ -399,8 +477,8 @@ const completionKindOf = (outcome: ExtractPackageOutcome): CompletionKind =>
 
 const completionLineOf = (outcome: ExtractPackageOutcome): string =>
   Match.value(completionKindOf(outcome)).pipe(
-    Match.when('errors', () => '\nAPI Extractor completed with errors\n'),
-    Match.when('warnings', () => '\nAPI Extractor completed with warnings\n'),
+    Match.when('errors', () => `\n${red('API Extractor completed with errors')}\n`),
+    Match.when('warnings', () => `\n${yellow('API Extractor completed with warnings')}\n`),
     Match.when('success', () => '\nAPI Extractor completed successfully\n'),
     Match.exhaustive,
   )
@@ -444,7 +522,7 @@ const explicitConfigOf = (path: Path.Path, fileSystem: FileSystem.FileSystem) =>
 const resolveConfiguration = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (parsed: ParsedArguments): Effect.Effect<string, PlatformError | string, never> =>
   Option.match(Option.fromNullishOr(parsed.configFile), {
     onSome: explicitConfigOf(path, fileSystem),
-    onNone: () => Effect.flatMap(findConfigIn(path, fileSystem)(parsed.folder), foundConfigOf),
+    onNone: () => Effect.flatMap(findConfigIn(path, fileSystem)(process.cwd()), foundConfigOf),
   })
 
 const withDotPrefix = (relative: string): string => relative.startsWith('.') ? relative : `./${relative}`
@@ -459,20 +537,19 @@ const runExtraction = (parsed: ParsedArguments) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const fileSystem = yield* FileSystem.FileSystem
+    yield* validateCompilerFolder(path, fileSystem)(parsed)
     const configFile = yield* resolveConfiguration(path, fileSystem)(parsed)
     yield* Effect.sync(() => {
-      process.stdout.write(
-        `${banner()}\n\nUsing configuration from ${displayConfigOf(path)(configFile)}\n` +
-        `Analysis will use the bundled TypeScript version ${typescriptManifest.version}\n`,
-      )
+      if (parsed.configFile === undefined) writeStdout(`Using configuration from ${displayConfigOf(path)(configFile)}\n`)
+      writeStdout(`Analysis will use the bundled TypeScript version ${typescriptManifest.version}\n`)
     })
-    const outcome = yield* extractPackage({ folder: parsed.folder, configFile, local: parsed.local })
+    const outcome = yield* extractPackage({ folder: process.cwd(), configFile, local: parsed.local })
     yield* Effect.sync(() => reportOutcomeOf(path)(outcome, parsed, configFile))
   })
 
 const runCommandOf = (path: Path.Path) => (parsed: ParsedArguments) =>
   Match.value(parsed).pipe(
-    Match.when({ command: 'init' }, (init) => initialize(path)(init.folder)),
+    Match.when({ command: 'init' }, () => initialize(path)(process.cwd())),
     Match.when({ command: 'run' }, (run) => runExtraction(run)),
     Match.exhaustive,
   )
@@ -480,10 +557,10 @@ const runCommandOf = (path: Path.Path) => (parsed: ParsedArguments) =>
 const programOutcomeOf = (path: Path.Path) => (parsed: ParsedOutcome) =>
   Match.value(parsed).pipe(
     Match.when({ kind: 'help' }, (help) => Effect.sync(() => writeStdout(helpOf(help.scope)))),
-    Match.when({ kind: 'version' }, () => Effect.sync(() => writeStdout(`${banner()}\n`))),
     Match.when({ kind: 'usage' }, (usage) =>
       Effect.sync(() => {
-        writeStderr(`${banner()}\n\n${usageOf(usage.scope)}\napi-extractor${usage.scope === 'global' ? '' : ` ${usage.scope}`}: error: ${usage.detail}\n`)
+        writeStdout(usageOf(usage.scope))
+        writeStderr(`api-extractor${usage.scope === 'global' ? '' : ` ${usage.scope}`}: error: ${usage.detail}\n\n`)
         process.exitCode = 2
       }),
     ),
@@ -494,6 +571,7 @@ const programOutcomeOf = (path: Path.Path) => (parsed: ParsedOutcome) =>
 const program = (argv: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
+    yield* Effect.sync(() => writeStdout(`\n${banner()}\n`))
     const parsed = parseArguments(argv)
     return yield* programOutcomeOf(path)(parsed)
   })
@@ -503,12 +581,11 @@ const debugMode = (argv: ReadonlyArray<string>): boolean => argv.includes('-d') 
 const stackOf = (error: CliError): string | undefined => isError(error) ? error.stack : undefined
 const plainDetailOf = (error: CliError): string => describeError(error).trim()
 const stackedDetailOf = (error: CliError): string => stackOf(error) ?? plainDetailOf(error)
-const debugDetailOf = (debug: boolean, error: CliError): string =>
-  debug ? stackedDetailOf(error) : plainDetailOf(error)
 
 const failure = (debug: boolean) => (error: CliError): Effect.Effect<void> =>
   Effect.sync(() => {
-    writeStderr(`\nERROR: ${debugDetailOf(debug, error)}\n`)
+    if (debug) writeStderr(`\n${stackedDetailOf(error)}\n`)
+    else writeStderr(`\n${red(`ERROR: ${plainDetailOf(error)}`)}\n`)
     process.exitCode = 1
   })
 

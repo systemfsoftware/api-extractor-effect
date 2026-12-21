@@ -6,7 +6,7 @@ import type { Platform } from '../input/config-file.js'
 import type { PlatformError } from 'effect/PlatformError'
 import type { RollupRejected } from '../output/rollup-bundler.service.js'
 import type { ExtractionInputId } from '../input/extraction-input.service.js'
-import type { ExtractPackageOutcome, ExtractPackageRequest } from './extraction-pipeline.schema.js'
+import type { ExtractPackageOutcome, ExtractPackageRequest, ExtractedSurface } from './extraction-pipeline.schema.js'
 import { extractSurface, type SurfaceServices } from './extract-surface.cell.js'
 import { loadExtractionInput } from './load-extraction-input.cell.js'
 import { writeArtifacts } from './write-artifacts.cell.js'
@@ -28,6 +28,12 @@ export const TypeId: unique symbol = Symbol.for('~systemfsoftware/api-extractor/
 
 type ExtractPackageSpec = ExtractPackageRequest
 
+const verboseLinesOf = (surface: ExtractedSurface): ReadonlyArray<string> => [
+  ...(surface.docModel === null ? [] : [`Writing: ${surface.docModel.file}`]),
+  ...surface.reports.map((report) => `Generating ${report.kind} API report: ${report.file}`),
+  ...surface.rollups.map((rollup) => `Writing package typings: ${rollup.file}`),
+]
+
 const extractPackageEffect = (spec: ExtractPackageSpec): Effect.Effect<ExtractPackageOutcome, ExtractPackageError, ExtractPackageServices> =>
   Effect.gen(function* () {
     const loaded = yield* loadExtractionInput(spec)
@@ -35,7 +41,7 @@ const extractPackageEffect = (spec: ExtractPackageSpec): Effect.Effect<ExtractPa
     const outcome = yield* writeArtifacts(surface)
     return {
       ...outcome,
-      verboseLines: surface.reports.map((report) => `Generating ${report.kind} API report: ${report.file}`),
+      verboseLines: verboseLinesOf(surface),
     }
   })
 
