@@ -278,13 +278,17 @@ const defaultTsdocConfig = (): JsonRecord => ({
   tagDefinitions: [],
 })
 
+const toolVersionFor = (request: DocModelRequest): string => (request.testMode === true ? '' : toolVersionOfEngine())
+
+const tsdocConfigFor = (request: DocModelRequest): Json => request.tsdocConfig ?? defaultTsdocConfig()
+
 const metadataJson = (request: DocModelRequest): Json =>
   jsonObject({
     toolPackage: TOOL_PACKAGE,
-    toolVersion: request.testMode === true ? '' : toolVersionOfEngine(),
+    toolVersion: toolVersionFor(request),
     schemaVersion: SCHEMA_VERSION,
     oldestForwardsCompatibleVersion: OLDEST_FORWARDS_COMPATIBLE,
-    tsdocConfig: request.tsdocConfig ?? defaultTsdocConfig(),
+    tsdocConfig: tsdocConfigFor(request),
   })
 
 const projectUrlField = (request: DocModelRequest): JsonRecord => (request.projectFolderUrl === undefined ? {} : { projectFolderUrl: request.projectFolderUrl })

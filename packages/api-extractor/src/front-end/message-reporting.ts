@@ -1,4 +1,5 @@
-import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
+import { Match } from 'effect'
+import type { AnalysisMessage, ExtractorMessage } from '../front-end/analysis-message.schema.js'
 import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
 import type { MessageSettings } from '../input/extraction-input.service.js'
 
@@ -15,11 +16,11 @@ const ruleIn = (table: MessageReportingTable) => (messageId: string): MessageRep
   table[messageId] ?? tableDefault(table)
 
 const tableFor = (settings: MessageSettings) => (message: AnalysisMessage): MessageReportingTable =>
-  message.category === 'TSDoc'
-    ? settings.tsdoc
-    : message.category === 'Compiler'
-      ? settings.compiler
-      : settings.extractor
+  Match.value(message.category).pipe(
+    Match.when('TSDoc', () => settings.tsdoc),
+    Match.when('Compiler', () => settings.compiler),
+    Match.orElse(() => settings.extractor),
+  )
 
 export const messageRoutingOf = (input: { readonly settings: MessageSettings; readonly reportEnabled: boolean }): MessageRouting => ({
   ruleFor: (message) => ruleIn(tableFor(input.settings)(message))(message.messageId),
@@ -57,18 +58,26 @@ export const messageCounts = (routing: MessageRouting) => (
   warnings: countOf(routing)('warning')(messages),
 })
 
+const tsdocLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'TSDoc' }>): string =>
+  `${message.sourceFile}:${message.line}:${message.column} - `
+
+const compilerLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'Compiler' }>): string =>
+  message.sourceFile === undefined ? '' : `${message.sourceFile} - `
+
 const lineColumnOf = (message: AnalysisMessage): string =>
-  message.category === 'TSDoc'
-    ? `${message.sourceFile}:${message.line}:${message.column} - `
-    : message.category === 'Compiler' && message.sourceFile !== undefined
-      ? `${message.sourceFile} - `
-      : ''
+  Match.value(message).pipe(
+    Match.when({ category: 'TSDoc' }, tsdocLocationOf),
+    Match.when({ category: 'Compiler' }, compilerLocationOf),
+    Match.orElse(() => ''),
+  )
+
+const levelLabelOf = (level: string): string => (level === 'error' ? 'Error' : 'Warning')
+
+const consoleLineOf = (routing: MessageRouting) => (message: AnalysisMessage): string =>
+  `${levelLabelOf(routing.ruleFor(message).logLevel)}: ${lineColumnOf(message)}(${message.messageId}) ${messageTextOf(message)}`
 
 export const consoleLines = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<string> =>
-  consoleMessages(routing)(messages).map((message) => {
-    const level = routing.ruleFor(message).logLevel === 'error' ? 'Error' : 'Warning'
-    return `${level}: ${lineColumnOf(message)}(${message.messageId}) ${messageTextOf(message)}`
-  })
+  consoleMessages(routing)(messages).map(consoleLineOf(routing))
 
 const reportWarningOf = (message: AnalysisMessage): { readonly item: string; readonly text: string } => ({
   item: message.item,
@@ -82,10 +91,7 @@ export const reportWarnings = (routing: MessageRouting) => (
 
 const quoted = (value: string): string => `"${value}"`
 
-export const messageTextOf = (message: AnalysisMessage): string => {
-  if (message.category !== 'Extractor') {
-    return message.text
-  }
+const extractorMessageText = (message: ExtractorMessage): string => {
   switch (message.messageId) {
     case 'ae-forgotten-export':
       return `The symbol ${quoted(message.symbol)} needs to be exported by the entry point ${message.entryPoint}`
@@ -127,3 +133,9 @@ export const messageTextOf = (message: AnalysisMessage): string => {
       return `The @link reference could not be resolved: ${quoted(message.symbol)} is not exported`
   }
 }
+
+export const messageTextOf = (message: AnalysisMessage): string =>
+  Match.value(message).pipe(
+    Match.when({ category: 'Extractor' }, extractorMessageText),
+    Match.orElse((other) => other.text),
+  )

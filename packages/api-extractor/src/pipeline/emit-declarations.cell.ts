@@ -7,15 +7,7 @@ import { type BundledEntry, RollupBundler, type RollupBundlerId, type RollupEntr
 const TEMP_FOLDER = 'temp'
 const ROLLUP_FOLDER = 'rollup-declarations'
 const declarationConfigOf = (skipLibCheck: boolean): string =>
-  JSON.stringify({
-    compilerOptions: {
-      target: 'esnext',
-      module: 'esnext',
-      moduleResolution: 'bundler',
-      declaration: true,
-      skipLibCheck,
-    },
-  })
+  `{"compilerOptions":{"target":"esnext","module":"esnext","moduleResolution":"bundler","declaration":true,"skipLibCheck":${skipLibCheck}}}`
 
 const relativeWithin = (root: string) => (file: string): string => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file.replace(/^[A-Za-z]:?[\\/]+/, ''))
 

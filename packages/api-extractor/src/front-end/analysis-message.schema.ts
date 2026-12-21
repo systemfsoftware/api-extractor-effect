@@ -28,7 +28,7 @@ export type AnalysisMessageId = typeof AnalysisMessageId.Type
 export const TSDocMessageId: Schema.TemplateLiteral<['tsdoc-', Schema.String]> = Schema.TemplateLiteral(['tsdoc-', Schema.String])
 export type TSDocMessageId = typeof TSDocMessageId.Type
 
-export const CompilerMessageId: Schema.TemplateLiteral<['TS', Schema.Number]> = Schema.TemplateLiteral(['TS', Schema.Number])
+export const CompilerMessageId: Schema.TemplateLiteral<['TS', Schema.Finite]> = Schema.TemplateLiteral(['TS', Schema.Finite])
 export type CompilerMessageId = typeof CompilerMessageId.Type
 
 export type ExtractorMessage = {

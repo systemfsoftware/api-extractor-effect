@@ -212,17 +212,23 @@ const programOptionsOf = (options: RawCompilerOptions, types: ReadonlyArray<stri
   ...optionFor('types', types ?? []),
 })
 
+const skipLibCheckOverrideAny = (source: PackageSource, options: RawCompilerOptions): boolean =>
+  source.skipLibCheck === true && options.skipLibCheck !== true
+
+const skipLibCheckOptions = (override: boolean): { readonly skipLibCheck?: boolean } =>
+  override ? { skipLibCheck: true } : {}
+
 const acceptedWith = (handle: ProgramHandle, config: { readonly options: RawCompilerOptions; readonly fileNames: ReadonlyArray<string> }) =>
 (source: PackageSource) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const typeRoots = yield* handle.effectiveTypeRoots(config.options)
     const automaticTypes = yield* detectedTypesFor(config.options, typeRoots)
-    const overriddenSkipLibCheck = source.skipLibCheck === true && config.options.skipLibCheck !== true
+    const overriddenSkipLibCheck = skipLibCheckOverrideAny(source, config.options)
     const program = yield* handle.open({
       options: {
         ...programOptionsOf(config.options, typesFor(config.options.types, automaticTypes)),
-        ...(overriddenSkipLibCheck ? { skipLibCheck: true } : {}),
+        ...skipLibCheckOptions(overriddenSkipLibCheck),
       },
       rootFiles: config.fileNames,
     })

@@ -1,7 +1,7 @@
 import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, FileSystem, Layer, Path } from 'effect'
+import { Effect, FileSystem, Layer, Match, Path } from 'effect'
 
 const Feature = makeFeature({ it })
 
@@ -23,9 +23,9 @@ const typeIncorrectFallbackRoot = Effect.gen(function* () {
   yield* fileSystem.makeDirectory(path.join(root, 'src'))
   yield* fileSystem.writeFileString(
     path.join(root, 'package.json'),
-    JSON.stringify({ name: 'type-incorrect-fallback', version: '1.0.0', exports: { '.': { [FrontEnd.FAMILY_SOURCE_CONDITION]: './src/mod.ts' } } }),
+    `{"name":"type-incorrect-fallback","version":"1.0.0","exports":{".":{"${FrontEnd.FAMILY_SOURCE_CONDITION}":"./src/mod.ts"}}}`,
   )
-  yield* fileSystem.writeFileString(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { declaration: true, outDir: 'dist' } }))
+  yield* fileSystem.writeFileString(path.join(root, 'tsconfig.json'), '{"compilerOptions":{"declaration":true,"outDir":"dist"}}')
   yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), "export const count: number = 'one'\n")
   return root
 })
@@ -88,9 +88,11 @@ Feature('A package is routed to the front-end its declarations allow')
         Then('the declarations carry the TS2322 diagnostic with its source file')((scope, expect) =>
           expect(
             (scope.declarations.diagnostics ?? []).map((diagnostic) =>
-              diagnostic._tag === 'Reported'
-                ? { tag: diagnostic._tag, code: diagnostic.code, file: diagnostic.file }
-                : { tag: diagnostic._tag, file: diagnostic.file },
+              Match.value(diagnostic).pipe(
+                Match.tag('Reported', (reported) => ({ tag: 'Reported' as const, code: reported.code, file: reported.file })),
+                Match.tag('Note', (note) => ({ tag: 'Note' as const, file: note.file })),
+                Match.exhaustive,
+              ),
             ),
           ).toEqual([{ tag: 'Reported', code: 2322, file: 'src/mod.ts' }])
         ),

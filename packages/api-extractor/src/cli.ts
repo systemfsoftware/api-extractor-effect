@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Layer, Path } from 'effect'
+import { Effect, FileSystem, Layer, Match, Option, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { NodeServices, NodeRuntime } from '@effect/platform-node'
 import packageManifest from '../package.json' with { type: 'json' }
@@ -123,10 +123,18 @@ Optional arguments:
 `
 
 const usageOf = (scope: Command | 'global'): string =>
-  scope === 'run' ? runUsage() : scope === 'init' ? initUsage() : globalUsage()
+  Match.value(scope).pipe(
+    Match.when('run', runUsage),
+    Match.when('init', initUsage),
+    Match.orElse(globalUsage),
+  )
 
 const helpOf = (scope: Command | 'global'): string =>
-  scope === 'run' ? runHelp() : scope === 'init' ? initHelp() : globalHelp()
+  Match.value(scope).pipe(
+    Match.when('run', runHelp),
+    Match.when('init', initHelp),
+    Match.orElse(globalHelp),
+  )
 
 const missingValue = (scope: Command, option: string): ParsedOutcome => ({
   kind: 'usage',
@@ -134,113 +142,158 @@ const missingValue = (scope: Command, option: string): ParsedOutcome => ({
   detail: `The parameter "${option}" requires an argument.`,
 })
 
-const findConfigIn = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (start: string): Effect.Effect<string | undefined, PlatformError, never> =>
-  Effect.gen(function* () {
-    let current = path.resolve(start)
-    while (true) {
-      const candidate = path.join(current, CONFIG_FILE_NAME)
-      if (yield* fileSystem.exists(candidate)) return candidate
-      const parent = path.dirname(current)
-      if (parent === current) return undefined
-      current = parent
-    }
-  })
+const parentFolderOf = (path: Path.Path) => (folder: string): Option.Option<string> =>
+  Option.filter(Option.some(path.dirname(folder)), (parent) => parent !== folder)
 
-const parseArguments = (argv: ReadonlyArray<string>): ParsedOutcome => {
-  if (argv.length === 0) return { kind: 'help', scope: 'global' }
-  let command: Command | undefined
-  let folder: string | undefined
-  let configFile: string | undefined
-  let local = false
-  let verbose = false
-  let diagnostics = false
-  let debug = false
-  let typescriptCompilerFolder: string | undefined
-  let printApiReportDiff = false
-  let index = 0
-  while (index < argv.length) {
-    const argument = argv[index] ?? ''
-    if (argument === '-h' || argument === '--help') return { kind: 'help', scope: command ?? 'global' }
-    if (argument === '-d' || argument === '--debug') {
-      debug = true
-      index += 1
-      continue
-    }
-    if (command === undefined) {
-      if (argument === '--version') return { kind: 'version' }
-      if (argument === 'init' || argument === 'run') {
-        command = argument
-        index += 1
-        continue
-      }
-      if (argument.startsWith('-')) return { kind: 'usage', scope: 'global', detail: `Unrecognized arguments: ${argument}.` }
-      return { kind: 'usage', scope: 'global', detail: `Command not found: ${argument}` }
-    }
-    if (command === 'init') {
-      if (argument.startsWith('-')) return { kind: 'usage', scope: 'init', detail: `Unrecognized arguments: ${argument}.` }
-      if (folder !== undefined) return { kind: 'usage', scope: 'init', detail: `Unrecognized arguments: ${argument}.` }
-      folder = argument
-      index += 1
-      continue
-    }
-    if (argument === '--config' || argument === '-c') {
-      if (index + 1 >= argv.length) return missingValue('run', argument)
-      configFile = argv[index + 1]
-      index += 2
-      continue
-    }
-    if (argument.startsWith('--config=')) {
-      configFile = argument.slice('--config='.length)
-      index += 1
-      continue
-    }
-    if (argument === '--typescript-compiler-folder') {
-      if (index + 1 >= argv.length) return missingValue('run', argument)
-      typescriptCompilerFolder = argv[index + 1]
-      index += 2
-      continue
-    }
-    if (argument === '--local' || argument === '-l') {
-      local = true
-      index += 1
-      continue
-    }
-    if (argument === '--verbose' || argument === '-v') {
-      verbose = true
-      index += 1
-      continue
-    }
-    if (argument === '--diagnostics') {
-      diagnostics = true
-      index += 1
-      continue
-    }
-    if (argument === '--print-api-report-diff') {
-      printApiReportDiff = true
-      index += 1
-      continue
-    }
-    if (argument.startsWith('-')) return { kind: 'usage', scope: 'run', detail: `Unrecognized arguments: ${argument}.` }
-    if (folder !== undefined) return { kind: 'usage', scope: 'run', detail: `Unrecognized arguments: ${argument}.` }
-    folder = argument
-    index += 1
-  }
-  if (command === undefined) return { kind: 'help', scope: 'global' }
-  return {
-    kind: 'run',
-    parsed: {
-      command,
-      folder: folder ?? process.cwd(),
-      configFile,
-      local,
-      verbose,
-      diagnostics,
-      debug,
-      typescriptCompilerFolder,
-      printApiReportDiff,
-    },
-  }
+const findConfigIn = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (start: string): Effect.Effect<string | undefined, PlatformError, never> => {
+  const search = (current: string): Effect.Effect<string | undefined, PlatformError, never> =>
+    Effect.gen(function* () {
+      const candidate = path.join(current, CONFIG_FILE_NAME)
+      const exists = yield* fileSystem.exists(candidate)
+      return exists
+        ? candidate
+        : yield* Option.match(parentFolderOf(path)(current), {
+            onNone: () => Effect.undefined,
+            onSome: search,
+          })
+    })
+  return search(path.resolve(start))
 }
+
+type ParseState = {
+  readonly command: Command | undefined
+  readonly folder: string | undefined
+  readonly configFile: string | undefined
+  readonly local: boolean
+  readonly verbose: boolean
+  readonly diagnostics: boolean
+  readonly debug: boolean
+  readonly typescriptCompilerFolder: string | undefined
+  readonly printApiReportDiff: boolean
+  readonly index: number
+  readonly outcome: ParsedOutcome | undefined
+}
+
+const initialState: ParseState = {
+  command: undefined,
+  folder: undefined,
+  configFile: undefined,
+  local: false,
+  verbose: false,
+  diagnostics: false,
+  debug: false,
+  typescriptCompilerFolder: undefined,
+  printApiReportDiff: false,
+  index: 0,
+  outcome: undefined,
+}
+
+const usageOutcome = (scope: Command | 'global', detail: string): ParsedOutcome => ({ kind: 'usage', scope, detail })
+const unrecognized = (argument: string): string => `Unrecognized arguments: ${argument}.`
+const withOutcome = (state: ParseState, outcome: ParsedOutcome): ParseState => ({ ...state, outcome })
+const withCommand = (state: ParseState, command: Command): ParseState => ({ ...state, command, index: state.index + 1 })
+const withConfigValue = (state: ParseState, configFile: string): ParseState => ({ ...state, configFile, index: state.index + 1 })
+const nextArg = (argv: ReadonlyArray<string>, index: number): string | undefined => argv[index]
+const nextArgOrEmpty = (argv: ReadonlyArray<string>, index: number): string => nextArg(argv, index) ?? ''
+const isHelpFlag = (argument: string): boolean => argument === '-h' || argument === '--help'
+const isDebugFlag = (argument: string): boolean => argument === '-d' || argument === '--debug'
+const isFlag = (argument: string): boolean => argument.startsWith('-')
+const isConfigFlag = (argument: string): boolean => argument === '--config' || argument === '-c'
+const isLocalFlag = (argument: string): boolean => argument === '--local' || argument === '-l'
+const isVerboseFlag = (argument: string): boolean => argument === '--verbose' || argument === '-v'
+
+const withConfig = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
+  state.index + 1 >= argv.length
+    ? withOutcome(state, missingValue('run', argument))
+    : withConfigValue(state, nextArgOrEmpty(argv, state.index + 1))
+
+const withCompilerFolder = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
+  state.index + 1 >= argv.length
+    ? withOutcome(state, missingValue('run', argument))
+    : ({
+        ...state,
+        typescriptCompilerFolder: nextArgOrEmpty(argv, state.index + 1),
+        index: state.index + 2,
+      })
+
+const stepRun = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
+  Match.value(argument).pipe(
+    Match.when(isConfigFlag, () => withConfig(state, argv, argument)),
+    Match.when((value) => value.startsWith('--config='), (value) => withConfigValue(state, value.slice('--config='.length))),
+    Match.when((value) => value === '--typescript-compiler-folder', () => withCompilerFolder(state, argv, argument)),
+    Match.when(isLocalFlag, () => ({ ...state, local: true, index: state.index + 1 })),
+    Match.when(isVerboseFlag, () => ({ ...state, verbose: true, index: state.index + 1 })),
+    Match.when((value) => value === '--diagnostics', () => ({ ...state, diagnostics: true, index: state.index + 1 })),
+    Match.when((value) => value === '--print-api-report-diff', () => ({ ...state, printApiReportDiff: true, index: state.index + 1 })),
+    Match.when(isFlag, (value) => withOutcome(state, usageOutcome('run', unrecognized(value)))),
+    Match.when(() => state.folder !== undefined, () => withOutcome(state, usageOutcome('run', unrecognized(argument)))),
+    Match.orElse(() => ({ ...state, folder: argument, index: state.index + 1 })),
+  )
+
+const stepInit = (state: ParseState, argument: string): ParseState =>
+  Match.value(argument).pipe(
+    Match.when(isFlag, (value) => withOutcome(state, usageOutcome('init', unrecognized(value)))),
+    Match.when(() => state.folder !== undefined, () => withOutcome(state, usageOutcome('init', unrecognized(argument)))),
+    Match.orElse(() => ({ ...state, folder: argument, index: state.index + 1 })),
+  )
+
+const stepWithoutCommand = (state: ParseState, argument: string): ParseState =>
+  Match.value(argument).pipe(
+    Match.when('--version', () => withOutcome(state, { kind: 'version' })),
+    Match.when('init', () => withCommand(state, 'init')),
+    Match.when('run', () => withCommand(state, 'run')),
+    Match.when(isFlag, (value) => withOutcome(state, usageOutcome('global', unrecognized(value)))),
+    Match.orElse(() => withOutcome(state, usageOutcome('global', `Command not found: ${argument}`))),
+  )
+
+const stepCommandPresent = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
+  Match.value(state.command).pipe(
+    Match.when(undefined, () => stepWithoutCommand(state, argument)),
+    Match.when('init', () => stepInit(state, argument)),
+    Match.when('run', () => stepRun(state, argv, argument)),
+    Match.orElse(() => state),
+  )
+
+const stepPresent = (state: ParseState, argv: ReadonlyArray<string>, argument: string): ParseState =>
+  Match.value(argument).pipe(
+    Match.when(isHelpFlag, () => withOutcome(state, { kind: 'help', scope: state.command ?? 'global' })),
+    Match.when(isDebugFlag, () => ({ ...state, debug: true, index: state.index + 1 })),
+    Match.orElse(() => stepCommandPresent(state, argv, argument)),
+  )
+
+const folderOf = (state: ParseState): string => state.folder ?? process.cwd()
+
+const finalOutcomeOf = (state: ParseState): ParsedOutcome =>
+  state.command === undefined
+    ? { kind: 'help', scope: 'global' }
+    : ({
+        kind: 'run',
+        parsed: {
+          command: state.command,
+          folder: folderOf(state),
+          configFile: state.configFile,
+          local: state.local,
+          verbose: state.verbose,
+          diagnostics: state.diagnostics,
+          debug: state.debug,
+          typescriptCompilerFolder: state.typescriptCompilerFolder,
+          printApiReportDiff: state.printApiReportDiff,
+        },
+      })
+
+const stepArgument = (state: ParseState, argv: ReadonlyArray<string>): ParseState => {
+  const argument = nextArg(argv, state.index)
+  return argument === undefined
+    ? withOutcome(state, finalOutcomeOf(state))
+    : stepPresent(state, argv, argument)
+}
+
+const parseLoop = (argv: ReadonlyArray<string>, state: ParseState): ParsedOutcome => {
+  const next = stepArgument(state, argv)
+  return next.outcome === undefined ? parseLoop(argv, next) : next.outcome
+}
+
+const parseArguments = (argv: ReadonlyArray<string>): ParsedOutcome => parseLoop(argv, initialState)
 
 const initialize = (path: Path.Path) => (folder: string): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
@@ -267,20 +320,38 @@ const shortPathOf = (path: Path.Path) => (file: string): string => {
   return relative === '' ? file : relative
 }
 
+type ReportTag = 'New' | 'Changed'
+
+const nonLocalPrefixOf = (tag: ReportTag): string =>
+  Match.value(tag).pipe(
+    Match.when('New', () => 'The API report file is missing.'),
+    Match.orElse(() => 'You have changed the API signature for this project.'),
+  )
+
+const localWarningLine = (tag: ReportTag, expected: string, reportFile: string): string =>
+  tag === 'New'
+    ? `Warning: The API report file was missing, so a new file was created. Please add this file to Git:\n${reportFile}`
+    : `Warning: You have changed the API signature for this project. Updating ${expected}`
+
+const nonLocalWarningLine = (tag: ReportTag, actual: string, expected: string): string =>
+  `Warning: ${nonLocalPrefixOf(tag)} Please copy the file "${actual}" to "${expected}", or perform a local build (which does this automatically). See the Git repo documentation for more info.`
+
+const warningLineOf = (outcome: ExtractPackageOutcome, tag: ReportTag, actual: string, expected: string, reportFile: string): string =>
+  outcome.local
+    ? localWarningLine(tag, expected, reportFile)
+    : nonLocalWarningLine(tag, actual, expected)
+
 const reportWarnings = (path: Path.Path) => (outcome: ExtractPackageOutcome): ReadonlyArray<string> =>
   outcome.reports.flatMap((report) => {
     const actual = shortPathOf(path)(report.tempFile)
     const expected = shortPathOf(path)(report.file)
-    if (report.outcome._tag === 'Unchanged') return []
-    if (!outcome.local) {
-      const prefix = report.outcome._tag === 'New'
-        ? 'The API report file is missing.'
-        : 'You have changed the API signature for this project.'
-      return [`Warning: ${prefix} Please copy the file "${actual}" to "${expected}", or perform a local build (which does this automatically). See the Git repo documentation for more info.`]
-    }
-    return report.outcome._tag === 'New'
-      ? [`Warning: The API report file was missing, so a new file was created. Please add this file to Git:\n${report.file}`]
-      : [`Warning: You have changed the API signature for this project. Updating ${expected}`]
+    const warningOf = (tag: ReportTag): ReadonlyArray<string> => [warningLineOf(outcome, tag, actual, expected, report.file)]
+    return Match.value(report.outcome).pipe(
+      Match.tag('Unchanged', (): ReadonlyArray<string> => []),
+      Match.tag('New', () => warningOf('New')),
+      Match.tag('Changed', () => warningOf('Changed')),
+      Match.exhaustive,
+    )
   })
 
 const reportBlocks = (outcome: ExtractPackageOutcome): boolean => outcome.reportChanged && !outcome.local
@@ -292,46 +363,96 @@ const failureOf = (outcome: ExtractPackageOutcome): boolean => reportBlocks(outc
 const diagnosticsText = (configFile: string): string =>
   `\n============================================================\nDIAGNOSTIC: Configuration file\n============================================================\n${configFile}\n============================================================\n`
 
+const writeStdout = (text: string): void => {
+  process.stdout.write(text)
+}
+
+const writeStderr = (text: string): void => {
+  process.stderr.write(text)
+}
+
+const writeStdoutLines = (lines: ReadonlyArray<string>): void => {
+  lines.forEach((line) => writeStdout(`${line}\n`))
+}
+
+const writeStderrLines = (lines: ReadonlyArray<string>): void => {
+  lines.forEach((line) => writeStderr(`${line}\n`))
+}
+
+const writeDiagnostics = (configFile: string) => (parsed: ParsedArguments): void => {
+  if (parsed.diagnostics) writeStdout(diagnosticsText(configFile))
+}
+
+const verboseEnabled = (parsed: ParsedArguments): boolean => parsed.verbose || parsed.diagnostics
+
+const writeVerbose = (outcome: ExtractPackageOutcome) => (parsed: ParsedArguments): void => {
+  if (verboseEnabled(parsed)) writeStdoutLines(outcome.verboseLines)
+}
+
+type CompletionKind = 'errors' | 'warnings' | 'success'
+
+const otherCompletionKind = (outcome: ExtractPackageOutcome): CompletionKind =>
+  failureOf(outcome) ? 'warnings' : 'success'
+
+const completionKindOf = (outcome: ExtractPackageOutcome): CompletionKind =>
+  outcome.errors > 0 ? 'errors' : otherCompletionKind(outcome)
+
+const completionLineOf = (outcome: ExtractPackageOutcome): string =>
+  Match.value(completionKindOf(outcome)).pipe(
+    Match.when('errors', () => '\nAPI Extractor completed with errors\n'),
+    Match.when('warnings', () => '\nAPI Extractor completed with warnings\n'),
+    Match.when('success', () => '\nAPI Extractor completed successfully\n'),
+    Match.exhaustive,
+  )
+
+const exitCodeOf = (failure: boolean): number => failure ? 1 : 0
+
 const reportOutcomeOf = (path: Path.Path) => (outcome: ExtractPackageOutcome, parsed: ParsedArguments, configFile: string): void => {
-  if (parsed.diagnostics) process.stdout.write(diagnosticsText(configFile))
-  if (parsed.verbose || parsed.diagnostics) {
-    outcome.verboseLines.forEach((line) => process.stdout.write(`${line}\n`))
-  }
-  outcome.consoleLines.forEach((line) => process.stderr.write(`${line}\n`))
-  reportWarnings(path)(outcome).forEach((line) => process.stderr.write(`${line}\n`))
-  if (outcome.errors > 0) {
-    process.stdout.write('\nAPI Extractor completed with errors\n')
-  } else if (failureOf(outcome)) {
-    process.stdout.write('\nAPI Extractor completed with warnings\n')
-  } else {
-    process.stdout.write('\nAPI Extractor completed successfully\n')
-  }
-  process.exitCode = failureOf(outcome) ? 1 : 0
+  writeDiagnostics(configFile)(parsed)
+  writeVerbose(outcome)(parsed)
+  writeStderrLines(outcome.consoleLines)
+  writeStderrLines(reportWarnings(path)(outcome))
+  writeStdout(completionLineOf(outcome))
+  process.exitCode = exitCodeOf(failureOf(outcome))
 }
 
-const describeError = (error: ExtractPackageError | unknown): string => {
-  if (typeof error === 'string') return error
-  if (error instanceof Error) return error.message
-  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') return error.message
-  return String(error)
-}
+type CliError = ExtractPackageError | string
 
-const resolveConfiguration = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (parsed: ParsedArguments) =>
+const isString = (value: unknown): value is string => typeof value === 'string'
+const isError = (value: unknown): value is Error => value instanceof Error
+
+const errorTextOf = (error: Exclude<CliError, string>): string =>
+  'message' in error ? error.message : error.issue
+
+const describeError = (error: CliError): string => isString(error) ? error : errorTextOf(error)
+
+const foundConfigOf = (found: string | undefined): Effect.Effect<string, string, never> =>
+  found === undefined
+    ? Effect.fail(`Unable to find an ${CONFIG_FILE_NAME} file`)
+    : Effect.succeed(found)
+
+const ensureConfigExists = (configFile: string) => (file: string) => (exists: boolean): Effect.Effect<string, string, never> =>
+  exists ? Effect.succeed(file) : Effect.fail(`Config file not found: ${configFile}`)
+
+const explicitConfigOf = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (configFile: string): Effect.Effect<string, PlatformError | string, never> =>
   Effect.gen(function* () {
-    if (parsed.configFile !== undefined) {
-      const file = path.resolve(parsed.configFile)
-      const exists = yield* fileSystem.exists(file)
-      if (!exists) return yield* Effect.fail(`Config file not found: ${parsed.configFile}`)
-      return file
-    }
-    const found = yield* findConfigIn(path, fileSystem)(parsed.folder)
-    return found === undefined ? yield* Effect.fail(`Unable to find an ${CONFIG_FILE_NAME} file`) : found
+    const file = path.resolve(configFile)
+    const exists = yield* fileSystem.exists(file)
+    return yield* ensureConfigExists(configFile)(file)(exists)
   })
 
+const resolveConfiguration = (path: Path.Path, fileSystem: FileSystem.FileSystem) => (parsed: ParsedArguments): Effect.Effect<string, PlatformError | string, never> =>
+  Option.match(Option.fromNullishOr(parsed.configFile), {
+    onSome: explicitConfigOf(path, fileSystem),
+    onNone: () => Effect.flatMap(findConfigIn(path, fileSystem)(parsed.folder), foundConfigOf),
+  })
+
+const withDotPrefix = (relative: string): string => relative.startsWith('.') ? relative : `./${relative}`
+const relativeToCwd = (path: Path.Path) => (file: string): string => path.relative(process.cwd(), file)
+
 const displayConfigOf = (path: Path.Path) => (file: string): string => {
-  const relative = path.relative(process.cwd(), file)
-  if (relative === '') return file
-  return relative.startsWith('.') ? relative : `./${relative}`
+  const relative = relativeToCwd(path)(file)
+  return relative === '' ? file : withDotPrefix(relative)
 }
 
 const runExtraction = (parsed: ParsedArguments) =>
@@ -349,35 +470,45 @@ const runExtraction = (parsed: ParsedArguments) =>
     yield* Effect.sync(() => reportOutcomeOf(path)(outcome, parsed, configFile))
   })
 
+const runCommandOf = (path: Path.Path) => (parsed: ParsedArguments) =>
+  Match.value(parsed).pipe(
+    Match.when({ command: 'init' }, (init) => initialize(path)(init.folder)),
+    Match.when({ command: 'run' }, (run) => runExtraction(run)),
+    Match.exhaustive,
+  )
+
+const programOutcomeOf = (path: Path.Path) => (parsed: ParsedOutcome) =>
+  Match.value(parsed).pipe(
+    Match.when({ kind: 'help' }, (help) => Effect.sync(() => writeStdout(helpOf(help.scope)))),
+    Match.when({ kind: 'version' }, () => Effect.sync(() => writeStdout(`${banner()}\n`))),
+    Match.when({ kind: 'usage' }, (usage) =>
+      Effect.sync(() => {
+        writeStderr(`${banner()}\n\n${usageOf(usage.scope)}\napi-extractor${usage.scope === 'global' ? '' : ` ${usage.scope}`}: error: ${usage.detail}\n`)
+        process.exitCode = 2
+      }),
+    ),
+    Match.when({ kind: 'run' }, (run) => runCommandOf(path)(run.parsed)),
+    Match.exhaustive,
+  )
+
 const program = (argv: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const parsed = parseArguments(argv)
-    if (parsed.kind === 'help') {
-      yield* Effect.sync(() => process.stdout.write(helpOf(parsed.scope)))
-      return
-    }
-    if (parsed.kind === 'version') {
-      yield* Effect.sync(() => process.stdout.write(`${banner()}\n`))
-      return
-    }
-    if (parsed.kind === 'usage') {
-      yield* Effect.sync(() => {
-        process.stderr.write(`${banner()}\n\n${usageOf(parsed.scope)}\napi-extractor${parsed.scope === 'global' ? '' : ` ${parsed.scope}`}: error: ${parsed.detail}\n`)
-        process.exitCode = 2
-      })
-      return
-    }
-    if (parsed.parsed.command === 'init') return yield* initialize(path)(parsed.parsed.folder)
-    return yield* runExtraction(parsed.parsed)
+    return yield* programOutcomeOf(path)(parsed)
   })
 
 const debugMode = (argv: ReadonlyArray<string>): boolean => argv.includes('-d') || argv.includes('--debug')
 
-const failure = (debug: boolean) => (error: ExtractPackageError | unknown): Effect.Effect<void> =>
+const stackOf = (error: CliError): string | undefined => isError(error) ? error.stack : undefined
+const plainDetailOf = (error: CliError): string => describeError(error).trim()
+const stackedDetailOf = (error: CliError): string => stackOf(error) ?? plainDetailOf(error)
+const debugDetailOf = (debug: boolean, error: CliError): string =>
+  debug ? stackedDetailOf(error) : plainDetailOf(error)
+
+const failure = (debug: boolean) => (error: CliError): Effect.Effect<void> =>
   Effect.sync(() => {
-    const detail = debug && error instanceof Error && error.stack !== undefined ? error.stack : describeError(error).trim()
-    process.stderr.write(`\nERROR: ${detail}\n`)
+    writeStderr(`\nERROR: ${debugDetailOf(debug, error)}\n`)
     process.exitCode = 1
   })
 

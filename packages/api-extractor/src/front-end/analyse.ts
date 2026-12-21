@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Match } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ApiModel } from '../model/api-model.schema.js'
 import type { AnalysisMessage, CompilerMessage, CompilerMessageId } from './analysis-message.schema.js'
@@ -7,7 +7,7 @@ import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type Isolated
 import type { DeclarationParserId } from './declaration-parser.service.js'
 import { declarationGraph } from './declaration-graph.js'
 import type { DeclarationTypeProbeId } from './declaration-type-probe.js'
-import type { Declarations, PackageSource } from './declarations.schema.js'
+import type { Declarations, PackageSource, Reported } from './declarations.schema.js'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.js'
 import { messagesOfGraphWith } from './resolve-messages.js'
 import type { Route } from './route.schema.js'
@@ -22,19 +22,30 @@ export type Analysis = {
 
 type Routed = { readonly route: Route; readonly declarations: Declarations }
 
+const compilerMessageIdOf = (code: number): CompilerMessageId => `TS${code}`
+
+const fileOrEmpty = (file: string | undefined): string => file ?? ''
+
+const sourceFileField = (file: string | undefined): { readonly sourceFile?: string } =>
+  file === undefined ? {} : { sourceFile: file }
+
+const reportedCompilerMessage = (diagnostic: Reported): CompilerMessage => ({
+  category: 'Compiler',
+  messageId: compilerMessageIdOf(diagnostic.code),
+  text: diagnostic.message,
+  entryPoint: '.',
+  item: fileOrEmpty(diagnostic.file),
+  symbol: '',
+  ...sourceFileField(diagnostic.file),
+})
+
 const compilerMessagesOf = (declarations: Declarations): ReadonlyArray<CompilerMessage> =>
   (declarations.diagnostics ?? []).flatMap((diagnostic) =>
-    diagnostic._tag === 'Reported'
-      ? [{
-          category: 'Compiler' as const,
-          messageId: `TS${diagnostic.code}` as CompilerMessageId,
-          text: diagnostic.message,
-          entryPoint: '.',
-          item: diagnostic.file ?? '',
-          symbol: '',
-          ...(diagnostic.file === undefined ? {} : { sourceFile: diagnostic.file }),
-        }]
-      : [],
+    Match.value(diagnostic).pipe(
+      Match.tag('Reported', (reported) => [reportedCompilerMessage(reported)]),
+      Match.tag('Note', () => []),
+      Match.exhaustive,
+    ),
   )
 
 const compiled = (source: PackageSource, refusal: NotIsolated): Effect.Effect<Routed, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, CompilerEmitterId> =>

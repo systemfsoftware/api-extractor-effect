@@ -68,5 +68,5 @@ export const Declarations: Schema.Codec<Declarations> = Schema.Struct({
   package: Schema.Struct({ name: Schema.String, version: Schema.String }),
   entryPoints: Schema.Array(Schema.Struct({ exportPath: Schema.String, declarationFile: Schema.String })),
   files: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.String })),
-  diagnostics: Schema.optionalKey(Schema.Array(Diagnostic)),
+  diagnostics: Schema.Array(Diagnostic).pipe(Schema.optionalKey),
 })
