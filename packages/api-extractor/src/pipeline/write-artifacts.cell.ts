@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Match, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ExtractPackageOutcome, ExtractedSurface } from './extraction-pipeline.schema.js'
-import { messageCounts, messageRoutingOf, reportedMessages } from '../front-end/message-reporting.js'
+import { consoleMessages, messageCounts, messageRoutingOf } from '../front-end/message-reporting.js'
 import { type ReportOutcome } from './report-outcome.schema.js'
 
 const writeFile = (path: Path.Path) => (written: { readonly file: string; readonly text: string }): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
@@ -40,7 +40,7 @@ export const writeArtifacts = (surface: ExtractedSurface): Effect.Effect<Extract
     const path = yield* Path.Path
     const written = writesOf(surface)
     yield* Effect.forEach(written, writeFile(path), { concurrency: 1 })
-    const routing = messageRoutingOf(surface.spec.messages)
+    const routing = messageRoutingOf({ settings: surface.spec.messages, reportEnabled: surface.spec.apiReport.enabled })
     const counts = messageCounts(routing)(surface.messages)
     return {
       packageName: surface.spec.packageName,
@@ -49,7 +49,7 @@ export const writeArtifacts = (surface: ExtractedSurface): Effect.Effect<Extract
       reportChanged: surface.reports.some((report) => reportChanged(report.outcome)),
       written: written.map((entry) => entry.file),
       reports: surface.reports.map((report) => ({ file: report.file, outcome: report.outcome })),
-      messages: reportedMessages(routing)(surface.messages),
+      messages: consoleMessages(routing)(surface.messages),
       errors: counts.errors,
       warnings: counts.warnings,
     }
