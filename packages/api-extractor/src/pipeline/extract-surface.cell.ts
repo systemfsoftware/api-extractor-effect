@@ -61,7 +61,7 @@ const reportVariantOf = (path: Path.Path) => (request: ReportVariantRequest): Ef
       variant: variantOfReport(request.variant.kind),
       tagsToReport: reportTagsOf(request.spec),
       includeForgottenExports: request.spec.apiReport.includeForgottenExports,
-      warnings: reportWarnings(messageRoutingOf(request.spec.messages))(request.messages),
+      warnings: reportWarnings(messageRoutingOf({ settings: request.spec.messages, reportEnabled: request.spec.apiReport.enabled }))(request.messages),
     }))
     const committed = Option.getOrNull(yield* committedTextOf(file))
     return { kind: request.variant.kind, file, tempFile, text, outcome: outcomeOf(text)(committed)(request.local) }

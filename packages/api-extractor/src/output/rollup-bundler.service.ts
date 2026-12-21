@@ -8,6 +8,7 @@ export type RollupEntryRequest = {
 export type RollupRequest = {
   readonly projectFolder: string
   readonly entries: ReadonlyArray<RollupEntryRequest>
+  readonly bundledPackages: ReadonlyArray<string>
 }
 
 export type BundledEntry = {

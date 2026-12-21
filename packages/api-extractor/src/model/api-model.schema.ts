@@ -4,10 +4,10 @@ import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './do
 import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
 /** The model's wire version. Any change to the model schema bumps it. */
-export const ModelVersion: Schema.Literal<4> = Schema.Literal(4)
+export const ModelVersion: Schema.Literal<5> = Schema.Literal(5)
 export type ModelVersion = typeof ModelVersion.Type
 
-export const API_MODEL_SCHEMA_VERSION: ModelVersion = 4
+export const API_MODEL_SCHEMA_VERSION: ModelVersion = 5
 
 /** Fields every exported item carries: its release tag, parsed TSDoc and upstream-style canonical reference. */
 export type ItemDocs = {
@@ -76,6 +76,8 @@ export type NamespaceItem = ItemDocs & {
   readonly kind: 'namespace'
   readonly name: string
   readonly items: ReadonlyArray<ApiItem>
+  /** Set when `export * as name from './module'` produced this namespace. */
+  readonly namespaceImport?: boolean
 }
 
 export type ApiItem =
@@ -87,12 +89,20 @@ export type ApiItem =
   | EnumItem
   | NamespaceItem
 
+export type ExternalReExport = {
+  readonly module: string
+  readonly imported: string
+  readonly name: string
+}
+
 export type EntryPoint = {
   /** The package export path, e.g. `.` or `./schema`. */
   readonly path: string
   readonly items: ReadonlyArray<ApiItem>
   /** Type aliases the entry point uses but does not export. */
   readonly locals: ReadonlyArray<TypeAliasItem>
+  /** Values or types the entry point re-exports directly from another package. */
+  readonly reExports?: ReadonlyArray<ExternalReExport>
 }
 
 export type Producer = {
@@ -103,7 +113,7 @@ export type Producer = {
 }
 
 export type ApiModel = {
-  readonly schemaVersion: ModelVersion
+  readonly schemaVersion: 4 | 5
   readonly producer: Producer
   readonly package: { readonly name: string; readonly version: string }
   readonly entryPoints: ReadonlyArray<EntryPoint>
@@ -116,6 +126,10 @@ const uniqueBy = <A>(what: string, key: (value: A) => string) =>
   })
 
 const typeParameters = Schema.Array(TypeParameter)
+
+const externalReExport = Schema.Struct({ module: Schema.String, imported: Schema.String, name: Schema.String })
+
+const reExportsSchema = externalReExport.pipe(Schema.Array, Schema.optionalKey)
 
 export const TypeAliasItem: Schema.Codec<TypeAliasItem> = Schema.Struct({
   ...itemDocs,
@@ -159,7 +173,7 @@ export const ApiItem: Schema.Codec<ApiItem> = Schema.suspend((): Schema.Codec<Ap
       uniqueBy('enum members', (member: { readonly name: string }) => member.name),
     ),
   }),
-  Schema.Struct({ ...itemDocs, kind: Schema.Literal('namespace'), name: Schema.String, items: Schema.Array(apiItem) }),
+  Schema.Struct({ ...itemDocs, kind: Schema.Literal('namespace'), name: Schema.String, items: Schema.Array(apiItem), namespaceImport: Schema.optionalKey(Schema.Boolean) }),
 ])).annotate({ recursionBudget: { maxDepth: 8, depthSize: 'small' } })
 
 export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({
@@ -167,7 +181,7 @@ export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({
   producer: Schema.Struct({ engine: Schema.String, declarations: Schema.String }),
   package: Schema.Struct({ name: Schema.String, version: Schema.String }),
   entryPoints: Schema.Array(
-    Schema.Struct({ path: Schema.String, items: Schema.Array(ApiItem), locals: Schema.Array(TypeAliasItem) }),
+    Schema.Struct({ path: Schema.String, items: Schema.Array(ApiItem), locals: Schema.Array(TypeAliasItem), reExports: reExportsSchema }),
   ).check(uniqueBy('entry points', (entry: { readonly path: string }) => entry.path)),
 })
 
@@ -205,6 +219,7 @@ const sortEntryPoint = (entryPoint: EntryPoint): EntryPoint => ({
   path: entryPoint.path,
   items: byName(entryPoint.items.map(sortItem)),
   locals: byName<TypeAliasItem>(entryPoint.locals),
+  ...(entryPoint.reExports === undefined ? {} : { reExports: Arr.sort(entryPoint.reExports, Order.mapInput(Order.String, (reExport: ExternalReExport) => reExport.name)) }),
 })
 
 /** Orders entry points, exports and locals by code unit, so equal surfaces serialise to equal bytes. */

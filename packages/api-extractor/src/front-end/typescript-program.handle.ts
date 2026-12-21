@@ -19,6 +19,7 @@ export type OpenProgramRequest = {
 export type ProgramHandle = {
   readonly parseConfigFile: (file: string) => Effect.Effect<ParsedCommandLine, CompilerUnavailable>
   readonly parseJsonConfig: (json: Schema.JsonObject, configDirectory: string) => Effect.Effect<ParsedCommandLine, CompilerUnavailable>
+  readonly effectiveTypeRoots: (options: RawCompilerOptions) => Effect.Effect<ReadonlyArray<string>, CompilerUnavailable>
   readonly open: (request: OpenProgramRequest) => Effect.Effect<OpenedProgram, CompilerUnavailable, Scope.Scope>
 }
 
@@ -65,6 +66,14 @@ export const openProgram = (request: {
           try: () => api.parseJsonConfigFileContent(json, { configDirectory }),
           catch: (cause) => new CompilerUnavailable({ attempt: `parsing the tsconfig object beside ${configDirectory}`, cause }),
         }),
+      effectiveTypeRoots: (options) =>
+        Effect.map(
+          Effect.tryPromise({
+            try: () => api.getEffectiveTypeRoots(options),
+            catch: (cause) => new CompilerUnavailable({ attempt: 'resolving type roots', cause }),
+          }),
+          (roots) => roots.map((root) => String(root)),
+        ),
       open: (openRequest) =>
         Effect.map(
           Effect.acquireRelease(

@@ -37,6 +37,8 @@ export type ReferenceType = {
   readonly kind: 'reference'
   readonly name: string
   readonly module?: string
+  /** The imported binding when the module is an external package: `*` for a namespace import, otherwise the exported name. */
+  readonly imported?: string
   readonly args: ReadonlyArray<TypeExpr>
 }
 
@@ -200,6 +202,7 @@ export const TypeExpr: Schema.Codec<TypeExpr> = Schema.suspend((): Schema.Codec<
     kind: Schema.Literal('reference'),
     name: Schema.String,
     module: Schema.optionalKey(Schema.String),
+    imported: Schema.optionalKey(Schema.String),
     args: Schema.Array(typeExpr),
   }),
   Schema.Struct({ kind: Schema.Literal('union'), members: Schema.Array(typeExpr) }),

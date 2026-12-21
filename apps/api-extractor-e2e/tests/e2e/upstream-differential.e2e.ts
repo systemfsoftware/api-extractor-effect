@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { cliMustSucceed, runCli } from '../__fixtures__/cli.js'
 import { compiledDeclarations, tscDiagnostics } from '../__fixtures__/tsc.js'
 import { jsonText } from '../__fixtures__/json-text.js'
+import { NAMESPACED_ENUM_SOURCE } from '../__fixtures__/namespaced-enum.js'
 
 const Feature = makeFeature({ it })
 
@@ -423,6 +424,20 @@ Feature('Extracting the API surface of a package')
             publicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
             upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
           })),
+      ),
+    )
+
+    scenario(
+      'a namespaced enum with a warned member',
+      Gherkin.Do.pipe(
+        Given('a package with an enum in a namespace whose member has an unresolved inheritDoc')('root', () =>
+          fixture('upstream-namespaced-enum-', NAMESPACED_ENUM_SOURCE)),
+        When('both extractors write the report')('outputs', (scope) => outputsOf(scope.root)),
+        Then('the report matches the reference report byte for byte')((scope, expect) =>
+          expect({
+            upstreamSucceeded: scope.outputs.upstreamSucceeded,
+            reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
+          }).toEqual({ upstreamSucceeded: true, reportMatches: true })),
       ),
     )
 

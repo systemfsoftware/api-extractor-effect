@@ -54,6 +54,7 @@ import { UnsupportedDeclaration } from './front-end-error.schema.js'
 export type ReferenceTarget = {
   readonly name: string
   readonly module: Option.Option<string>
+  readonly imported?: string
 }
 
 export type Naming = {
@@ -222,7 +223,7 @@ const targetOf = (context: TypeContext, file: string, segments: ReadonlyArray<st
             onNone: () => Effect.succeed(plainTarget(segments)),
             onSome: (symbol) =>
               Match.value(symbol).pipe(
-                Match.when({ kind: 'external' }, (external) => Effect.succeed({ name: segments.join('.'), module: Option.some(external.module) })),
+                Match.when({ kind: 'external' }, (external) => Effect.succeed({ name: segments.join('.'), module: Option.some(external.module), imported: external.imported })),
                 Match.when({ kind: 'local' }, (local) =>
                   Effect.map(context.naming.localNameOf(local.file, local.name, local.declarations), (name) => ({
                     name: qualify(name, rest),
