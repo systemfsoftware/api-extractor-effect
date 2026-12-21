@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Match, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ExtractPackageOutcome, ExtractedSurface } from './extraction-pipeline.schema.js'
-import { consoleMessages, messageCounts, messageRoutingOf } from '../front-end/message-reporting.js'
+import { consoleLines, consoleMessages, messageCounts, messageRoutingOf } from '../front-end/message-reporting.js'
 import { type ReportOutcome } from './report-outcome.schema.js'
 
 const writeFile = (path: Path.Path) => (written: { readonly file: string; readonly text: string }): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
@@ -48,8 +48,10 @@ export const writeArtifacts = (surface: ExtractedSurface): Effect.Effect<Extract
       local: surface.local,
       reportChanged: surface.reports.some((report) => reportChanged(report.outcome)),
       written: written.map((entry) => entry.file),
-      reports: surface.reports.map((report) => ({ file: report.file, outcome: report.outcome })),
+      reports: surface.reports.map((report) => ({ file: report.file, tempFile: report.tempFile, outcome: report.outcome })),
       messages: consoleMessages(routing)(surface.messages),
+      consoleLines: consoleLines(routing)(surface.messages),
+      verboseLines: [],
       errors: counts.errors,
       warnings: counts.warnings,
     }

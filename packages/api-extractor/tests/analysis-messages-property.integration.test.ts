@@ -40,7 +40,7 @@ const subsetsOf = (values: ReadonlyArray<Use>): ReadonlyArray<ReadonlyArray<Use>
 
 const CASES: ReadonlyArray<Case> = FORMS.flatMap((form) => subsetsOf(USES).map((uses) => ({ form, uses })))
 
-const CONSTRUCTABLE_FORMS: ReadonlyArray<Form> = ['construct-const']
+const CONSTRUCTABLE_FORMS: ReadonlyArray<Form> = ['construct-interface', 'construct-const']
 const KEY_FORMS: ReadonlyArray<Form> = ['unique-symbol', 'string-literal']
 
 const oracleExempt = (record: Case): boolean => {
@@ -59,6 +59,7 @@ const analysedOf = (record: Case) =>
 
 Feature('Exemption of a declaration used only through the exempt reference kinds')
   .withLayer(FrontEnd.declarationParserLayer)
+  .live('the checker probe runs against the real TypeScript program')
   .body(({ scenario }) => {
     scenario(
       'every generated module reports a forgotten export exactly when the oracle says it is not exempt',

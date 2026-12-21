@@ -109,6 +109,133 @@ const preparedPackage = () =>
   })
 
 
+const CORPUS_FILES: Readonly<Record<string, string>> = {
+  'generics.ts': `export interface Generic<T = string> {
+  readonly value: T;
+}
+
+export declare function generic<T = string>(value?: T): Generic<T>;
+export declare function overloaded(value: string): string;
+export declare function overloaded(value: number): number;
+`,
+  'value.ts': `export type Pair = string;
+export declare const pair: Pair;
+`,
+  'thing.ts': `export declare class Thing {
+  readonly value: string;
+}
+
+export declare namespace Thing {
+  export const extra: string;
+}
+`,
+  'mode.ts': `export declare enum Mode {
+  A,
+  B,
+}
+
+export declare namespace Mode {
+  export const label: string;
+}
+`,
+  'configA.ts': `export interface Config {
+  readonly a: string;
+}
+`,
+  'configB.ts': `export interface Config {
+  readonly b: number;
+}
+`,
+  'merged.ts': `/** @public */
+export interface Merged {
+  readonly a: string;
+}
+
+/** @internal */
+export declare namespace Merged {
+  export const internal: string;
+}
+`,
+  'empty.ts': `export declare namespace Empty {}
+`,
+  'workflow.ts': `export declare const TypeId: unique symbol;
+
+export declare class Workflow_base {
+  readonly [TypeId]: typeof TypeId;
+}
+
+export declare class Workflow extends Workflow_base {}
+`,
+  'mod.ts': `export * from './generics.js';
+export * as Helpers from './generics.js';
+export * from './value.js';
+export * from './thing.js';
+export * from './mode.js';
+export * from './merged.js';
+export * from './empty.js';
+export * as First from './configA.js';
+export * as Second from './configB.js';
+export * as Workflow from './workflow.js';
+import * as Alias from './value.js';
+export { Alias };
+`,
+}
+
+const CORPUS_CONSUMER = `export * from './out/fixture-public';
+import type { Generic, Merged } from './out/fixture-public';
+import { Alias, First, Helpers, Mode, Second, Thing, Workflow, generic, overloaded, pair } from './out/fixture-public';
+
+const thing = new Thing();
+const extra: string = Thing.extra;
+const mode: Mode = Mode.A;
+const label: string = Mode.label;
+const workflow: Workflow.Workflow = new Workflow.Workflow();
+const first: First.Config = { a: 'a' };
+const second: Second.Config = { b: 1 };
+const genericValue: Generic<string> = generic('x');
+const helperValue: Helpers.Generic<string> = Helpers.generic('x');
+const pairValue: Alias.Pair = pair;
+const merged: Merged = { a: 'x' };
+
+export const checked = { thing, extra, mode, label, workflow, first, second, genericValue, helperValue, pairValue, merged, overloaded };
+`
+
+const preparedCorpusPackage = () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'rollup-corpus-' })
+    yield* fileSystem.makeDirectory(path.join(root, 'src'), { recursive: true })
+    yield* fileSystem.writeFileString(
+      path.join(root, 'package.json'),
+      jsonText({ name: '@demo/corpus', version: '1.0.0', exports: { '.': { types: './lib/mod.d.ts', '@systemfsoftware/source': './src/mod.ts' } } }),
+    )
+    yield* fileSystem.writeFileString(
+      path.join(root, 'tsconfig.json'),
+      jsonText({
+        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, emitDeclarationOnly: true, outDir: 'lib', rootDir: 'src', skipLibCheck: true },
+        include: ['src'],
+      }),
+    )
+    yield* Effect.forEach(Object.entries(CORPUS_FILES), ([file, text]) => fileSystem.writeFileString(path.join(root, 'src', file), text), { discard: true })
+    yield* fileSystem.writeFileString(path.join(root, 'api-extractor.json'), jsonText(configFor(root)))
+    yield* compiledDeclarations(path.join(root, 'tsconfig.json'))
+    yield* fileSystem.writeFileString(path.join(root, 'consumer.ts'), CORPUS_CONSUMER)
+    yield* fileSystem.writeFileString(path.join(root, 'tsconfig.consumer.json'), jsonText(CONSUMER_TSCONFIG))
+    return root
+  })
+
+const corpusOutcome = (root: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
+    const publicRollup = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture-public.d.ts'))
+    const untrimmedRollup = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.d.ts'))
+    const diagnostics = yield* tscDiagnostics(`${root}/tsconfig.consumer.json`)
+    return { diagnostics, publicRollup, untrimmedRollup }
+  })
+
 const preparedExternalPackage = () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
@@ -155,9 +282,23 @@ Feature('A consumer type-checks against the public declarations the extractor wr
       Gherkin.Do.pipe(
         Given('a package with a base class, a unique-symbol identity and an exported namespace')('root', () => preparedPackage()),
         When('the extractor writes the public declarations')('root', (scope) =>
-          Effect.map(cliMustSucceed({ args: ['run', scope.root, '--local'], cwd: scope.root }), () => scope.root)),
+          Effect.map(cliMustSucceed({ args: ['run', '--local'], cwd: scope.root }), () => scope.root)),
         Then('a strict consumer compiles against them with no diagnostics')((scope, expect) =>
           Effect.map(tscDiagnostics(`${scope.root}/tsconfig.consumer.json`), (diagnostics) => expect(diagnostics).toEqual(''))),
+      ),
+    )
+
+    scenario(
+      'the full namespace, merge, collision and computed-key corpus compiles in every rollup variant',
+      Gherkin.Do.pipe(
+        Given('a package exercising both barrel forms, merged members, colliding names, empty namespaces and computed keys')('root', () => preparedCorpusPackage()),
+        When('the extractor writes the untrimmed and public rollups and a strict consumer imports them')('outcome', (scope) => corpusOutcome(scope.root)),
+        Then('the consumer compiles with no diagnostics and the public rollup drops the internal merged member')((scope, expect) =>
+          expect({
+            diagnostics: scope.outcome.diagnostics,
+            publicDropsInternal: !scope.outcome.publicRollup.includes('namespace Merged'),
+            untrimmedKeepsInternal: scope.outcome.untrimmedRollup.includes('namespace Merged'),
+          }).toEqual({ diagnostics: '', publicDropsInternal: true, untrimmedKeepsInternal: true })),
       ),
     )
 
@@ -169,7 +310,7 @@ Feature('A consumer type-checks against the public declarations the extractor wr
           Effect.gen(function* () {
             const fileSystem = yield* FileSystem.FileSystem
             const path = yield* Path.Path
-            yield* cliMustSucceed({ args: ['run', scope.root, '--local'], cwd: scope.root })
+            yield* cliMustSucceed({ args: ['run', '--local'], cwd: scope.root })
             return yield* fileSystem.readFileString(path.join(scope.root, 'out', 'fixture.d.ts'))
           })),
         Then('the external dependency is imported rather than inlined')((scope, expect) =>

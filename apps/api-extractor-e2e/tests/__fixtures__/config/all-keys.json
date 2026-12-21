@@ -1,0 +1,56 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+  "extends": "./base.json",
+  "projectFolder": "<lookup>",
+  "mainEntryPointFilePath": "<projectFolder>/lib/mod.d.ts",
+  "bundledPackages": [],
+  "newlineKind": "lf",
+  "enumMemberOrder": "preserve",
+  "testMode": true,
+  "compiler": {
+    "tsconfigFilePath": "<projectFolder>/tsconfig.json",
+    "overrideTsconfig": {},
+    "skipLibCheck": true
+  },
+  "apiReport": {
+    "enabled": true,
+    "reportFileName": "all-keys.api.md",
+    "reportVariants": ["complete"],
+    "reportFolder": "<projectFolder>/out/",
+    "reportTempFolder": "<projectFolder>/temp/",
+    "includeForgottenExports": false,
+    "tagsToReport": {
+      "@beta": true
+    }
+  },
+  "docModel": {
+    "enabled": true,
+    "apiJsonFilePath": "<projectFolder>/out/all-keys.api.json",
+    "includeForgottenExports": false,
+    "projectFolderUrl": "https://example.com/",
+    "releaseTagsToTrim": ["@internal"]
+  },
+  "dtsRollup": {
+    "enabled": true,
+    "untrimmedFilePath": "<projectFolder>/out/all-keys.d.ts",
+    "alphaTrimmedFilePath": "",
+    "betaTrimmedFilePath": "",
+    "publicTrimmedFilePath": "",
+    "omitTrimmingComments": true
+  },
+  "tsdocMetadata": {
+    "enabled": true,
+    "tsdocMetadataFilePath": "<projectFolder>/out/tsdoc-metadata.json"
+  },
+  "messages": {
+    "compilerMessageReporting": {
+      "default": { "logLevel": "warning" }
+    },
+    "extractorMessageReporting": {
+      "default": { "logLevel": "warning" }
+    },
+    "tsdocMessageReporting": {
+      "default": { "logLevel": "warning" }
+    }
+  }
+}

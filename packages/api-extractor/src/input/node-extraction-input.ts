@@ -354,6 +354,9 @@ const tsdocMetadataPathOf = (path: Path.Path, file: ApiExtractorFile, tokens: To
 
 const compilerSectionOf = (file: ApiExtractorFile): Option.Option<CompilerSection> => Option.fromNullishOr(file.compiler)
 
+const skipLibCheckOf = (file: ApiExtractorFile): boolean =>
+  Option.getOrElse(Option.flatMap(compilerSectionOf(file), (section) => Option.fromNullishOr(section.skipLibCheck)), () => false)
+
 const compilerOverrideRead = (section: CompilerSection): Schema.JsonObject | undefined => section.overrideTsconfig
 
 const compilerOverrideOf = (file: ApiExtractorFile, packageFolder: string, rootFiles: ReadonlyArray<string>): Option.Option<CompilerOverride> =>
@@ -392,6 +395,7 @@ const exportsSourced = (settings: SourceSettings) => (workspaceRoot: string, tsc
       name: tokens.packageName,
       workspaceRoot,
       tsconfigPath,
+      skipLibCheck: skipLibCheckOf(file),
     }, overrideFields(file, packageFolder, rootFiles))
     return { source, entryPointsFromExports: true, mainEntryPointFilePath: '' }
   })
@@ -403,7 +407,7 @@ const configuredSourced = (settings: SourceSettings) => (workspaceRoot: string, 
   const { path, file, tokens, packageFolder, version } = settings
   const entryPoints: ReadonlyArray<SourceEntryPoint> = [{ exportPath: '.', sourceFile: relativeEntryFile(path)(packageFolder, entryFile) }]
   const source: PackageSource = Object.assign(
-    { name: tokens.packageName, version, packageRoot: packageFolder, workspaceRoot, tsconfigPath, entryPoints },
+    { name: tokens.packageName, version, packageRoot: packageFolder, workspaceRoot, tsconfigPath, entryPoints, skipLibCheck: skipLibCheckOf(file) },
     overrideFields(file, packageFolder, [entryFile]),
   )
   return { source, entryPointsFromExports: false, mainEntryPointFilePath: entryFile }

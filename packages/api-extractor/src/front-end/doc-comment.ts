@@ -15,7 +15,7 @@ import {
   TSDocTagDefinition,
   TSDocTagSyntaxKind,
 } from '@microsoft/tsdoc'
-import { Array as Arr, HashMap, Match, Option, Predicate } from 'effect'
+import { Array as Arr, Function as Fn, HashMap, Match, Option, Predicate } from 'effect'
 import type { Comment } from 'oxc-parser'
 import type { DocComment, DocParam, ReleaseTag } from '../model/doc-comment.schema.js'
 import type { TypeContext } from './canonical-type-text.js'
@@ -129,6 +129,24 @@ const paramOfBlock = (block: { readonly parameterName: string; readonly content:
   name: block.parameterName,
   text: paragraphsOf(block.content).join('\n\n'),
 })
+
+export type DocCommentIssue = {
+  readonly messageId: string
+  readonly text: string
+  readonly pos: number
+}
+
+export const docCommentIssuesOf: {
+  (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): ReadonlyArray<DocCommentIssue>
+  (tsdocConfiguration: TSDocConfiguration | undefined): (comment: string) => ReadonlyArray<DocCommentIssue>
+} = Fn.dual(2, (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): ReadonlyArray<DocCommentIssue> =>
+  parserOf(tsdocConfiguration)
+    .parseString(docCommentText(comment))
+    .log.messages.map((message) => ({
+      messageId: message.messageId,
+      text: message.unformattedText,
+      pos: message.textRange.pos,
+    })))
 
 const parseDocCommentWith = (comment: string, tsdocConfiguration?: TSDocConfiguration): DocComment => {
   const parsed = parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment
