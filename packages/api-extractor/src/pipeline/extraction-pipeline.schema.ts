@@ -42,8 +42,10 @@ export type ExtractPackageOutcome = {
   readonly local: boolean
   readonly reportChanged: boolean
   readonly written: ReadonlyArray<string>
-  readonly reports: ReadonlyArray<{ readonly file: string; readonly outcome: ReportOutcome }>
+  readonly reports: ReadonlyArray<{ readonly file: string; readonly tempFile: string; readonly outcome: ReportOutcome }>
   readonly messages: ReadonlyArray<AnalysisMessage>
+  readonly consoleLines: ReadonlyArray<string>
+  readonly verboseLines: ReadonlyArray<string>
   readonly errors: number
   readonly warnings: number
 }

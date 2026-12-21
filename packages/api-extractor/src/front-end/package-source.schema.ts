@@ -98,3 +98,5 @@ export const PackageManifest: Schema.Struct<PackageManifestFields> = Schema.Stru
   exports: Schema.optionalKey(Schema.Union([Schema.String, Schema.Record(Schema.String, ExportTargetCodec)])),
 })
 export type PackageManifest = typeof PackageManifest.Type
+
+export const PackageNameManifest = Schema.Struct({ name: Schema.String })

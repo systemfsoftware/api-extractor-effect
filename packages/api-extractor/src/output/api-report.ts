@@ -5,7 +5,7 @@ import { sortByKey, sortByName } from '../model/member-order.js'
 
 export type ReportVariant = 'alpha' | 'beta' | 'complete' | 'public'
 
-export type ReportWarning = { readonly item: string; readonly text: string }
+export type ReportWarning = { readonly item: string; readonly text: string; readonly unassociated?: boolean; readonly location?: string }
 
 export type ApiReportRequest = {
   readonly model: ApiModel
@@ -317,8 +317,22 @@ const visibleUnder = (request: ApiReportRequest) => (item: ApiItem): boolean =>
 
 const warningLinesFor = (request: ApiReportRequest) => (qualifiedName: string): ReadonlyArray<string> =>
   (request.warnings ?? [])
-    .filter((warning) => warning.item === qualifiedName)
+    .filter((warning) => warning.unassociated !== true && warning.item === qualifiedName)
     .map((warning) => `// Warning: ${warning.text}`)
+
+const warningLineOf = (warning: ReportWarning): string =>
+  Option.match(Option.fromNullishOr(warning.location), {
+    onNone: () => `// ${warning.text}`,
+    onSome: (location) => `// ${location} - ${warning.text}`,
+  })
+
+const unassociatedWarningLinesOf = (request: ApiReportRequest): ReadonlyArray<string> => {
+  const warnings = (request.warnings ?? []).filter((warning) => warning.unassociated === true)
+  return Arr.match(warnings, {
+    onEmpty: () => [],
+    onNonEmpty: (present) => ['// Warnings were encountered during analysis:', '//', ...present.map(warningLineOf), ''],
+  })
+}
 
 const localLinesOf = (alias: { readonly name: string; readonly typeParameters: ReadonlyArray<TypeParameter>; readonly type: TypeExpr }): ReadonlyArray<string> => [
   `declare type ${alias.name}${typeParametersOf(alias.typeParameters)} = ${typeText(alias.type)};`,
@@ -501,5 +515,11 @@ const sortedEntries = (model: ApiModel): ReadonlyArray<EntryPoint> =>
 export const formatApiReport = (request: ApiReportRequest): string => {
   const imports = importsOf(request)
   const importLines = imports.length === 0 ? [] : [...imports, '']
-  return [...headerOf(request), ...importLines, ...sortedEntries(request.model).flatMap(bodyOf(request)), ...footer].join('\n') + '\n'
+  return [
+    ...headerOf(request),
+    ...importLines,
+    ...sortedEntries(request.model).flatMap(bodyOf(request)),
+    ...unassociatedWarningLinesOf(request),
+    ...footer,
+  ].join('\n') + '\n'
 }

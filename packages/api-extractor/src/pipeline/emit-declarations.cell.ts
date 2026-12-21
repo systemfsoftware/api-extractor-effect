@@ -6,16 +6,8 @@ import { type BundledEntry, RollupBundler, type RollupBundlerId, type RollupEntr
 
 const TEMP_FOLDER = 'temp'
 const ROLLUP_FOLDER = 'rollup-declarations'
-const DECLARATION_CONFIG = `{
-  "compilerOptions": {
-    "target": "esnext",
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "declaration": true,
-    "skipLibCheck": true
-  }
-}
-`
+const declarationConfigOf = (skipLibCheck: boolean): string =>
+  `{"compilerOptions":{"target":"esnext","module":"esnext","moduleResolution":"bundler","declaration":true,"skipLibCheck":${skipLibCheck}}}`
 
 const relativeWithin = (root: string) => (file: string): string => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file.replace(/^[A-Za-z]:?[\\/]+/, ''))
 
@@ -35,7 +27,7 @@ const materialize = (path: Path.Path) => (spec: ExtractionSpec) => (declarations
   Effect.gen(function* () {
     const tempRoot = tempRootOf(path)(spec)
     const targetOf = materializedPathOf(path)(tempRoot)(spec.packageFolder)
-    yield* writeFile(path)(path.join(tempRoot, 'tsconfig.json'), DECLARATION_CONFIG)
+    yield* writeFile(path)(path.join(tempRoot, 'tsconfig.json'), declarationConfigOf(spec.source.skipLibCheck === true))
     yield* Effect.forEach(declarations.files, (file) => writeFile(path)(targetOf(file.path), file.text), { concurrency: 1 })
     return yield* Effect.forEach(
       declarations.entryPoints,
