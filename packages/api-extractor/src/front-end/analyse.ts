@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ApiModel } from '../model/api-model.schema.js'
-import type { AnalysisMessage } from './analysis-message.schema.js'
+import type { AnalysisMessage, CompilerMessage, CompilerMessageId } from './analysis-message.schema.js'
 import { modelOfGraph } from './build-model.js'
 import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
 import type { DeclarationParserId } from './declaration-parser.service.js'
@@ -21,12 +21,12 @@ export type Analysis = {
 
 type Routed = { readonly route: Route; readonly declarations: Declarations }
 
-const compilerMessagesOf = (declarations: Declarations): ReadonlyArray<AnalysisMessage> =>
+const compilerMessagesOf = (declarations: Declarations): ReadonlyArray<CompilerMessage> =>
   (declarations.diagnostics ?? []).flatMap((diagnostic) =>
     diagnostic._tag === 'Reported'
       ? [{
           category: 'Compiler' as const,
-          messageId: `TS${diagnostic.code}`,
+          messageId: `TS${diagnostic.code}` as CompilerMessageId,
           text: diagnostic.message,
           entryPoint: '.',
           item: diagnostic.file ?? '',

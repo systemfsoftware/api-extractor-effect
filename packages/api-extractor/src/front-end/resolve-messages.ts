@@ -31,7 +31,7 @@ import {
   type TSTypeQuery,
   type TSTypeReference,
 } from 'oxc-parser'
-import type { AnalysisMessage, AnalysisMessageId } from './analysis-message.schema.js'
+import type { AnalysisMessage, AnalysisMessageId, TSDocMessageId } from './analysis-message.schema.js'
 import { typeParameterNames } from './canonical-type-text.js'
 import type { Declared, Declaration, DeclarationGraph, EntryDeclaration, FileScope, ResolvedSymbol } from './declaration-graph.js'
 import { declarationGraph, exportedNames, exportedSymbol, namespaceSpacesOf, resolveFile, resolveName } from './declaration-graph.js'
@@ -1062,7 +1062,7 @@ const tsdocMessages = (options: MessageOptions, graph: DeclarationGraph, entry: 
       const position = offsetPositionOf(fileText, site.start + issue.pos)
       return {
         category: 'TSDoc' as const,
-        messageId: issue.messageId,
+        messageId: issue.messageId as TSDocMessageId,
         text: issue.text,
         entryPoint: entry.exportPath,
         item: site.path,
@@ -1159,17 +1159,26 @@ const entryMessages = (options: MessageOptions) => (resolution: Resolution, entr
   ]
 }
 
+const messageText = (message: AnalysisMessage): string => (message.category === 'Extractor' ? '' : message.text)
+
+const messageSource = (message: AnalysisMessage): string =>
+  message.category === 'Extractor' ? '' : (message.sourceFile ?? '')
+
+const messageLine = (message: AnalysisMessage): string => (message.category === 'TSDoc' ? String(message.line) : '')
+
+const messageColumn = (message: AnalysisMessage): string => (message.category === 'TSDoc' ? String(message.column) : '')
+
 const messageKey = (message: AnalysisMessage): string =>
   [
-    message.category ?? 'Extractor',
+    message.category,
     message.messageId,
     message.entryPoint,
     message.item,
     message.symbol,
-    message.text ?? '',
-    message.sourceFile ?? '',
-    message.line === undefined ? '' : String(message.line),
-    message.column === undefined ? '' : String(message.column),
+    messageText(message),
+    messageSource(message),
+    messageLine(message),
+    messageColumn(message),
   ].join('\u0000')
 
 const deduped = (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>

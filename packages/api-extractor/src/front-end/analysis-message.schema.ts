@@ -25,29 +25,72 @@ const ANALYSIS_MESSAGE_IDS = [
 export const AnalysisMessageId: Schema.Literals<typeof ANALYSIS_MESSAGE_IDS> = Schema.Literals(ANALYSIS_MESSAGE_IDS)
 export type AnalysisMessageId = typeof AnalysisMessageId.Type
 
-export const MessageCategory: Schema.Codec<'Extractor' | 'TSDoc' | 'Compiler'> = Schema.Literals(['Extractor', 'TSDoc', 'Compiler'])
-export type MessageCategory = typeof MessageCategory.Type
+export const TSDocMessageId: Schema.TemplateLiteral<['tsdoc-', Schema.String]> = Schema.TemplateLiteral(['tsdoc-', Schema.String])
+export type TSDocMessageId = typeof TSDocMessageId.Type
 
-export type AnalysisMessage = {
-  readonly category?: MessageCategory
-  readonly messageId: string
+export const CompilerMessageId: Schema.TemplateLiteral<['TS', Schema.Number]> = Schema.TemplateLiteral(['TS', Schema.Number])
+export type CompilerMessageId = typeof CompilerMessageId.Type
+
+export type ExtractorMessage = {
+  readonly category: 'Extractor'
+  readonly messageId: AnalysisMessageId
   readonly entryPoint: string
   readonly item: string
   readonly symbol: string
-  readonly text?: string
-  readonly sourceFile?: string
-  readonly line?: number
-  readonly column?: number
 }
 
-export const AnalysisMessage: Schema.Codec<AnalysisMessage> = Schema.Struct({
-  category: Schema.optionalKey(MessageCategory),
-  messageId: Schema.String,
+export type TSDocMessage = {
+  readonly category: 'TSDoc'
+  readonly messageId: TSDocMessageId
+  readonly entryPoint: string
+  readonly item: string
+  readonly symbol: string
+  readonly text: string
+  readonly sourceFile: string
+  readonly line: number
+  readonly column: number
+}
+
+export type CompilerMessage = {
+  readonly category: 'Compiler'
+  readonly messageId: CompilerMessageId
+  readonly entryPoint: string
+  readonly item: string
+  readonly symbol: string
+  readonly text: string
+  readonly sourceFile?: string
+}
+
+export type AnalysisMessage = ExtractorMessage | TSDocMessage | CompilerMessage
+
+export const ExtractorMessage: Schema.Codec<ExtractorMessage> = Schema.Struct({
+  category: Schema.Literal('Extractor'),
+  messageId: AnalysisMessageId,
   entryPoint: Schema.String,
   item: Schema.String,
   symbol: Schema.String,
-  text: Schema.optionalKey(Schema.String),
-  sourceFile: Schema.optionalKey(Schema.String),
-  line: Schema.optionalKey(Schema.Int),
-  column: Schema.optionalKey(Schema.Int),
 })
+
+export const TSDocMessage: Schema.Codec<TSDocMessage> = Schema.Struct({
+  category: Schema.Literal('TSDoc'),
+  messageId: TSDocMessageId,
+  entryPoint: Schema.String,
+  item: Schema.String,
+  symbol: Schema.String,
+  text: Schema.String,
+  sourceFile: Schema.String,
+  line: Schema.Int,
+  column: Schema.Int,
+})
+
+export const CompilerMessage: Schema.Codec<CompilerMessage> = Schema.Struct({
+  category: Schema.Literal('Compiler'),
+  messageId: CompilerMessageId,
+  entryPoint: Schema.String,
+  item: Schema.String,
+  symbol: Schema.String,
+  text: Schema.String,
+  sourceFile: Schema.optionalKey(Schema.String),
+})
+
+export const AnalysisMessage: Schema.Codec<AnalysisMessage> = Schema.Union([ExtractorMessage, TSDocMessage, CompilerMessage])

@@ -28,7 +28,7 @@ Feature('Analysing a declaration surface for extractor messages')
           Effect.succeed(single([['index.d.ts', '/** @bogus */\nexport declare const x: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the TSDoc parser message names the tag and the declaration source')((scope, expect) =>
-          expect(messagesWith(scope.messages, 'tsdoc-undefined-tag').map((message) => ({
+          expect(messagesWith(scope.messages, 'tsdoc-undefined-tag').filter((message): message is FrontEnd.TSDocMessage => message.category === 'TSDoc').map((message) => ({
             category: message.category,
             text: message.text,
             sourceFile: message.sourceFile,

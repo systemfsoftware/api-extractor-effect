@@ -1,4 +1,4 @@
-import type { AnalysisMessage, MessageCategory } from '../front-end/analysis-message.schema.js'
+import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
 import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
 import type { MessageSettings } from '../input/extraction-input.service.js'
 
@@ -14,12 +14,10 @@ const tableDefault = (table: MessageReportingTable): MessageReportingRule => tab
 const ruleIn = (table: MessageReportingTable) => (messageId: string): MessageReportingRule =>
   table[messageId] ?? tableDefault(table)
 
-const categoryOf = (message: AnalysisMessage): MessageCategory => message.category ?? 'Extractor'
-
 const tableFor = (settings: MessageSettings) => (message: AnalysisMessage): MessageReportingTable =>
-  categoryOf(message) === 'TSDoc'
+  message.category === 'TSDoc'
     ? settings.tsdoc
-    : categoryOf(message) === 'Compiler'
+    : message.category === 'Compiler'
       ? settings.compiler
       : settings.extractor
 
@@ -72,8 +70,8 @@ export const reportWarnings = (routing: MessageRouting) => (
 const quoted = (value: string): string => `"${value}"`
 
 export const messageTextOf = (message: AnalysisMessage): string => {
-  if (message.category !== undefined && message.category !== 'Extractor') {
-    return message.text ?? message.messageId
+  if (message.category !== 'Extractor') {
+    return message.text
   }
   switch (message.messageId) {
     case 'ae-forgotten-export':
@@ -114,7 +112,5 @@ export const messageTextOf = (message: AnalysisMessage): string => {
       return `The @inheritDoc reference could not be resolved: ${quoted(message.item)} is not exported`
     case 'ae-unresolved-link':
       return `The @link reference could not be resolved: ${quoted(message.symbol)} is not exported`
-    default:
-      return message.text ?? message.messageId
   }
 }

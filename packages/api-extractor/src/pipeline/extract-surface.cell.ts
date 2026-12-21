@@ -160,6 +160,7 @@ export const extractSurface = (request: ExtractSurfaceRequest): Effect.Effect<Ex
     const entryPoint = Option.getOrElse(Option.map(Arr.head(analysis.model.entryPoints), (entry) => entry.path), () => '.')
     const incompatibleMessages = rollups.flatMap((rollup) =>
       rollup.incompatible.map((incompatible) => ({
+        category: 'Extractor' as const,
         messageId: 'ae-incompatible-release-tags' as const,
         entryPoint,
         item: incompatible.name,
