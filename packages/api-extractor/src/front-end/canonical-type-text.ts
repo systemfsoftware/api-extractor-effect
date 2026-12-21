@@ -50,6 +50,7 @@ import {
   resolveName,
 } from './declaration-graph.js'
 import { UnsupportedDeclaration } from './front-end-error.schema.js'
+import { normalizedPatternNames } from './parameter-names.js'
 
 export type ReferenceTarget = {
   readonly name: string
@@ -314,19 +315,32 @@ const bindingName = (pattern: BindingPattern): string =>
     Match.orElse(() => '_'),
   )
 
-const printParameter = (context: TypeContext, parameter: ParamPattern): Effect.Effect<string, UnsupportedDeclaration> =>
+const optionalOf = (optional: boolean | undefined): boolean => optional ?? false
+
+const syntheticNameOf = (names: ReadonlyMap<object, string>, pattern: object): string => names.get(pattern) ?? 'input'
+
+const printParameter = (
+  context: TypeContext,
+  parameter: ParamPattern,
+  syntheticNames: ReadonlyMap<object, string>,
+): Effect.Effect<string, UnsupportedDeclaration> =>
   Match.value(parameter).pipe(
-    Match.when({ type: 'TSParameterProperty' }, (property) => printParameter(context, property.parameter)),
+    Match.when({ type: 'TSParameterProperty' }, (property) => printParameter(context, property.parameter, syntheticNames)),
     Match.when({ type: 'RestElement' }, (rest) =>
       Effect.map(printAnnotationOrDefault(context, rest.typeAnnotation, 'any'), (type) => `...${bindingName(rest.argument)}: ${type}`)),
     Match.when({ type: 'Identifier' }, (identifier) =>
       Effect.map(printAnnotationOrDefault(context, identifier.typeAnnotation, 'any'), (type) =>
         `${bindingName(identifier)}${optionalMark(identifier.optional ?? false)}: ${type}`)),
+    Match.whenOr({ type: 'ObjectPattern' }, { type: 'ArrayPattern' }, (pattern) =>
+      Effect.map(printAnnotationOrDefault(context, pattern.typeAnnotation, 'any'), (type) =>
+        `${syntheticNameOf(syntheticNames, pattern)}${optionalMark(optionalOf(pattern.optional))}: ${type}`)),
     Match.orElse(() => refuse(context.file, 'a destructuring parameter')),
   )
 
-const printParameters = (context: TypeContext, parameters: ReadonlyArray<ParamPattern>): Effect.Effect<string, UnsupportedDeclaration> =>
-  Effect.map(Effect.forEach(parameters, (parameter) => printParameter(context, parameter)), (parts) => parts.join(', '))
+const printParameters = (context: TypeContext, parameters: ReadonlyArray<ParamPattern>): Effect.Effect<string, UnsupportedDeclaration> => {
+  const syntheticNames = normalizedPatternNames(parameters)
+  return Effect.map(Effect.forEach(parameters, (parameter) => printParameter(context, parameter, syntheticNames)), (parts) => parts.join(', '))
+}
 
 const printMethodTail = (
   context: TypeContext,

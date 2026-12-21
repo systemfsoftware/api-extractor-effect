@@ -3,11 +3,13 @@ import { canonicalJson, type Json } from '../canonical-json.schema.js'
 import type { ApiItem, ApiModel, EntryPoint } from '../model/api-model.schema.js'
 import type { Member, Parameter, Signature, TypeParameter } from '../model/type-expr.schema.js'
 import { sortByKey, sortByName } from '../model/member-order.js'
+import type { DocModelSource } from '../front-end/doc-model-source.js'
 import { ENGINE } from '../version.js'
 import { typeText } from './api-report.js'
 
 export type DocModelRequest = {
   readonly model: ApiModel
+  readonly source?: DocModelSource
   readonly releaseTagsToTrim?: ReadonlyArray<string>
   readonly projectFolderUrl?: string
   readonly tsdocConfig?: Json
@@ -293,16 +295,86 @@ const metadataJson = (request: DocModelRequest): Json =>
 
 const projectUrlField = (request: DocModelRequest): JsonRecord => (request.projectFolderUrl === undefined ? {} : { projectFolderUrl: request.projectFolderUrl })
 
+const RELEASE_NAME_TO_TAG: Readonly<Record<string, string>> = {
+  None: '@none',
+  Internal: '@internal',
+  Alpha: '@alpha',
+  Beta: '@beta',
+  Public: '@public',
+}
+
+const isJsonArray = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)
+
+const isNonNullObject = (value: Json): boolean => typeof value === 'object' && value !== null
+
+const isJsonRecord = (value: Json): value is JsonRecord => isNonNullObject(value) && !isJsonArray(value)
+
+const isTrimmedTagName = (trimmed: ReadonlySet<string>, tag: string): boolean =>
+  trimmed.has(RELEASE_NAME_TO_TAG[tag] ?? '')
+
+const trimmedReleaseTag = (trimmed: ReadonlySet<string>, value: JsonRecord): boolean => {
+  const tag = value['releaseTag']
+  return typeof tag === 'string' && isTrimmedTagName(trimmed, tag)
+}
+
+const trimmedMemberOf = (trimmed: ReadonlySet<string>) => (member: Json): ReadonlyArray<Json> =>
+  Option.match(Option.fromNullishOr(trimSourceItem(trimmed)(member)), {
+    onNone: () => [],
+    onSome: (present) => [present],
+  })
+
+const withTrimmedMembers = (trimmed: ReadonlySet<string>, value: JsonRecord): JsonRecord => {
+  const members = value['members']
+  return isJsonArray(members) ? Object.assign({}, value, { members: members.flatMap(trimmedMemberOf(trimmed)) }) : value
+}
+
+const trimSourceRecord = (trimmed: ReadonlySet<string>, value: JsonRecord): Json | undefined =>
+  trimmedReleaseTag(trimmed, value) ? undefined : withTrimmedMembers(trimmed, value)
+
+const trimSourceItem = (trimmed: ReadonlySet<string>) => (value: Json): Json | undefined =>
+  isJsonRecord(value) ? trimSourceRecord(trimmed, value) : value
+
+const sourceDocModel = (request: DocModelRequest, source: DocModelSource): JsonRecord => {
+  const trimmed = new Set(request.releaseTagsToTrim ?? ['@internal'])
+  const entryMembers = source.entryPoints.flatMap((entry) => {
+    const kept = entry.members.flatMap((member) => {
+      const trimmedMember = trimSourceItem(trimmed)(member)
+      return trimmedMember === undefined ? [] : [trimmedMember]
+    })
+    return [
+      {
+        kind: 'EntryPoint',
+        canonicalReference: `${request.model.package.name}!`,
+        name: '',
+        preserveMemberOrder: false,
+        members: kept,
+      },
+    ]
+  })
+  return jsonObject({
+    metadata: metadataJson(request),
+    kind: 'Package',
+    canonicalReference: `${request.model.package.name}!`,
+    docComment: source.packageDocComment,
+    name: request.model.package.name,
+    preserveMemberOrder: false,
+    ...projectUrlField(request),
+    members: entryMembers,
+  })
+}
+
 export const formatDocModel = (request: DocModelRequest): string =>
   canonicalJson(
-    jsonObject({
-      metadata: metadataJson(request),
-      kind: 'Package',
-      canonicalReference: `${request.model.package.name}!`,
-      name: request.model.package.name,
-      ...projectUrlField(request),
-      members: request.model.entryPoints.map(entryPointJson(request)),
-    }),
+    request.source === undefined
+      ? jsonObject({
+          metadata: metadataJson(request),
+          kind: 'Package',
+          canonicalReference: `${request.model.package.name}!`,
+          name: request.model.package.name,
+          ...projectUrlField(request),
+          members: request.model.entryPoints.map(entryPointJson(request)),
+        })
+      : sourceDocModel(request, request.source),
   )
 
 export const docSummaryOf = summaryTextOf

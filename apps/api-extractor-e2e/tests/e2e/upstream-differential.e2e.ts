@@ -2,7 +2,7 @@ import { ApiModel, type ApiPackage } from '@microsoft/api-extractor-model'
 import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
 import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, FileSystem, Path } from 'effect'
+import { Effect, FileSystem, Path, Schema } from 'effect'
 import { symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { cliMustSucceed, runCli } from '../__fixtures__/cli.js'
@@ -70,7 +70,7 @@ const configFor = (projectFolder: string) => ({
     betaTrimmedFilePath: '<projectFolder>/out/fixture-beta.d.ts',
     publicTrimmedFilePath: '<projectFolder>/out/fixture-public.d.ts',
   },
-  tsdocMetadata: { enabled: true },
+  tsdocMetadata: { enabled: true, tsdocMetadataFilePath: '<projectFolder>/out/tsdoc-metadata.json' },
   messages: {
     compilerMessageReporting: { default: { logLevel: 'warning' } },
     extractorMessageReporting: { default: { logLevel: 'warning' } },
@@ -108,7 +108,12 @@ const fixture = (prefix: string, source: string = SOURCE) =>
     return root
   })
 
-const preparedDeclarations = (root: string, path: Path.Path, declaration: string) =>
+const preparedDeclarations = (
+  root: string,
+  path: Path.Path,
+  declaration: string,
+  extraDeclarations: ReadonlyArray<readonly [string, string]> = [],
+) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     yield* fileSystem.makeDirectory(path.join(root, 'lib'), { recursive: true })
@@ -124,15 +129,22 @@ const preparedDeclarations = (root: string, path: Path.Path, declaration: string
       }),
     )
     yield* fileSystem.writeFileString(path.join(root, 'lib', 'mod.d.ts'), declaration)
+    yield* Effect.forEach(extraDeclarations, ([file, text]) =>
+      fileSystem.writeFileString(path.join(root, 'lib', file), text),
+    )
     yield* fileSystem.writeFileString(path.join(root, 'api-extractor.json'), jsonText(configFor(root)))
   })
 
-const declarationsFixture = (prefix: string, declaration: string) =>
+const declarationsFixture = (
+  prefix: string,
+  declaration: string,
+  extraDeclarations: ReadonlyArray<readonly [string, string]> = [],
+) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix })
-    yield* preparedDeclarations(root, path, declaration)
+    yield* preparedDeclarations(root, path, declaration, extraDeclarations)
     return root
   })
 
@@ -187,16 +199,71 @@ const oursFiles = (root: string) =>
     return { read, path, fileSystem }
   })
 
+const decodeJsonText = (text: string) =>
+  Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(text)
+
+const commentlessJsonText = (text: string): string =>
+  text
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('//'))
+    .join('\n')
+
+const normalizedMetadata = (metadata: Schema.JsonObject): Schema.JsonObject =>
+  Object.assign({}, metadata, { toolPackage: '@tool/package', toolVersion: '0.0.0' })
+
+const normalizedDocModelObject = (value: Schema.JsonObject): Schema.JsonObject => {
+  const metadata = value['metadata']
+  return Schema.is(Schema.JsonObject)(metadata)
+    ? Object.assign({}, value, { metadata: normalizedMetadata(metadata) })
+    : value
+}
+
+const normalizedDocModel = (value: Schema.Json): Schema.Json =>
+  Schema.is(Schema.JsonObject)(value) ? normalizedDocModelObject(value) : value
+
+const normalizedToolPackage = (entry: Schema.Json): Schema.Json =>
+  Schema.is(Schema.JsonObject)(entry) ? { packageName: '@tool/package', packageVersion: '0.0.0' } : entry
+
+const normalizedTsdocMetadataObject = (value: Schema.JsonObject): Schema.JsonObject => {
+  const packages = value['toolPackages']
+  return Array.isArray(packages)
+    ? Object.assign({}, value, { toolPackages: packages.map(normalizedToolPackage) })
+    : value
+}
+
+const normalizedTsdocMetadata = (value: Schema.Json): Schema.Json =>
+  Schema.is(Schema.JsonObject)(value) ? normalizedTsdocMetadataObject(value) : value
+
 const outputsOf = (root: string) =>
   Effect.gen(function* () {
     const { read } = yield* oursFiles(root)
+    const readDocModel = (file: string) =>
+      Effect.map(read(file), (text) => text)
+        .pipe(Effect.flatMap(decodeJsonText), Effect.map(normalizedDocModel))
+    const readTsdocMetadata = (file: string) =>
+      Effect.map(read(file), commentlessJsonText)
+        .pipe(Effect.flatMap(decodeJsonText), Effect.map(normalizedTsdocMetadata))
     yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const oursReport = yield* read('fixture.api.md')
     const oursPublic = yield* read('fixture-public.d.ts')
+    const oursModel = yield* readDocModel('fixture.api.json')
+    const oursMetadata = yield* readTsdocMetadata('tsdoc-metadata.json')
     const upstream = yield* upstreamExtract(root, true)
     const upstreamReport = yield* read('fixture.api.md')
     const upstreamPublic = yield* read('fixture-public.d.ts')
-    return { upstreamSucceeded: upstream.succeeded, oursReport, upstreamReport, oursPublic, upstreamPublic }
+    const upstreamModel = yield* readDocModel('fixture.api.json')
+    const upstreamMetadata = yield* readTsdocMetadata('tsdoc-metadata.json')
+    return {
+      upstreamSucceeded: upstream.succeeded,
+      oursReport,
+      upstreamReport,
+      oursPublic,
+      upstreamPublic,
+      oursModel,
+      upstreamModel,
+      oursMetadata,
+      upstreamMetadata,
+    }
   })
 
 const VARIANT_SOURCE = `/** @deprecated use next */
@@ -281,6 +348,46 @@ const rollupFactsOf = (root: string) =>
     })
     return { ours: facts(ours), upstream: facts(upstream) }
   })
+
+const EDGE_DECLARATION = `declare global {
+  interface Window { extra: string }
+}
+
+export declare type T = string;
+
+declare module './other.js' {
+  interface Thing { extra: string }
+}
+
+export declare function f({ a }: { a: string }, [b]: [number], input2: string): void;
+
+export declare namespace A.B {
+  const x: number;
+}
+
+/** @public */
+export declare namespace Outer {
+  export namespace Inner {
+    export const deepPublic: string;
+    /** @beta */
+    export const deepBeta: number;
+  }
+}
+`
+
+const EDGE_OTHER_DECLARATION = `export interface Thing {
+  value: string;
+}
+`
+
+const edgeRollupFactsOf = (rollup: string) => ({
+  typeT: rollup.includes('type T = string'),
+  functionF: rollup.includes('function f('),
+  dottedNamespace: rollup.includes('namespace A.B'),
+  deepPublic: rollup.includes('deepPublic'),
+  deepBetaAbsent: !rollup.includes('const deepBeta'),
+  augmentationAbsent: !rollup.includes('Window') && !rollup.includes('Thing'),
+})
 
 const TRIMMED_ROLLUP_SOURCE = `export declare function parse(x: string): number;
 export declare function parse(x: number): string;
@@ -523,11 +630,45 @@ Feature('Extracting the API surface of a package')
             reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
             publicExports: exportedNamesOf(scope.outputs.oursPublic),
             upstreamPublicExports: exportedNamesOf(scope.outputs.upstreamPublic),
+            docModel: scope.outputs.oursModel,
+            tsdocMetadata: scope.outputs.oursMetadata,
           }).toEqual({
             upstreamSucceeded: true,
             reportMatches: true,
             publicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
             upstreamPublicExports: ['Box', 'Counter', 'Helpers', 'Members', 'Mode', 'Ordered', 'increment', 'overloaded', 'overloaded'],
+            docModel: scope.outputs.upstreamModel,
+            tsdocMetadata: scope.outputs.upstreamMetadata,
+          })),
+      ),
+    )
+
+    scenario(
+      'augmentations, destructuring, dotted namespaces and nested release tags match the reference outputs',
+      Gherkin.Do.pipe(
+        Given('a package declaring global and module augmentations, a destructuring parameter, a dotted namespace and nested beta members')('root', () =>
+          declarationsFixture('upstream-edge-declarations-', EDGE_DECLARATION, [['other.d.ts', EDGE_OTHER_DECLARATION]])),
+        When('the extractor writes the report, doc model, metadata and public rollup')('outputs', (scope) => outputsOf(scope.root)),
+        Then('the report, normalized doc model, metadata and public rollup all match the reference')((scope, expect) =>
+          expect({
+            upstreamSucceeded: scope.outputs.upstreamSucceeded,
+            reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
+            docModel: scope.outputs.oursModel,
+            tsdocMetadata: scope.outputs.oursMetadata,
+            rollup: edgeRollupFactsOf(scope.outputs.oursPublic),
+          }).toEqual({
+            upstreamSucceeded: true,
+            reportMatches: true,
+            docModel: scope.outputs.upstreamModel,
+            tsdocMetadata: scope.outputs.upstreamMetadata,
+            rollup: {
+              typeT: true,
+              functionF: true,
+              dottedNamespace: true,
+              deepPublic: true,
+              deepBetaAbsent: true,
+              augmentationAbsent: true,
+            },
           })),
       ),
     )

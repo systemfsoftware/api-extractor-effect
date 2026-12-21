@@ -40,6 +40,7 @@ import {
   type TypeContext,
 } from './canonical-type-text.js'
 import { refuse } from './declaration-graph.js'
+import { normalizedPatternNames } from './parameter-names.js'
 import { type ItemMeta, metaAt } from './doc-comment.js'
 import type { DocComment, ReleaseTag } from '../model/doc-comment.schema.js'
 import { UnsupportedDeclaration } from './front-end-error.schema.js'
@@ -135,9 +136,13 @@ const typeParametersOf = (
     },
   })
 
-const parameterOf = (context: TypeContext, parameter: ParamPattern): Effect.Effect<Parameter, UnsupportedDeclaration> =>
+const parameterOf = (
+  context: TypeContext,
+  parameter: ParamPattern,
+  syntheticNames: ReadonlyMap<object, string>,
+): Effect.Effect<Parameter, UnsupportedDeclaration> =>
   Match.value(parameter).pipe(
-    Match.when({ type: 'TSParameterProperty' }, (property) => parameterOf(context, property.parameter)),
+    Match.when({ type: 'TSParameterProperty' }, (property) => parameterOf(context, property.parameter, syntheticNames)),
     Match.when({ type: 'RestElement' }, (rest) =>
       Effect.map(annotationTypeOrDefault(context, rest.typeAnnotation, 'any'), (type): Parameter => ({
         name: bindingName(rest.argument),
@@ -152,11 +157,24 @@ const parameterOf = (context: TypeContext, parameter: ParamPattern): Effect.Effe
         optional: identifier.optional ?? false,
         rest: false,
       }))),
+    Match.whenOr({ type: 'ObjectPattern' }, { type: 'ArrayPattern' }, (pattern) =>
+      Effect.map(annotationTypeOrDefault(context, pattern.typeAnnotation, 'any'), (type): Parameter => ({
+        name: syntheticNameOf(syntheticNames, pattern),
+        type,
+        optional: optionalFlag(pattern.optional),
+        rest: false,
+      }))),
     Match.orElse(() => refuse(context.file, 'a destructuring parameter')),
   )
 
-const parametersOf = (context: TypeContext, params: ReadonlyArray<ParamPattern>): Effect.Effect<ReadonlyArray<Parameter>, UnsupportedDeclaration> =>
-  Effect.forEach(params, (parameter) => parameterOf(context, parameter))
+const optionalFlag = (optional: boolean | undefined): boolean => optional ?? false
+
+const syntheticNameOf = (names: ReadonlyMap<object, string>, pattern: object): string => names.get(pattern) ?? 'input'
+
+const parametersOf = (context: TypeContext, params: ReadonlyArray<ParamPattern>): Effect.Effect<ReadonlyArray<Parameter>, UnsupportedDeclaration> => {
+  const syntheticNames = normalizedPatternNames(params)
+  return Effect.forEach(params, (parameter) => parameterOf(context, parameter, syntheticNames))
+}
 
 const signatureOf = (
   context: TypeContext,
@@ -435,7 +453,6 @@ const classMethodDraftOf = (context: TypeContext, method: MethodDefinition): Eff
       })),
   })
 
-const optionalFlag = (optional: boolean | undefined): boolean => optional ?? false
 const readonlyFlag = (readonly: boolean | undefined): boolean => readonly ?? false
 
 const propertyDraft = (name: string, property: PropertyDefinition, type: TypeExpr, meta: ItemMeta): Draft => ({

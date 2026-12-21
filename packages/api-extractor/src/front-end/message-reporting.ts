@@ -41,8 +41,26 @@ const notRoutedToReport = (routing: MessageRouting) => (message: AnalysisMessage
 export const reportedMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
   messages.filter(visibleRule(routing))
 
+const sourceFileOf = (message: AnalysisMessage): string => message.sourceFile ?? ''
+const lineOf = (message: AnalysisMessage): number => message.line ?? 0
+const compareText = (left: string, right: string): number => (left === right ? 0 : directionOf(left, right))
+
+const directionOf = (left: string, right: string): number => (left < right ? -1 : 1)
+
+const firstNonZero = (values: ReadonlyArray<number>): number => values.find((value) => value !== 0) ?? 0
+
+const compareMessages = (left: AnalysisMessage, right: AnalysisMessage): number =>
+  firstNonZero([
+    compareText(sourceFileOf(left), sourceFileOf(right)),
+    lineOf(left) - lineOf(right),
+    compareText(left.messageId, right.messageId),
+  ])
+
+const orderedMessages = (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
+  [...messages].sort(compareMessages)
+
 export const consoleMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
-  messages.filter(visibleRule(routing)).filter(notRoutedToReport(routing))
+  orderedMessages(messages.filter(visibleRule(routing)).filter(notRoutedToReport(routing)))
 
 const levelIs = (routing: MessageRouting) => (level: string) => (message: AnalysisMessage): boolean =>
   routing.ruleFor(message).logLevel === level
@@ -73,9 +91,15 @@ const compilerFilePathOf = (message: Extract<AnalysisMessage, { readonly categor
 const compilerLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'Compiler' }>): string =>
   compilerFilePathOf(message) === undefined ? '' : `${compilerFilePathOf(message)} - `
 
+const orOne = (value: number | undefined): number => value ?? 1
+
+const extractorLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'Extractor' }>): string =>
+  message.sourceFile === undefined ? '' : `${message.sourceFile}:${orOne(message.line)}:${orOne(message.column)} - `
+
 const lineColumnOf = (message: AnalysisMessage): string =>
   Match.value(message).pipe(
     Match.when({ category: 'TSDoc' }, tsdocLocationOf),
+    Match.when({ category: 'Extractor' }, extractorLocationOf),
     Match.when({ category: 'Compiler' }, compilerLocationOf),
     Match.orElse(() => ''),
   )
@@ -103,7 +127,7 @@ const reportWarningOf = (message: AnalysisMessage): { readonly item: string; rea
 export const reportWarnings = (routing: MessageRouting) => (
   messages: ReadonlyArray<AnalysisMessage>,
 ): ReadonlyArray<{ readonly item: string; readonly text: string; readonly unassociated?: boolean; readonly location?: string }> =>
-  routing.reportEnabled ? messages.filter(visibleRule(routing)).filter(reportRouted(routing)).map(reportWarningOf) : []
+  routing.reportEnabled ? orderedMessages(messages.filter(visibleRule(routing)).filter(reportRouted(routing))).map(reportWarningOf) : []
 
 const quoted = (value: string): string => `"${value}"`
 
