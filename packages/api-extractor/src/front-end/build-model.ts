@@ -600,21 +600,24 @@ const statementDeclarations = (
 const firstStart = (declarations: ReadonlyArray<Declaration>): number =>
   Option.getOrElse(Option.map(Arr.head(declarations), (declaration) => declaration.statementStart), () => 0)
 
-const itemsOfDeclarations = (context: TypeContext, declarations: ReadonlyArray<Declaration>, name: string): Effect.Effect<ReadonlyArray<ApiItem>, UnsupportedDeclaration> => {
-  const meta = metaAt(context)(firstStart(declarations))
-  return Effect.map(
+const metaAmong = (context: TypeContext, declarations: ReadonlyArray<Declaration>, kind: Declared['kind']): ItemMeta => {
+  const matching = declarations.filter((declaration) => declaration.declared.kind === kind)
+  return matching.length === 0 ? UNTAGGED : metaAt(context)(firstStart(matching))
+}
+
+const itemsOfDeclarations = (context: TypeContext, declarations: ReadonlyArray<Declaration>, name: string): Effect.Effect<ReadonlyArray<ApiItem>, UnsupportedDeclaration> =>
+  Effect.map(
     Effect.all([
-      functionItemOf(context, functionsIn(declarations), name, meta),
-      interfaceItemOf(context, interfacesIn(declarations), name, meta),
-      classItemOf(context, classesIn(declarations), name, meta),
-      typeAliasItemOf(context, typeAliasesIn(declarations), name, meta),
-      variableItemOf(context, variablesIn(declarations), name, meta),
-      enumItemOf(context, enumsIn(declarations), name, meta),
-      namespaceItemOf(context, namespacesIn(declarations), name, meta),
+      functionItemOf(context, functionsIn(declarations), name, metaAmong(context, declarations, 'function')),
+      interfaceItemOf(context, interfacesIn(declarations), name, metaAmong(context, declarations, 'interface')),
+      classItemOf(context, classesIn(declarations), name, metaAmong(context, declarations, 'class')),
+      typeAliasItemOf(context, typeAliasesIn(declarations), name, metaAmong(context, declarations, 'typeAlias')),
+      variableItemOf(context, variablesIn(declarations), name, metaAmong(context, declarations, 'variable')),
+      enumItemOf(context, enumsIn(declarations), name, metaAmong(context, declarations, 'enum')),
+      namespaceItemOf(context, namespacesIn(declarations), name, metaAmong(context, declarations, 'namespace')),
     ]),
     Arr.getSomes,
   )
-}
 
 const itemsForFile = (
   graph: DeclarationGraph,

@@ -9,6 +9,7 @@ import {
   DocParagraph,
   DocPlainText,
   type DocSection,
+  PlainTextEmitter,
   type StandardModifierTagSet,
   TSDocConfiguration,
   TSDocParser,
@@ -81,8 +82,17 @@ const precedingEndOf = (scope: FileScope, statementStart: number): number =>
 
 const isBetween = (floor: number, ceiling: number) => (comment: Comment): boolean => comment.start >= floor && comment.end <= ceiling
 
+const directlyBefore = (scope: FileScope, statementStart: number) => (comment: Comment): boolean =>
+  /^\s*$/.test(scope.text.slice(comment.end, statementStart))
+
+const leadingPredicateOf = (scope: FileScope, statementStart: number) =>
+  Predicate.and(
+    Predicate.and(isDocComment, isBetween(precedingEndOf(scope, statementStart), statementStart)),
+    directlyBefore(scope, statementStart),
+  )
+
 const leadingCommentOf = (scope: FileScope, statementStart: number): Option.Option<Comment> =>
-  Arr.findLast(scope.comments, Predicate.and(isDocComment, isBetween(precedingEndOf(scope, statementStart), statementStart)))
+  Arr.findLast(scope.comments, leadingPredicateOf(scope, statementStart))
 
 const urlOrEmpty = (tag: DocLinkTag): string => tag.urlDestination ?? ''
 
@@ -160,6 +170,16 @@ const parseDocCommentWith = (comment: string, tsdocConfiguration?: TSDocConfigur
 }
 
 export const parseDocComment = (comment: string): DocComment => parseDocCommentWith(comment)
+
+const MINIMUM_DOCUMENTATION_CHARACTERS = 10
+
+export const commentIsDocumented: {
+  (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): boolean
+  (tsdocConfiguration: TSDocConfiguration | undefined): (comment: string) => boolean
+} = Fn.dual(2, (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): boolean => {
+  const parsed = parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment
+  return PlainTextEmitter.hasAnyTextContent(parsed.summarySection, MINIMUM_DOCUMENTATION_CHARACTERS) || parsed.inheritDocTag !== undefined
+})
 
 export type CustomBlock = { readonly tagName: string; readonly text: string }
 

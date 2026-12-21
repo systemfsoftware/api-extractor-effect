@@ -42,7 +42,7 @@ import {
   type DeclarationTypeProbeSession,
 } from './declaration-type-probe.js'
 import type { Declarations } from './declarations.schema.js'
-import { docCommentIssuesOf, linksOf } from './doc-comment.js'
+import { commentIsDocumented, docCommentIssuesOf, linksOf } from './doc-comment.js'
 import type { CompilerUnavailable, UnsupportedDeclaration } from './front-end-error.schema.js'
 
 type ReleaseTag = 'internal' | 'alpha' | 'beta' | 'public'
@@ -72,8 +72,17 @@ const precedingEndOf = (scope: FileScope, statementStart: number): number =>
 
 const isBetween = (floor: number, ceiling: number) => (comment: Comment): boolean => comment.start >= floor && comment.end <= ceiling
 
+const directlyBefore = (scope: FileScope, statementStart: number) => (comment: Comment): boolean =>
+  /^\s*$/.test(scope.text.slice(comment.end, statementStart))
+
+const leadingPredicateOf = (scope: FileScope, statementStart: number) =>
+  Predicate.and(
+    Predicate.and(isDocComment, isBetween(precedingEndOf(scope, statementStart), statementStart)),
+    directlyBefore(scope, statementStart),
+  )
+
 const leadingCommentOf = (scope: FileScope, statementStart: number): Option.Option<Comment> =>
-  Arr.findLast(scope.comments, Predicate.and(isDocComment, isBetween(precedingEndOf(scope, statementStart), statementStart)))
+  Arr.findLast(scope.comments, leadingPredicateOf(scope, statementStart))
 
 const declaredTagOf = (scope: FileScope, declaration: Declaration): Option.Option<ReleaseTag> =>
   Option.flatMap(leadingCommentOf(scope, declaration.statementStart), (comment) => tagOfComment(comment.value))
@@ -748,17 +757,18 @@ const differentReleaseTagsMessages = (graph: DeclarationGraph, entry: EntryDecla
 const memberStartsOf = (item: ExportedItem): ReadonlyArray<{ readonly name: string; readonly start: number }> =>
   item.declarations.flatMap((declaration) => declaredMembersOf(declaration.declared))
 
-const undocumentedMessages = (options: MessageOptions) => (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> =>
-  options.apiReport
-    ? [
-        ...item.declarations
-          .filter((declaration) => commentTextsOf(graph, item.file, declaration).length === 0)
-          .map((declaration) => messageAt('ae-undocumented')(entry)(item.namePath, declaration.declared.name)),
-        ...memberStartsOf(item)
-          .filter((member) => Option.isNone(commentTextAt(graph, item.file, member.start)))
-          .map((member) => messageAt('ae-undocumented')(entry)(`${item.namePath}.${member.name}`, member.name)),
-      ]
-    : []
+const undocumentedMessages = (options: MessageOptions) => (graph: DeclarationGraph, entry: EntryDeclaration, item: ExportedItem): ReadonlyArray<AnalysisMessage> => {
+  if (!options.apiReport) return []
+  const documented = (comment: string): boolean => commentIsDocumented(comment, options.tsdocConfiguration)
+  return [
+    ...item.declarations
+      .filter((declaration) => !commentTextsOf(graph, item.file, declaration).some(documented))
+      .map((declaration) => messageAt('ae-undocumented')(entry)(item.namePath, declaration.declared.name)),
+    ...memberStartsOf(item)
+      .filter((member) => !Option.exists(commentTextAt(graph, item.file, member.start), documented))
+      .map((member) => messageAt('ae-undocumented')(entry)(`${item.namePath}.${member.name}`, member.name)),
+  ]
+}
 
 const PREAPPROVED_SUPPORTED_KINDS: ReadonlyArray<Declared['kind']> = ['class', 'enum', 'interface', 'namespace']
 

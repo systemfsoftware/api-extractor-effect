@@ -435,24 +435,30 @@ Feature('Analysing a package into one model')
     )
 
     scenario(
-      'a package the compiler rejects is refused with the type errors it reported',
+      'a package the compiler rejects is modelled with its type errors as compiler messages',
       Gherkin.Do.pipe(
         Given('a package that needs the fallback, assigns a string to a number and a callback taking a string to one taking a number')('source', () =>
           packageWith(
             'type-error',
             "export const ids = [1, 2].map(String)\nexport const count: number = 'one'\nexport const callback: (x: number) => void = (x: string) => {}\n",
           )),
-        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
-        Then('the package is refused with both type errors')((scope, expect) =>
-          expect(scope.refusal).toMatchObject({
-            error: {
-              _tag: 'CompilerRejected',
-              diagnostics: [
-                { _tag: 'Reported', file: 'src/mod.ts', code: 2322 },
-                { _tag: 'Reported', file: 'src/mod.ts', code: 2322, message: expect.stringContaining("\n  Types of parameters 'x' and 'x' are incompatible.") },
-              ],
-            },
-          })),
+        When('the package is analysed')('analysis', (scope) => FrontEnd.analyse(scope.source)),
+        Then('the package takes the fallback route and reports both type errors')((scope, expect) => {
+          const compilerMessages = scope.analysis.messages.filter(
+            (message): message is FrontEnd.CompilerMessage => message.category === 'Compiler' && message.messageId === 'TS2322',
+          )
+          return expect({
+            route: scope.analysis.route,
+            files: compilerMessages.map((message) => message.sourceFile),
+            incompatibilityReported: compilerMessages.some((message) =>
+              message.text.includes("\n  Types of parameters 'x' and 'x' are incompatible."),
+            ),
+          }).toEqual({
+            route: { _tag: 'Fallback', diagnostics: [expect.objectContaining({ _tag: 'Reported', code: 9010 })] },
+            files: ['src/mod.ts', 'src/mod.ts'],
+            incompatibilityReported: true,
+          })
+        }),
       ),
     )
 
@@ -463,25 +469,20 @@ Feature('Analysing a package into one model')
           'source',
           () => forgedCodesPackage,
         ),
-        When('the package is analysed')('refusal', (scope) => refusalFrom(scope.source)),
-        Then('each spelled line stays inside the message of its unresolved import')((scope, expect) =>
-          expect({ error: scope.refusal.error, lines: scope.refusal.lines }).toMatchObject({
-            error: {
-              _tag: 'CompilerRejected',
-              diagnostics: [
-                expect.objectContaining({ file: 'src/mod.ts', code: 2882, message: expect.stringContaining("error TS007: spelled by a module specifier'.") }),
-                expect.objectContaining({ file: 'src/mod.ts', code: 2882, message: expect.stringContaining("error TS1000000000: spelled by a module specifier'.") }),
-                expect.objectContaining({ file: 'src/mod.ts', code: 2882, message: expect.stringContaining("error TS1234: spelled by a module specifier'.") }),
-                expect.objectContaining({ file: 'src/mod.ts', code: 2882, message: expect.stringContaining('src/mod.ts(1,1): error TS4321: spelled by a module specifier') }),
-              ],
-            },
-            lines: [
-              "error TS007: spelled by a module specifier'.",
-              "error TS1000000000: spelled by a module specifier'.",
-              "error TS1234: spelled by a module specifier'.",
-              'src/mod.ts(1,1): error TS4321: spelled by a module specifier',
-            ],
-          })),
+        When('the package is analysed')('analysis', (scope) => FrontEnd.analyse(scope.source)),
+        Then('each spelled line stays inside the message of its unresolved import')((scope, expect) => {
+          const texts = scope.analysis.messages
+            .filter((message): message is FrontEnd.CompilerMessage => message.category === 'Compiler' && message.messageId === 'TS2882')
+            .map((message) => message.text)
+          return expect(texts).toEqual(
+            expect.arrayContaining([
+              expect.stringContaining("error TS007: spelled by a module specifier'."),
+              expect.stringContaining("error TS1000000000: spelled by a module specifier'."),
+              expect.stringContaining("error TS1234: spelled by a module specifier'."),
+              expect.stringContaining('src/mod.ts(1,1): error TS4321: spelled by a module specifier'),
+            ]),
+          )
+        }),
       ),
     )
 

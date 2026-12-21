@@ -7,8 +7,9 @@ import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type Isolated
 import type { DeclarationParserId } from './declaration-parser.service.js'
 import { declarationGraph } from './declaration-graph.js'
 import type { DeclarationTypeProbeId } from './declaration-type-probe.js'
-import type { Declarations, PackageSource, Reported } from './declarations.schema.js'
+import type { Declarations, Diagnostic, PackageSource, Reported } from './declarations.schema.js'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.js'
+import { isDeclarationFile } from './package-file.js'
 import { messagesOfGraphWith } from './resolve-messages.js'
 import type { Route } from './route.schema.js'
 import type { TSDocConfiguration } from '@microsoft/tsdoc'
@@ -44,8 +45,8 @@ const reportedCompilerMessage = (diagnostic: Reported): CompilerMessage => ({
   ...positionFieldsOf(diagnostic),
 })
 
-const compilerMessagesOf = (declarations: Declarations): ReadonlyArray<CompilerMessage> =>
-  (declarations.diagnostics ?? []).flatMap((diagnostic) =>
+const compilerMessagesOf = (diagnostics: ReadonlyArray<Diagnostic> | undefined): ReadonlyArray<CompilerMessage> =>
+  (diagnostics ?? []).flatMap((diagnostic) =>
     Match.value(diagnostic).pipe(
       Match.tag('Reported', (reported) => [reportedCompilerMessage(reported)]),
       Match.tag('Note', () => []),
@@ -60,6 +61,34 @@ const compiled = (source: PackageSource, refusal: NotIsolated): Effect.Effect<Ro
     const routed: Routed = { route: { _tag: 'Fallback', diagnostics: refusal.diagnostics }, declarations }
     return routed
   })
+
+const hasDeclarationEntry = (source: PackageSource): boolean => source.entryPoints.some((entry) => isDeclarationFile(entry.sourceFile))
+
+const needsCompilerDiagnostics = (source: PackageSource, route: Route): boolean =>
+  Match.value(route).pipe(
+    Match.tag('FastPath', () => hasDeclarationEntry(source)),
+    Match.tag('Fallback', () => false),
+    Match.exhaustive,
+  )
+
+const diagnosticsOfDeclarations = (declarations: Declarations): ReadonlyArray<Diagnostic> => declarations.diagnostics ?? []
+
+const compiledDiagnosticsOf = (
+  source: PackageSource,
+): Effect.Effect<ReadonlyArray<Diagnostic>, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, CompilerEmitterId> =>
+  Effect.gen(function* () {
+    const compiler = yield* CompilerEmitter
+    return diagnosticsOfDeclarations(yield* compiler.emit(source))
+  })
+
+const diagnosticsOf = (
+  source: PackageSource,
+  route: Route,
+  declarations: Declarations,
+): Effect.Effect<ReadonlyArray<Diagnostic>, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, CompilerEmitterId> =>
+  needsCompilerDiagnostics(source, route)
+    ? compiledDiagnosticsOf(source)
+    : Effect.succeed(diagnosticsOfDeclarations(declarations))
 
 const routed = (source: PackageSource): Effect.Effect<Routed, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, IsolatedEmitterId | CompilerEmitterId> =>
   Effect.gen(function* () {
@@ -80,10 +109,11 @@ export const analyseWith =
   Effect.gen(function* () {
     const { route, declarations } = yield* routed(source)
     const graph = yield* declarationGraph(declarations)
+    const diagnostics = yield* diagnosticsOf(source, route, declarations)
     const analysis: Analysis = {
       route,
       model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration, enumMemberOrder: options.enumMemberOrder }),
-      messages: [...compilerMessagesOf(declarations), ...(yield* messagesOfGraphWith({ ...options, probeSource: source })(graph))],
+      messages: [...compilerMessagesOf(diagnostics), ...(yield* messagesOfGraphWith({ ...options, probeSource: source })(graph))],
       declarations,
     }
     return analysis

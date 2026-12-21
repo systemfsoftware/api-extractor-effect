@@ -119,7 +119,7 @@ const preparedDeclarations = (root: string, path: Path.Path, declaration: string
     yield* fileSystem.writeFileString(
       path.join(root, 'tsconfig.json'),
       jsonText({
-        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, skipLibCheck: true },
+        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, skipLibCheck: false },
         include: ['lib'],
       }),
     )
@@ -170,7 +170,7 @@ const effectFixture = (prefix: string) =>
     return root
   })
 
-const upstreamExtract = (root: string, localBuild: boolean, messageCallback: (message: { readonly messageId: string }) => void = () => undefined) =>
+const upstreamExtract = (root: string, localBuild: boolean, messageCallback: (message: { readonly messageId: string; readonly logLevel: string }) => void = () => undefined) =>
   Effect.sync(() =>
     Extractor.invoke(ExtractorConfig.loadFileAndPrepare(join(root, 'api-extractor.json')), {
       localBuild,
@@ -399,7 +399,9 @@ const categoryMessagesOf = (root: string) =>
     const ours = yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const oursReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
     const upstreamIds: string[] = []
-    const upstream = yield* upstreamExtract(root, true, (message) => void upstreamIds.push(message.messageId))
+    const upstream = yield* upstreamExtract(root, true, (message) => {
+      if (message.logLevel !== 'none') upstreamIds.push(message.messageId)
+    })
     const upstreamReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
     const analysisId = (id: string): boolean => /^(ae-|tsdoc-|TS)/.test(id)
     return {
@@ -414,8 +416,11 @@ const TSDOC_MESSAGE_SOURCE = `/** @public @unknownTag */
 export declare const documented: number;
 `
 
-const COMPILER_MESSAGE_DECLARATION = `/** @public */
-export declare const count: MissingType;
+const PUBLIC_DOC = '/** @public */'
+const COMPILER_MESSAGE_DECLARATION = `${PUBLIC_DOC}
+export declare const count: number;
+${PUBLIC_DOC}
+export declare const count: string;
 `
 
 const idsOf = (ids: ReadonlyArray<string>): Readonly<Record<string, boolean>> => ({
@@ -647,8 +652,8 @@ Feature('Extracting the API surface of a package')
             oursExit: scope.facts.oursExit,
             upstreamSucceeded: scope.facts.upstreamSucceeded,
           }).toEqual({
-            ids: ['TS2304'],
-            upstreamIds: ['TS2304'],
+            ids: ['TS2451'],
+            upstreamIds: ['TS2451'],
             oursExit: 0,
             upstreamSucceeded: true,
           })),

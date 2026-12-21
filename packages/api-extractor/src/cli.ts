@@ -277,7 +277,11 @@ const isVerboseFlag = (argument: string): boolean => argument === '--verbose' ||
 const withConfig = (state: ParseState, argv: ReadonlyArray<string>): ParseState =>
   state.index + 1 >= argv.length
     ? withOutcome(state, missingValue('run', '-c/--config'))
-    : withConfigValue(state, nextArgOrEmpty(argv, state.index + 1))
+    : ({
+        ...state,
+        configFile: nextArgOrEmpty(argv, state.index + 1),
+        index: state.index + 2,
+      })
 
 const withCompilerFolder = (state: ParseState, argv: ReadonlyArray<string>): ParseState =>
   state.index + 1 >= argv.length
