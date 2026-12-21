@@ -57,6 +57,19 @@ export const messageCounts = (routing: MessageRouting) => (
   warnings: countOf(routing)('warning')(messages),
 })
 
+const lineColumnOf = (message: AnalysisMessage): string =>
+  message.category === 'TSDoc'
+    ? `${message.sourceFile}:${message.line}:${message.column} - `
+    : message.category === 'Compiler' && message.sourceFile !== undefined
+      ? `${message.sourceFile} - `
+      : ''
+
+export const consoleLines = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<string> =>
+  consoleMessages(routing)(messages).map((message) => {
+    const level = routing.ruleFor(message).logLevel === 'error' ? 'Error' : 'Warning'
+    return `${level}: ${lineColumnOf(message)}(${message.messageId}) ${messageTextOf(message)}`
+  })
+
 const reportWarningOf = (message: AnalysisMessage): { readonly item: string; readonly text: string } => ({
   item: message.item,
   text: `(${message.messageId}) ${messageTextOf(message)}`,

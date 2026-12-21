@@ -32,7 +32,11 @@ const extractPackageEffect = (spec: ExtractPackageSpec): Effect.Effect<ExtractPa
   Effect.gen(function* () {
     const loaded = yield* loadExtractionInput(spec)
     const surface = yield* extractSurface({ spec: loaded, local: spec.local })
-    return yield* writeArtifacts(surface)
+    const outcome = yield* writeArtifacts(surface)
+    return {
+      ...outcome,
+      verboseLines: surface.reports.map((report) => `Generating ${report.kind} API report: ${report.file}`),
+    }
   })
 
 const definition = Blueprint.make<ExtractPackageSpec>()(TypeId).steps({

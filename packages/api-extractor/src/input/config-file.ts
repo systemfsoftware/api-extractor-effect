@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Function as Fn, Match, Option, Path, Schema } from 'effect'
+import { Effect, FileSystem, Function as Fn, Match, Option, Path } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { isAbsent } from '../front-end/package-file.js'
 import { type JsonObject, isJsonObject } from './config-merge.js'
@@ -11,12 +11,94 @@ export const rejected: {
   (issue: string): (configFile: string) => ConfigRejected
 } = Fn.dual(2, (configFile: string, issue: string): ConfigRejected => new ConfigRejected({ configFile, issue }))
 
-const jsonTextCodec = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))
+const stripComments = (text: string): string => {
+  let out = ''
+  let index = 0
+  let inString = false
+  while (index < text.length) {
+    const character = text[index] ?? ''
+    const next = text[index + 1] ?? ''
+    if (inString) {
+      out += character
+      if (character === '\\') {
+        out += next
+        index += 2
+        continue
+      }
+      if (character === '"') inString = false
+      index += 1
+      continue
+    }
+    if (character === '"') {
+      inString = true
+      out += character
+      index += 1
+      continue
+    }
+    if (character === '/' && next === '/') {
+      index += 2
+      while (index < text.length && text[index] !== '\n') index += 1
+      continue
+    }
+    if (character === '/' && next === '*') {
+      index += 2
+      while (index < text.length && !(text[index] === '*' && text[index + 1] === '/')) {
+        if (text[index] === '\n') out += '\n'
+        index += 1
+      }
+      index += 2
+      continue
+    }
+    out += character
+    index += 1
+  }
+  return out
+}
+
+const stripTrailingCommas = (text: string): string => {
+  let out = ''
+  let index = 0
+  let inString = false
+  while (index < text.length) {
+    const character = text[index] ?? ''
+    if (inString) {
+      out += character
+      if (character === '\\') {
+        out += text[index + 1] ?? ''
+        index += 2
+        continue
+      }
+      if (character === '"') inString = false
+      index += 1
+      continue
+    }
+    if (character === '"') {
+      inString = true
+      out += character
+      index += 1
+      continue
+    }
+    if (character === ',') {
+      let probe = index + 1
+      while (probe < text.length && /\s/.test(text[probe] ?? '')) probe += 1
+      if (text[probe] === '}' || text[probe] === ']') {
+        index += 1
+        continue
+      }
+    }
+    out += character
+    index += 1
+  }
+  return out
+}
 
 const parseJson = (configFile: string, text: string): Effect.Effect<JsonObject, ConfigRejected> =>
-  jsonTextCodec(text).pipe(
-    Effect.catchTag('SchemaError', () => Effect.fail(rejected(configFile, 'the file is not JSON'))),
-    Effect.filterOrFail(isJsonObject, () => rejected(configFile, 'the file does not hold a JSON object')),
+  Effect.flatMap(
+    Effect.try({
+      try: () => JSON.parse(stripTrailingCommas(stripComments(text))),
+      catch: () => rejected(configFile, 'the file is not JSON'),
+    }),
+    (value) => (isJsonObject(value) ? Effect.succeed(value) : Effect.fail(rejected(configFile, 'the file does not hold a JSON object'))),
   )
 
 export const readJson = (configFile: string): Effect.Effect<JsonObject, ConfigRejected | PlatformError, Platform> =>
