@@ -15,9 +15,9 @@ execution: code
 - **Objective:** a maintainer of a TypeScript or Effect package runs `api-extractor run` against an unchanged `api-extractor.json` and gets every output upstream `@microsoft/api-extractor` 7.60.2 produces, including `.d.ts` rollups a strict consumer typechecks against, so that no package in `systemfsoftware/systemfsoftware` turns off a valid feature because its API tool cannot handle it.
 - **Means:** the extraction pipeline rebuilt as cells over one TypeScript 7.1 program handle (KTD1, KTD2); rollups bundled by rolldown and `rolldown-plugin-dts`, then trimmed by release tag (KTD5).
 - **Authority:** this plan's Requirements, then `AGENTS.md` and `repos/constitution/`, then the enrolled compound packs, then the origin plans `docs/plans/2026-10-10-1146-feat-effect-api-extractor-plan.md` and `docs/plans/2026-10-14-0214-feat-front-ends-plan.md`. Where an origin plan's Scope Boundaries exclude rollups or `.api.json`, R1 supersedes them.
-- **Execution profile:** four PRs. PR1 changes this repository's graders. PR2 is the rest of this repository's work and releases `@systemfsoftware/api-extractor` 0.2.0. PR3 adds the driver-import lint rule to the monorepo's family plugin. PR4 adopts the tool in `systemfsoftware/systemfsoftware`.
-- **Stop conditions:** stop and report if the computed-key repro (U2) shows the consumer failure comes from the package's own declaration emit and no rollup can fix it, or if `typescript/async` in 7.1.0-beta lacks a checker capability KTD4 needs.
-- **Who finishes:** the implementing agent lands PR1 and PR2 through the merge queue, confirms 0.2.0 on npm, lands PR3 and PR4, and checks every adopted package's `api:check` and rollup consumer typecheck on the monorepo's `main`.
+- **Execution profile:** four PRs. PR1 changes this repository's graders. PR2 is this repository's parity work and released `@systemfsoftware/api-extractor` 0.2.0. PR5 moves this repository to TypeScript 7.1 stable, fixes what the monorepo trial run finds, and releases a patch. PR4 adopts the tool in `systemfsoftware/systemfsoftware`.
+- **Stop conditions:** stop and report if TypeScript 7.1 stable removes a `typescript/async` capability the program handle uses (U17), or if a monorepo package fails in a way neither this repository nor the declaration-bundler fork can fix (U18).
+- **Who finishes:** the implementing agent lands each PR through its repository's merge queue, confirms the PR5 release on npm before PR4 installs it, and checks every adopted package's `build`, `attw` and `test:types` on the monorepo's `main`.
 
 ---
 
@@ -25,15 +25,15 @@ execution: code
 
 ### Summary
 
-Build the rest of API Extractor: read `api-extractor.json` and `tsdoc.json`, produce the `.api.md` report, the trimmed `.d.ts` rollups, the `.api.json` doc model and `tsdoc-metadata.json`, emit all 19 `ae-*` messages, and ship `run` and `init`. Move the engine to TypeScript 7.1.0-beta and current dependencies, bring the code into line with every enrolled compound pack, and restructure the pipeline as cells. Then make it the monorepo's `api:check` engine and remove every setting there that exists only because upstream cannot handle the package.
+Build the rest of API Extractor: read `api-extractor.json` and `tsdoc.json`, produce the `.api.md` report, the trimmed `.d.ts` rollups, the `.api.json` doc model and `tsdoc-metadata.json`, emit all 19 `ae-*` messages, and ship `run` and `init`. Move the engine to TypeScript 7.1 and current dependencies, bring the code into line with every enrolled compound pack, and restructure the pipeline as cells. Then make it the monorepo's `api:check` engine and remove every setting there that exists only because upstream cannot handle the package.
 
 ### Problem Frame
 
 Upstream API Extractor bundles TypeScript 6.0.3 and has no TypeScript 7 support, while the org builds with TypeScript 7. Its `ae-forgotten-export` fires on every `declare const Foo_base` that Effect's class factories produce and on Effect 4's string-literal `TypeId` constants used as computed keys; it exempts only `unique symbol` constants. One measured Effect package drew 144 such messages. Its rollup keeps every meaning of a merged member under `export * as Ns`, but a memberless `export * as Ns` fails with TS2304; a consumer's own `export type X = Ns` line fails the same way unbundled (TS2709), so no bundler defect explains it.
 
-The monorepo works around this in many places: 7 packages disable `dtsRollup`, `effect-cell-types` publishes tsdown's declarations instead, `differential-spec` lowers `ae-forgotten-export` to `warning` and turns off `tsdoc-undefined-tag`, all 16 `tsconfig.api.json` files clear `customConditions` so TypeScript 6 does not resolve workspace sources, five extend the base preset directly for the same reason, one package keeps a second config because upstream reads one entry point, and each package hand-wires `exports.types` to the rollup path.
+The monorepo works around this in many places: 7 of its 12 configured packages disable `dtsRollup`, `effect-cell-types` publishes tsdown's declarations instead, `differential-spec` lowers `ae-forgotten-export` to `warning`, and all 12 `tsconfig.api.json` files clear `customConditions` so TypeScript 6 does not resolve workspace sources. Two of them also extend the base preset directly for the same reason, and each package hand-wires `exports.types` through tsdown's `customExports`.
 
-This package was meant to replace upstream but implements only the model, diff, verdict and five of the 19 messages.
+This package now writes upstream's outputs (0.2.x), but the monorepo still runs upstream 7.60.2, which pulls TypeScript 6.0.3 into its lockfile. The monorepo's own TypeScript 7.0.2 and `effect` 4.1.4 sit below this package's peers.
 
 ### Key Decisions
 
@@ -42,6 +42,9 @@ This package was meant to replace upstream but implements only the model, diff, 
 - **Cell architecture for the whole pipeline** (session-settled: user-directed — chosen over keeping the current front-end module layout). Governs R10.
 - **Every monorepo setting that exists because upstream cannot handle valid code is removed** (session-settled: user-directed — chosen over adopting only the rollup switch: a valid setting turned off for the old tool's sake is a defect). Governs R11, R12.
 - **Effect helpers are recognised by shape, never by name.** Governs R6.
+- **Move to TypeScript 7.1 stable once it is older than the release-age window.** The beta pin was a bridge; stable 7.1.2 is out. Governs R8.
+
+Product Contract preservation: changed: R8 — the pin moves from the beta to the newest aged 7.1 release, as the former deferred item planned; Success Criteria — the monorepo half names checks the monorepo already runs, since it has no per-package rollup consumer typecheck.
 
 ### Requirements
 
@@ -62,7 +65,7 @@ This package was meant to replace upstream but implements only the model, diff, 
 
 **Toolchain**
 
-- R8. The package builds, typechecks, lints and tests on TypeScript `7.1.0-beta`, and the extractor uses `typescript/async` in-process with no child process.
+- R8. The package builds, typechecks, lints and tests on the newest TypeScript 7.1 release older than the workspace's release-age window, and the extractor uses `typescript/async` in-process with no child process.
 - R9. Every catalog and direct dependency is at its latest version compatible with R8, and every rule in the enrolled compound packs that applies to this repository holds.
 - R10. The pipeline is cells, workflows, services and handles under the cell-architecture pack, and importing the package loads no compiler, parser or bundler driver.
 
@@ -83,7 +86,9 @@ This package was meant to replace upstream but implements only the model, diff, 
 ### Success Criteria
 
 - The Tier 1 differential (U12) shows byte-equal `.api.md`, equal message sets and equal normalised `.api.json` with upstream 7.60.2 on its corpus of non-Effect fixtures.
-- On the monorepo's `main`, every adopted package passes `api:check` and its rollup consumer typecheck, and a search finds no `customConditions: []`, `tsconfig.api.json`, disabled `dtsRollup`, or lowered `ae-forgotten-export`.
+- On the monorepo's `main`, every adopted package passes `build` (which runs `api:check`), `attw`, and `test:types` where it has one, against its rollup.
+- U18 records a clean strict-consumer compile (KTD10) against every adopted package's rollup.
+- A search of the monorepo's `main` finds no `customConditions: []`, `tsconfig.api.json`, disabled `dtsRollup`, lowered `ae-forgotten-export` or `@microsoft/api-extractor`.
 
 ### Scope Boundaries
 
@@ -95,11 +100,12 @@ This package was meant to replace upstream but implements only the model, diff, 
 - Considered and not built: our own `.d.ts` bundler (KTD5).
 - Considered and not built: a `tsc` subprocess fallback beside the in-process program (KTD2).
 - Considered and not built: a rollup idempotence law; a rollup is never fed back to the rollup.
+- Considered and not built: a driver-import lint rule in the monorepo's family plugin (the former U16). Nobody asked for that check, and U2's import test already holds R10's no-driver-at-import property. A driver import that regresses on `main` would change this.
+- Considered and not built: a committed per-package rollup consumer typecheck in the monorepo. `test:types` and `attw` already consume the types entry, KTD10's committed form lives in this repository's e2e app, and U18 records the per-package compile once (KTD17).
 - Considered and not built: building the report and model from the bundled `.d.ts`. The per-file builder already models `export * as ns` as a namespace item (`packages/api-extractor/tests/front-end-namespaces.integration.test.ts`), and messages keep their source locations without a source-map step. A report that drifts from the rollup on a real package would change this.
 
 #### Deferred to Follow-Up Work
 
-- Moving the `typescript` pin from `7.1.0-beta` to `7.1.0` once stable has aged past `minimumReleaseAge`, and removing KTD3's peer exception.
 - Moving other systemfsoftware repositories off upstream API Extractor; PR4 covers the monorepo only.
 
 ### Sources
@@ -107,6 +113,10 @@ This package was meant to replace upstream but implements only the model, diff, 
 - Upstream 7.60.2 schema, CLI and message ids: `@microsoft/api-extractor@7.60.2` `lib-commonjs/schemas/api-extractor.schema.json`, `lib-commonjs/cli/RunAction.js`, `lib-dts/api/ExtractorMessageId.d.ts`; it depends on `typescript` 6.0.3 exactly.
 - Upstream exempts `unique symbol` constants from `ae-forgotten-export` (`lib-commonjs/enhancers/ValidationEnhancer.js`) and emits non-exported reached declarations in its rollup (`generators/DtsRollupGenerator.js`).
 - TypeScript 7.1.0-beta (published 2026-10-20) exports `./sync`, `./async`, `./fs`, `./path`, `./ast*`, and no `./unstable/*`; `Program` gains `getDeclarationEmit` and `getDeclarationDiagnostics`.
+- TypeScript 7.1.2 (published 2026-12-17T21:07Z) exports the same entry points; 7.0.2 exports them only under `./unstable/*`. This workspace's `minimumReleaseAge` is 4320 minutes (`docs/solutions/build-errors/dependency-pins-wait-out-minimum-release-age.md`).
+- Monorepo `main` on 2026-12-20: the `typescript` catalog is `^7.0.2` (lock 7.0.2), `effect` is `^4.1.4` (lock 4.1.4), and `@microsoft/api-extractor` is `^7.60.2` (its lock entry pulls `typescript@6.0.3`). `minimumReleaseAgeExclude` covers `@systemfsoftware/*`, `effect` and `@effect/*`. Twelve packages carry `api-extractor.json`, and every `build` is `tsdown && pnpm api:check`.
+- Monorepo learnings: `docs/solutions/build-errors/exports-types-rollup-drift.md` (build writes every file `exports.types` names) and `docs/solutions/build-errors/api-extractor-bump-rewrites-api-reports.md` (regenerate reports, choose each intent's bump from the packed tarball).
+- Report follow-up from PR #69: warnings on a member of an enum nested in a namespace are keyed `E.A`, not `Ns.E.A` (`enumLinesOf` in `packages/api-extractor/src/output/api-report.ts`).
 - `@systemfsoftware/rolldown-plugin-dts` 0.30.3 bundles declaration files, peers `rolldown` `^1.2.0` and `typescript` `~7.1.0-0`; rolldown 1.3.3 is pinned.
 - Effect 4 declares string-literal type ids: `effect/dist/Schema.d.ts` `declare const TypeId = "~effect/Schema/Schema"`.
 - TS2527/TS4023 on unexported computed keys in declaration emit: microsoft/TypeScript#64812 (open).
@@ -121,7 +131,7 @@ This package was meant to replace upstream but implements only the model, diff, 
 
 - KTD1. **One scoped TypeScript program handle per run, opened by the blueprint.** `typescript-program.handle.ts` is the only module that loads `typescript/async`; it owns the API, snapshot, program and checker, and the blueprint opens it in the run's scope and passes it to the cells that read it. (pack: cell-architecture, handles-are-scoped-values.md; pack: cell-architecture, scopes-close-at-the-run-edge.md)
 - KTD2. **In-process declaration emit replaces the `tsc` subprocess.** The TypeScript emitter delegates to the handle's `getDeclarationDiagnostics` and `getDeclarationEmit` and is renamed `typescript-declaration-emitter.ts`. `oxc-parser` and `oxc-transform` load inside their adapters' layers, and the five front-end modules that parse take the parser from a `DeclarationParser` service. (pack: effect-architecture, adapters-load-their-driver-when-their-layer-builds.md; pack: effect-architecture, adapters-are-named-for-their-driver.md)
-- KTD3. **The beta pin passes peer checks through one named exception.** `pnpm-workspace.yaml` gets `peerDependencyRules.allowedVersions` admitting `typescript` `7.1.0-beta` for tsdown, whose `^5 || ^6 || ^7` excludes prereleases.
+- KTD3. **TypeScript is pinned exactly in the catalog, with no peer exception once the pin is stable.** The prerelease pins needed `peerDependencyRules.allowedVersions` because tsdown's `^5 || ^6 || ^7` excludes prereleases; U17 pins stable 7.1.2 and deletes that exception. The published peer range `>=7.1.0-beta <8` stays, because it already admits every 7.1 release.
 - KTD4. **R6 is decided from the program, not from names.** The heritage case asks the checker for construct signatures on the declaration's type and checks every reference sits in an `extends` clause; the key case asks for a `unique symbol` or single literal type and checks every reference sits in a computed property name or its `typeof` query. `scanOf` is extended to visit computed keys and `typeof` operands on property, method and index signatures.
 - KTD5. **The org's declaration-bundler fork lowers namespaces; this repo only trims.** The rollup adapter runs `rolldown` with `@systemfsoftware/rolldown-plugin-dts` 0.30.3 in `dtsOnly` mode over each entry point's declarations, in memory, with `bundledPackages` as the inline set and every other bare specifier external. The driver stays behind the bundler adapter. The driver, not this repo, owns the lowering of `export * as Ns from './m.js'` (and the `import * as Ns from './m.js'; export { Ns }` form): it keeps every meaning of a merged member inside the namespace (`export import Member = Local`), so a class and its merged interface, or a generic function and its interface, both survive under `Ns`. This repository adds no sentinel re-exports and never rewrites the lowered namespace; it consumes the fork's output as published. `release-trimming.ts` then does one thing: trim by release tag. It drops declarations and namespace members below each variant's release tag, drops an `export import` member whose every half is trimmed, drops an emptied namespace, drops helpers no retained declaration references, and reports `ae-incompatible-release-tags` instead of writing a dangling name. Rolldown's `$<n>` suffixes on unexported helpers are normalised where such a helper reaches a report through `includeForgottenExports`; exported names are never rewritten. The merged-declaration consumer corpus in U12 is the proof for the fork's lowering. U7 is built last, and if the fork's release is not on npm when U7 is reached, the run stops before U7 and reports.
 - KTD6. **The four outputs are formatters the write phase calls.** `ApiModel` gains release tags, parsed TSDoc and canonical references, with `API_MODEL_SCHEMA_VERSION` bumped. The report, doc model and tsdoc metadata format from the model; the rollup formats from the trimmed bundle. Every JSON output goes through `canonicalJson`. (pack: cell-architecture, presentation-is-a-formatter-the-write-phase-calls.md)
@@ -131,8 +141,12 @@ This package was meant to replace upstream but implements only the model, diff, 
 - KTD10. **Rollup correctness is a strict consumer that re-exports everything.** For each variant, a consumer program with `strict`, `declaration` and `skipLibCheck: false` re-exports every value and type the rollup exports and reports no diagnostics. Release-tag variants nest: public ⊆ beta ⊆ alpha ⊆ untrimmed. Cross-program assignability is not used, because each `unique symbol` declaration is a distinct type.
 - KTD11. **Analysis resolves dependencies by their published types.** The handle opens the program with the package's own tsconfig, but resolves other packages without custom export conditions, so a workspace dependency's `.ts` source condition never becomes input. Packages need no `tsconfig.api.json`.
 - KTD12. **The 19 message ids are a closed literal union.** Every per-id table is exhaustive over it, so a missing id fails typecheck.
-- KTD13. **Graders change in their own PR.** The lint preset major and the lint tool versions it peers form PR1, per `SF-GATE-5` (`repos/constitution/CODING_STANDARDS.md`). The driver-import lint rule lives in the monorepo's family plugin (PR3), because this repository never adds local lint rules or overrides the preset.
+- KTD13. **Graders change in their own PR.** The lint preset major and the lint tool versions it peers form PR1, per `SF-GATE-5` (`repos/constitution/CODING_STANDARDS.md`). This plan adds no lint rule: U2's import test holds R10's no-driver-at-import property.
 - KTD14. **Pack enrolment keeps `ref: main`,** as `systemfsoftware/systemfsoftware` declares it.
+- KTD15. **Monorepo packages give the extractor their source entry, and tsdown stops emitting declarations.** Each adopted config's `mainEntryPointFilePath` names the file its tsdown `entry` names, and `compiler.tsconfigFilePath` names its `tsconfig.build.json`. tsdown's `dts` is off, so the fork lowers each `export * as Ns` once (KTD5). Rejected: keeping tsdown's `dist/index.d.ts` as input, which leaves upstream `rolldown-plugin-dts`'s lowering in the published types and puts the fork's fix out of reach.
+- KTD16. **The monorepo trial runs before PR5 releases.** U18 installs PR5's packed build into a scratch checkout of the monorepo and runs U14's configuration on every package. Defects then land in PR5 with a fixture here, not as a string of patch releases. The trial runs builds and `api-extractor run` only; test suites stay on CI (`SF-WRK-4`).
+- KTD17. **Adoption adds no monorepo check.** The monorepo proves adoption with checks it already runs: `api:check` inside `build`, `attw`, and `test:types` where a package has one. KTD10's strict-consumer compile runs once per package in U18 as recorded evidence; its committed form stays in this repository's e2e app.
+- KTD18. **The monorepo's toolchain floor moves inside PR4.** TypeScript 7.1 and an `effect` this package's peer accepts land with the adoption (U20), skipping any part a dependency PR already put on `main`. The monorepo's release-age window does not hold `effect` or `@systemfsoftware/*`, and TypeScript 7.1.2 is already past it.
 
 ### High-Level Technical Design
 
@@ -206,13 +220,28 @@ cli/main.ts
 
 ### Assumptions
 
-- `typescript/async` in 7.1.0-beta exposes the checker calls KTD1, KTD4 and KTD11 need (symbol and type at location, construct signatures, type flags, module resolution options). U2 confirms this first.
-- `rolldown-plugin-dts` accepts in-memory declarations through a rolldown load plugin; if it does not, the adapter writes them to a scoped temporary folder the handle owns.
-- The family lint preset's major bump adds rules this code may break; PR1 fixes the code, and a rule that forbids correct code is reported upstream.
+- TypeScript 7.1.2 keeps the `typescript/async` calls the program handle makes under `7.1.0-dev.20261202.1`. U17's CI confirms this first.
+- The front end accepts a `.ts` `mainEntryPointFilePath` and emits its declarations in-process (KTD2). U18 confirms it on every monorepo package.
+- A monorepo package that exports a memberless `export * as Ns` hits the fork's TS2304 case (`docs/solutions/logic-errors/dts-bundlers-flatten-namespace-merges.md`). U18 finds out whether any package does.
 
 ### Sequencing
 
-PR1 lands first so PR2's code is written against the new preset. In PR2, U2 runs first because its repro can stop the plan, then U3 so every later test uses the in-memory harness, then U4 through U6 and U8 through U11, then U7 and the rollup half of U12 last, then the rest of U12 and U13. U7 builds on `@systemfsoftware/rolldown-plugin-dts` 0.30.3 behind the adapter and adds no workaround for the memberless `export * as Ns` case. PR3 can land any time; PR4 waits on 0.2.0 and PR3.
+PR1 lands first so PR2's code is written against the new preset. In PR2, U2 runs first because its repro can stop the plan, then U3 so every later test uses the in-memory harness, then U4 through U6 and U8 through U11, then U7 and the rollup half of U12 last, then the rest of U12 and U13. U7 builds on `@systemfsoftware/rolldown-plugin-dts` 0.30.3 behind the adapter and adds no workaround for the memberless `export * as Ns` case.
+
+In PR5, U17 and U19 come first, then U18 runs against PR5's packed build, and U18's fixes join PR5 before it merges. PR4 starts once PR5's release is on npm: U20, then U14.
+
+```mermaid
+flowchart TB
+  U17[U17 TypeScript 7.1.2 pin] --> U18
+  U19[U19 namespaced enum warnings] --> U18
+  U18[U18 trial on a scratch monorepo checkout] -->|defect| FIX[fixture + fix in PR5]
+  FIX --> U18
+  U18 -->|fork lowering defect| FORK[fix and release in the declaration-bundler fork]
+  FORK --> U18
+  U18 -->|all 12 packages clean| REL[PR5 merges, patch release on npm]
+  REL --> U20[U20 monorepo toolchain floor]
+  U20 --> U14[U14 adoption and workaround removal]
+```
 
 ---
 
@@ -234,8 +263,11 @@ PR1 lands first so PR2's code is written against the new preset. In PR2, U2 runs
 | U11 | CLI | `src/cli/main.ts`, `package.json` | U10 |
 | U12 | Differential and rollup proof | `apps/api-extractor-e2e/**` | U11, U7 |
 | U13 | Docs, learning and release | `README.md`, `.changeset/*`, `docs/solutions/*` | U12 |
-| U16 | Driver-import lint rule | (monorepo) `packages/oxlint-plugin/oxlint-plugin-effect-platform/**` | none |
-| U14 | Monorepo adoption and workaround removal | (monorepo) many | U13 released, U16 |
+| U17 | TypeScript 7.1 stable | `pnpm-workspace.yaml`, `pnpm-lock.yaml` | U13 |
+| U19 | Namespaced enum member warnings | `src/output/api-report.ts` | U13 |
+| U18 | Monorepo trial run | fixtures and fixes where each defect lives | U17, U19 |
+| U20 | Monorepo toolchain floor | (monorepo) `pnpm-workspace.yaml`, `pnpm-lock.yaml` | U18 released |
+| U14 | Monorepo adoption and workaround removal | (monorepo) 12 packages, `packages/toolchain/tsdown-config` | U18 released, U20 |
 
 Paths are relative to `packages/api-extractor/` unless they start at a repository root or say "(monorepo)".
 
@@ -453,47 +485,92 @@ Waits on: PR1, merge order only. It is separate because `SF-GATE-5` keeps grader
 - **Test expectation:** none -- documentation and release metadata.
 - **Verification:** the Release workflow publishes 0.2.0 to npm after merge.
 
-### PR3: Driver-import lint rule in systemfsoftware/systemfsoftware
+### PR5: TypeScript 7.1 stable and trial fixes in api-extractor-effect
 
-Waits on: nothing. It is separate because it changes another repository and is a grader (`SF-GATE-5`).
+Waits on: PR2, merge order only. It is separate because PR2 has already merged and released.
 
-### U16. Driver-import lint rule
+### U17. TypeScript 7.1 stable
 
-- **Goal:** a top-level value import of a third-party driver in an adapter module fails lint, so R10 cannot regress silently.
-- **Requirements:** R10.
-- **Dependencies:** none.
-- **Files (monorepo):** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/**` (a rule enforcing `effect-architecture/adapters-load-their-driver-when-their-layer-builds`), its tests, the recommended preset, a changeset.
-- **Approach:** the rule matches a module that provides a layer for a service and value-imports a package the package declares as a runtime dependency other than `effect`; type-only imports pass. Follow `repos/constitution/GRADERS.md` and the check-hygiene pack. (pack: check-hygiene, a-lint-rule-enforces-a-decision-it-never-makes-one.md)
-- **Execution note:** written adversarial review in the PR before the independent review ask, per the repository's gate rules.
+- **Goal:** this repository installs, builds and tests on stable TypeScript 7.1 with no peer exception.
+- **Requirements:** R8.
+- **Dependencies:** U13.
+- **Files:** `pnpm-workspace.yaml`, `pnpm-lock.yaml`, and any source file the new compiler rejects.
+- **Approach:**
+  1. Pin `typescript` to `7.1.2` in the catalog. It passes the 4320-minute window at 2026-12-20T21:07Z.
+  2. Delete the `peerDependencyRules.allowedVersions` entry for tsdown (KTD3).
+- **Execution note:** packaging; prove it with install, typecheck, lint and the suite on CI.
+- **Test expectation:** none -- dependency change; the existing suite, including the e2e app's upstream differential and rollup-consumer features, is the proof.
+- **Verification:** the lockfile resolves `typescript@7.1.2`, install reports no unmet peer for tsdown, and CI's jobs pass.
+
+### U19. Namespaced enum member warnings
+
+- **Goal:** a warning on a member of an enum nested in a namespace appears above that member in the report, as upstream places it.
+- **Requirements:** R2, R4.
+- **Dependencies:** U13.
+- **Files:** `src/output/api-report.ts`, `tests/api-report.integration.test.ts`, a namespaced-enum fixture in `apps/api-extractor-e2e/tests/__fixtures__/`.
+- **Approach:** `enumLinesOf` takes the qualified name that the class and interface renderers already receive, and looks up member warnings under it.
+- **Patterns to follow:** the class renderer's `membersBodyOf(request)(qualifiedName)` call in the same file.
 - **Test scenarios:**
-  - An adapter value-importing `oxc-parser` at top level is reported.
-  - The same adapter importing it inside its layer's constructor passes.
-  - A type-only import of `typescript` passes.
-  - A schema module importing `effect` passes.
-- **Verification:** the rule refuses the failing case and passes the monorepo's clean tree on CI.
+  - Enum `E` inside namespace `Ns`, with a report-routed message on member `A`: the `// Warning:` line sits directly above `A` inside the enum block.
+  - A top-level enum with a report-routed message on a member keeps its warning above that member.
+  - Tier 1: the namespaced-enum fixture's report is byte-equal to upstream 7.60.2's in the e2e differential feature.
+- **Verification:** the package test and the e2e differential pass on CI.
+
+### U18. Monorepo trial run
+
+- **Goal:** every monorepo package that configures API Extractor runs clean on PR5's build before PR5 releases.
+- **Requirements:** R4, R6, R7, R11.
+- **Dependencies:** U17, U19.
+- **Files:** a reduced fixture per defect under `packages/api-extractor/tests/__fixtures__/` or `apps/api-extractor-e2e/tests/__fixtures__/`, the fix wherever the defect lives, and a `docs/solutions/` entry per R0.
+- **Approach:**
+  1. Pack PR5's build and install it into a scratch checkout of the monorepo's `main`, with U20 and U14's configuration applied there (KTD16).
+  2. For each of the 12 packages, run `build`, `attw`, and `test:types` where it has one. Then compile KTD10's strict consumer against each package's rollup.
+  3. Reduce each failure to a fixture with invented names in this repository, then fix it in PR5.
+  4. Fix a failure in the fork's namespace lowering in `systemfsoftware/rolldown-plugin-dts`, release it, and bump the pin here (KTD5).
+  5. Write a per-package outcome table (package, each step's result, consumer compile result) into PR5's body.
+- **Execution note:** each defect starts as a failing fixture. The trial runs builds on the host and leaves test suites to CI.
+- **Test scenarios:**
+  - For each defect found, its reduced fixture fails on the pre-fix build with the trial's symptom (message, diagnostic or crash) and passes after the fix.
+  - If a package exports a memberless `export * as Ns`, a fixture of that shape passes the strict-consumer compile against the fork release PR5 pins.
+  - If a workspace dependency's source condition reaches the program, a fixture shows it resolving to the dependency's declaration file instead (KTD11).
+  - If an Effect service class reaches the oxc emitter, a fixture shows it routed to the TypeScript emitter (`docs/solutions/build-errors/oxc-transform-refuses-effect-service-classes.md`).
+- **Verification:** the final PR5 build passes every step on all 12 packages, and PR5's body carries the table.
 
 ### PR4: Adoption in systemfsoftware/systemfsoftware
 
-Waits on: PR2, needed before this group can start, because it installs `@systemfsoftware/api-extractor` 0.2.0 from npm; PR3, merge order only. It is separate because it changes another repository.
+Waits on: PR5, needed before this group can start, because it installs PR5's release of `@systemfsoftware/api-extractor` from npm. It is separate because it changes another repository.
+
+### U20. Monorepo toolchain floor
+
+- **Goal:** the monorepo resolves TypeScript 7.1 and an `effect` release this package's peers accept.
+- **Requirements:** R11.
+- **Dependencies:** U18 released.
+- **Files (monorepo):** `pnpm-workspace.yaml` (every `typescript` catalog entry, `effect` in the default and `peers` catalogs), `pnpm-lock.yaml`, and any source file the new compiler rejects.
+- **Approach:** per KTD18. Move `typescript` to `^7.1.2` and `effect` to the newest 4.x release, then fix the code the new compiler rejects without loosening any check.
+- **Execution note:** packaging; the monorepo's CI is the proof.
+- **Test expectation:** none -- dependency change; the monorepo's existing typecheck, lint and test jobs are the proof.
+- **Verification:** the lockfile resolves TypeScript 7.1.x and `effect` at or above this package's `^4.1.7` peer, and the monorepo's CI passes.
 
 ### U14. Monorepo adoption and workaround removal
 
 - **Goal:** every monorepo package checks its API and ships rollups with this tool, with no setting left that exists only because upstream could not handle it.
 - **Requirements:** R11, R12.
-- **Dependencies:** U13 released, U16.
-- **Files (monorepo):** `packages/toolchain/tsdown-config/src/api-extractor-quiet.js` and `package.json`; every `packages/**/api-extractor*.json`, `tsconfig.api.json`, `tsconfig.api-runtime.json` and `tsdown.config.ts`; each package's `package.json` `exports.types`; regenerated `etc/*.api.md`; a changeset.
+- **Dependencies:** U18 released, U20.
+- **Files (monorepo):** `pnpm-workspace.yaml` and `pnpm-lock.yaml`; `packages/toolchain/tsdown-config/src/api-extractor-quiet.js` and `packages/toolchain/tsdown-config/package.json`; each of the 12 packages' `api-extractor.json`, `tsconfig.api.json` (deleted), `tsdown.config.ts`, `package.json` and `etc/*.api.md`; changeset intents.
 - **Approach:**
-  1. `api-extractor-quiet` resolves this package's bin.
-  2. Enable `dtsRollup` in the 7 packages that disable it, including `effect-cell-types`; point `exports.types` at the rollup and set tsdown's `dts: false` there, so declarations are bundled once.
-  3. Set `differential-spec`'s `ae-forgotten-export` to `error` and drop its `tsdoc-undefined-tag: none`, declaring any custom tag in `tsdoc.json`.
-  4. Delete every `tsconfig.api.json` and the `customConditions: []` and base-preset `include` workarounds; KTD11 makes them unneeded.
-  5. Merge `effect-schema-recursion-budget`'s two configs into one exports-mode run.
-  6. Drop forced-apart untrimmed paths where a package publishes only one variant.
-  7. Point each package's `exports.types` at its rollup path through the existing `@systemfsoftware/tsdown-config/inject-types` hook, with the path written in the package's `tsdown.config.ts`; no hook reads the API config.
-  8. Resolve each unclear sweep item: regenerate the goldens that hold stale forgotten-export warnings with a cold build; for each package that skips API checking, enrol it or record why beside its config.
-  9. Follow `docs/solutions/build-errors/exports-types-rollup-drift.md` there so `exports.types` names only a file the build writes.
-- **Test expectation:** none -- configuration; each package's `api:check`, `test:types` and the rollup consumer typecheck in CI are the check.
-- **Verification:** every package's `api:check` and rollup consumer typecheck pass on `main`, `effect-cell-types`' `test:types` passes against its rollup, and the Success Criteria search finds no remaining workaround.
+  1. Replace the `@microsoft/api-extractor` catalog entry and every dependency on it (the 12 packages, plus `tsdown-config`'s dev dependency and optional peer) with `@systemfsoftware/api-extractor` at PR5's release.
+  2. Point `api-extractor-quiet` at the new bin, make its success-line filter match the new CLI's output, and make its missing-bin message name the new package.
+  3. Apply KTD15 to all 12 configs and delete the 12 `tsconfig.api.json` files (KTD11).
+  4. Enable `dtsRollup` in the 7 packages that disable it: `alchemy-stack-layer`, `effect-cell-types`, `effect-spec-runtime`, `effect-gherkin-spec`, `conformance-spec`, `differential-spec`, `effect-sim-kernel`.
+  5. Point each package's `exports.types` at its rollup through its existing `customExports` hook, and delete `effect-cell-types`' comment explaining the disabled rollup.
+  6. Set `differential-spec`'s `ae-forgotten-export` to `error`.
+  7. Drop forced-apart untrimmed paths where a package publishes only one variant.
+  8. Regenerate every `etc/*.api.md` with `api:update` after a cold build. The diff may hold only R6's removed forgotten-export warnings and report naming changes. Give each package an intent whose bump comes from its packed tarball (monorepo `docs/solutions/build-errors/api-extractor-bump-rewrites-api-reports.md`).
+  9. For each workspace package that publishes an `exports` map but has no API Extractor config, enrol it, or record beside its `tsdown.config.ts` why it is not enrolled (R12).
+  10. Confirm the lockfile no longer holds `@microsoft/api-extractor` or `typescript@6.0.3`.
+- **Patterns to follow:** monorepo `docs/solutions/build-errors/exports-types-rollup-drift.md`: `build` writes every file `exports.types` names.
+- **Test expectation:** none -- configuration; the checks KTD17 names are the proof.
+- **Verification:** every package's `build`, `attw` and `test:types` pass on the monorepo's `main`, and the Success Criteria search finds no remaining workaround.
 
 ---
 
@@ -504,18 +581,19 @@ Waits on: PR2, needed before this group can start, because it installs `@systemf
 | Install | `pnpm run bootstrap` | every unit in this repository |
 | Typecheck | `pnpm typecheck` | all |
 | Lint | `pnpm lint` (includes `dmmf-workflow(make-body-purity)`) | all |
-| Tests | `pnpm test`, on CI only, never on a shared host | U2, U4–U12 |
-| End-to-end | the `apps/api-extractor-e2e` tasks, on CI | U11, U12 |
-| Package surface | the `attw` task (ESM-only profile) | U10, U11, U13 |
-| Release | the Release workflow on `main` publishes 0.2.0 | U13 |
-| Monorepo | each package's `api:check`, `test:types` and lint on its CI | U14, U16 |
+| Tests | `pnpm test`, on CI only, never on a shared host | U2, U4–U12, U17–U19 |
+| End-to-end | the `apps/api-extractor-e2e` tasks, on CI | U11, U12, U17, U19 |
+| Package surface | the `attw` task (ESM-only profile) | U10, U11, U13, U17 |
+| Release | the Release workflow on `main` publishes each changeset release: 0.2.0 for PR2, a patch for PR5 | U13, U18 |
+| Trial | PR5's packed build on a scratch monorepo checkout: each package's `build`, `attw`, `test:types`, plus KTD10's consumer compile; builds only | U18 |
+| Monorepo | each package's `build`, `attw`, `test:types` and lint on its CI | U14, U20 |
 
 Mutation testing runs on `main` only, per `AGENTS.md`.
 
 ## Definition of Done
 
 - Every requirement R1–R12 holds, shown by the unit verifications on CI.
-- PR1 and PR2 are merged through the merge queue and `@systemfsoftware/api-extractor` 0.2.0 is on npm.
-- PR3 and PR4 are merged and every adopted package's `api:check` and rollup consumer typecheck pass on the monorepo's `main`.
-- No source file imports `typescript/unstable`, spawns a process, or loads a driver at module load, and the PR3 rule enforces the last.
+- PR1, PR2 and PR5 are merged through the merge queue, and their releases of `@systemfsoftware/api-extractor` are on npm.
+- PR4 is merged, every adopted package's `build`, `attw` and `test:types` pass on the monorepo's `main`, and PR5's body shows a clean consumer compile for every package.
+- No source file imports `typescript/unstable`, spawns a process, or loads a driver at module load, and U2's import test shows the last.
 - Dead-end and experimental code from abandoned approaches is removed from every diff.
