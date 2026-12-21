@@ -152,7 +152,7 @@ const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string
     const expected = entryPoints.map((entry) => entry.declarationFile).filter((declarationFile) => !HashSet.has(handWritten, declarationFile))
     return yield* Arr.match(missingEntryDeclarations(wanted.pipe(HashMap.keys, HashSet.fromIterable), expected), {
       onEmpty: () => declarationsOf(source, entryPoints, handWrittenOr(source, realRoot, wanted), diagnostics),
-      onNonEmpty: (missing) => Effect.fail(new CompilerRejected({ diagnostics: missing.map(missingEntryDiagnostic) })),
+      onNonEmpty: (missing) => Effect.fail(new CompilerRejected({ diagnostics: [...diagnostics, ...missing.map(missingEntryDiagnostic)] })),
     })
   })
 

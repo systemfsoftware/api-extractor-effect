@@ -19,6 +19,7 @@ const single = (files: ReadonlyArray<readonly [string, string]>) => declarations
 
 Feature('Analysing a declaration surface for extractor messages')
   .withLayer(FrontEnd.declarationParserLayer)
+  .live('the checker probe runs against the real TypeScript program')
   .body(({ scenario }) => {
     scenario(
       'a doc comment carrying two release tags draws ae-extra-release-tag',

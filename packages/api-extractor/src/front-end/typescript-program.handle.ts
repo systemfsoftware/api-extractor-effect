@@ -1,8 +1,6 @@
 import { Handle } from '@systemfsoftware/effect-cell-types'
 import { Effect, type Schema, type Scope } from 'effect'
-import * as typescript from 'typescript/async'
 import type { Diagnostic, DocumentIdentifier, EmitOutput, ParsedCommandLine, Program, RawCompilerOptions } from 'typescript/async'
-import * as syncTypescript from 'typescript/sync'
 import type { FileSystemCallbacks } from 'typescript/fs'
 import { CompilerUnavailable } from './front-end-error.schema.js'
 
@@ -83,93 +81,12 @@ const openedProgramOf = (program: Program, typescript: typeof import('typescript
 
 export const isErrorDiagnostic = (diagnostic: Diagnostic): boolean => diagnostic.category === 1
 
-export type SyncDeclarationTypeProbe = {
-  readonly declarationTypeAt: (file: string, position: number) => DeclarationTypeProbeResult | undefined
-  readonly dispose: () => void
-}
-
-const syncTypeOf = (
-  checker: syncTypescript.Checker,
-  file: string,
-  position: number,
-): DeclarationTypeProbeResult | undefined => {
-  const type = checker.getTypeAtPosition(file, position)
-  if (type === undefined) return undefined
-  const signatures = checker.getSignaturesOfType(type, syncTypescript.SignatureKind.Construct)
-  return probeResultOf(
-    signatures.length > 0,
-    type.flags,
-    syncTypescript.TypeFlags.UniqueESSymbol | syncTypescript.TypeFlags.Literal | syncTypescript.TypeFlags.EnumLiteral,
-  )
-}
-
-const syncProbeOf = (program: syncTypescript.Program, file: string, position: number): DeclarationTypeProbeResult | undefined => {
-  try {
-    return syncTypeOf(program.getProject().checker, file, position)
-  } catch {
-    return undefined
-  }
-}
-
-export type SyncDeclarationTypeProgram = {
-  readonly defaultDeclarationOptions: RawCompilerOptions
-  readonly parseConfigOptions: (file: string) => RawCompilerOptions | undefined
-  readonly parseJsonConfigOptions: (json: Schema.JsonObject, configDirectory: string) => RawCompilerOptions | undefined
-  readonly open: (options: RawCompilerOptions, rootFiles: ReadonlyArray<string>) => SyncDeclarationTypeProbe | undefined
-  readonly close: () => void
-}
-
-export const openSyncDeclarationTypeProgram = (request: {
-  readonly cwd: string
-  readonly fs: FileSystemCallbacks
-}): SyncDeclarationTypeProgram => {
-  const api = new syncTypescript.API({ cwd: request.cwd, fs: request.fs })
-  const defaultDeclarationOptions: RawCompilerOptions = {
-    noEmit: true,
-    skipLibCheck: true,
-    strict: true,
-    target: syncTypescript.ScriptTarget.ESNext,
-    module: syncTypescript.ModuleKind.ESNext,
-    moduleResolution: syncTypescript.ModuleResolutionKind.Bundler,
-    types: [],
-  }
-  return {
-    defaultDeclarationOptions,
-    parseConfigOptions: (file) => {
-      try {
-        return api.parseConfigFile(file).options
-      } catch {
-        return undefined
-      }
-    },
-    parseJsonConfigOptions: (json, configDirectory) => {
-      try {
-        return api.parseJsonConfigFileContent(json, { configDirectory }).options
-      } catch {
-        return undefined
-      }
-    },
-    open: (options, rootFiles) => {
-      let program: ReturnType<typeof api.createProgram>
-      try {
-        program = api.createProgram(rootFiles, options)
-      } catch {
-        return undefined
-      }
-      return {
-        declarationTypeAt: (file, position) => syncProbeOf(program, file, position),
-        dispose: () => program.dispose(),
-      }
-    },
-    close: () => api.close(),
-  }
-}
-
 export const openProgram = (request: {
   readonly cwd: string
   readonly fs: FileSystemCallbacks
 }): Effect.Effect<ProgramHandle, CompilerUnavailable, Scope.Scope> =>
   Effect.gen(function* () {
+    const typescript = yield* Effect.promise(() => import('typescript/async'))
     const api = yield* Effect.acquireRelease(
       Effect.try({
         try: () => new typescript.API({ cwd: request.cwd, fs: request.fs }),
@@ -179,7 +96,6 @@ export const openProgram = (request: {
     )
     const defaultDeclarationOptions: RawCompilerOptions = {
       noEmit: true,
-      skipLibCheck: true,
       strict: true,
       target: typescript.ScriptTarget.ESNext,
       module: typescript.ModuleKind.ESNext,

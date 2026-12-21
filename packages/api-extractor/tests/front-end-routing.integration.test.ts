@@ -103,6 +103,7 @@ const symlinkedEntryPackage = Effect.gen(function* () {
 
 Feature('A generated package is routed to the front-end its declarations allow')
   .withLayer(emitters)
+  .live('the engine reads and type-checks the generated package files')
   .body(({ scenario }) => {
     scenario(
       'a package whose annotated source is type-incorrect takes the fast path, which never type-checks',

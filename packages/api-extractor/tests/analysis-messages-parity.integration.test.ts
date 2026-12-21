@@ -27,6 +27,7 @@ const forgottenPayloads = (messages: ReadonlyArray<Message>) =>
 
 Feature('Parity message scenarios for TSDoc and checker-backed R6 classification')
   .withLayer(FrontEnd.declarationParserLayer)
+  .live('the checker probe runs against the real TypeScript program')
   .body(({ scenario }) => {
     scenario(
       'a doc comment with an undefined TSDoc tag reports a TSDoc parser message with its source location',
