@@ -243,7 +243,7 @@ Feature('Building a package API model from its declaration text')
     )
 
     scenario(
-      'a built model decodes as schema version four',
+      'a built model decodes as schema version five',
       Gherkin.Do.pipe(
         Given('an entry with literals, an enum and a namespace')('declarations', () =>
           Effect.succeed(
@@ -260,7 +260,7 @@ Feature('Building a package API model from its declaration text')
           )),
         When('the model is built and encoded')('roundTrip', (scope) =>
           Effect.map(FrontEnd.buildModel(scope.declarations), (model) => ({ model, decoded: ApiModel.decode(ApiModel.encode(model)) }))),
-        Then('decoding the bytes restores schema version four')((scope, expect) =>
+        Then('decoding the bytes restores schema version five')((scope, expect) =>
           expect({
             built: scope.roundTrip.model.schemaVersion,
             decoded: scope.roundTrip.decoded.schemaVersion,
@@ -270,8 +270,8 @@ Feature('Building a package API model from its declaration text')
             version: itemOf(scope.roundTrip.decoded, '.', 'version', 'variable'),
             mode: itemOf(scope.roundTrip.decoded, '.', 'Mode', 'enum'),
           }).toMatchObject({
-            built: 4,
-            decoded: 4,
+            built: 5,
+            decoded: 5,
             namespaces: ['ns'],
             version: { constant: true, type: { kind: 'literal', text: '"1.0.0"' } },
             mode: { kind: 'enum', const: true, members: [{ name: 'Off', value: '"off"' }, { name: 'On', value: '"on"' }] },
@@ -1108,6 +1108,27 @@ Feature('Building a package API model from its declaration text')
               { kind: 'property', name: 'w', optional: false, readonly: true, type: { kind: 'keyword', name: 'number' } },
             ],
           })),
+      ),
+    )
+
+    scenario(
+      'an external re-export and a namespace re-export render as upstream imports and alias lists',
+      Gherkin.Do.pipe(
+        Given('an entry re-exporting a binding from another package and a module under a namespace')('declarations', () =>
+          Effect.succeed(
+            declarations([
+              ['index.d.ts', "export { it } from '@pkg/vitest'\nexport * as Ns from './ns.js'\n"],
+              ['ns.d.ts', 'export declare const A: number\n'],
+            ]),
+          )),
+        When('the model is built and formatted as a complete report')('report', (scope) =>
+          Effect.map(builtOf(scope.declarations), (model) => FrontEnd.formatApiReport({ model, variant: 'complete' }))),
+        Then('the re-export imports and exports and the namespace alias list appear')((scope, expect) =>
+          expect({
+            reexportImport: scope.report.includes("import { it } from '@pkg/vitest';"),
+            reexportLine: scope.report.includes('export { it };'),
+            namespaceAlias: scope.report.includes('export namespace Ns {\n    export { A };\n}'),
+          }).toEqual({ reexportImport: true, reexportLine: true, namespaceAlias: true })),
       ),
     )
   })

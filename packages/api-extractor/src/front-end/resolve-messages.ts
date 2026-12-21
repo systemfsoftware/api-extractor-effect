@@ -3,6 +3,7 @@ import { Array as Arr, Effect, HashMap, HashSet, Match, Option, Order, Predicate
 import {
   type Class,
   type Comment,
+  type Declaration as DeclarationNode,
   type TSType,
   type VariableDeclarator,
   type Expression,
@@ -375,6 +376,9 @@ const constructorTyped = (type: TSType): boolean =>
   Match.value(type).pipe(
     Match.when({ type: 'TSConstructorType' }, () => true),
     Match.when({ type: 'TSTypeLiteral' }, (literal) => hasConstructSignature(literal.members)),
+    // A named class type (Effect emits `Schema.Class<...>` and `Schema.TaggedError<...>` for class
+    // factories) is constructable; the compiler rejects `extends` on any variable that is not.
+    Match.when({ type: 'TSTypeReference' }, () => true),
     Match.orElse(() => false),
   )
 
@@ -446,23 +450,24 @@ const itemAt = (file: string, name: string, namePath: string, declarations: Read
   exportNames: [exportName],
 })
 
-const symbolItems = (graph: DeclarationGraph, seen: HashSet.HashSet<string>, file: string, prefix: string, name: string, symbol: ResolvedSymbol): ReadonlyArray<ExportedItem> =>
+const symbolItems = (prefix: string, name: string, symbol: ResolvedSymbol): ReadonlyArray<ExportedItem> =>
   Match.value(symbol).pipe(
     Match.when({ kind: 'local' }, (local) => [itemAt(local.file, local.name, pathOf(prefix, name), local.declarations, name)]),
-    Match.when({ kind: 'namespace' }, (namespace) => itemsInFile(graph, HashSet.add(seen, file), namespace.file, pathOf(prefix, name))),
+    // A namespace re-export (`export * as Ns from './m.js'`) exposes its members through `Ns`;
+    // upstream checks only the directly exported declarations, so its members are not separate items.
     Match.orElse(() => []),
   )
 
-const itemsOfName = (graph: DeclarationGraph, seen: HashSet.HashSet<string>, file: string, prefix: string, name: string): ReadonlyArray<ExportedItem> =>
+const itemsOfName = (graph: DeclarationGraph, file: string, prefix: string, name: string): ReadonlyArray<ExportedItem> =>
   Option.match(exportedSymbol(graph, file, name), {
     onNone: () => [],
-    onSome: (symbol) => symbolItems(graph, seen, file, prefix, name, symbol),
+    onSome: (symbol) => symbolItems(prefix, name, symbol),
   })
 
 const itemsInFile = (graph: DeclarationGraph, seen: HashSet.HashSet<string>, file: string, prefix: string): ReadonlyArray<ExportedItem> =>
   HashSet.has(seen, file)
     ? []
-    : Arr.flatMap(exportedNames(graph, file), (name) => itemsOfName(graph, HashSet.add(seen, file), file, prefix, name))
+    : Arr.flatMap(exportedNames(graph, file), (name) => itemsOfName(graph, file, prefix, name))
 
 const itemList = (graph: DeclarationGraph, entryFile: string): ReadonlyArray<ExportedItem> => itemsInFile(graph, HashSet.empty(), entryFile, '')
 
@@ -732,9 +737,11 @@ const INHERIT_DOC_PATTERN = /@inheritdoc\s*\{?\s*/i
 const inheritDocReferenceOf = (comment: string): Option.Option<string> => {
   const match = INHERIT_DOC_PATTERN.exec(comment)
   return Option.map(Option.fromNullishOr(match), (found) =>
-    comment
-      .slice(found.index + found[0].length)
-      .split('\n')[0] ?? ''
+    (
+      comment
+        .slice(found.index + found[0].length)
+        .split('\n')[0] ?? ''
+    )
       .replace(/[{}]/g, '')
       .trim(),
   )
@@ -795,18 +802,50 @@ const declaredMembersOf = (declared: Declared): ReadonlyArray<{ readonly name: s
     Match.orElse(() => []),
   )
 
-const memberDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<DocSite> =>
-  item.declarations.flatMap((declaration) =>
-    declaredMembersOf(declaration.declared).flatMap((member) =>
-      Option.toArray(
-        Option.map(commentTextAt(graph, item.file, member.start), (text) => ({
-          file: item.file,
-          path: `${item.namePath}.${member.name}`,
-          name: member.name,
-          text,
-        })),
+type NestedMember = {
+  readonly name: string
+  readonly start: number
+  readonly children: ReadonlyArray<NestedMember>
+}
+
+type NestedNode = Statement | DeclarationNode | VariableDeclarator
+
+const unwrappedExportOf = (node: NestedNode): NestedNode =>
+  Match.value(node).pipe(
+    Match.when({ type: 'ExportNamedDeclaration', declaration: Match.defined }, (exported) => exported.declaration),
+    Match.orElse(() => node),
+  )
+
+const nestedMembersOfNode = (node: NestedNode): ReadonlyArray<NestedMember> =>
+  Match.value(unwrappedExportOf(node)).pipe(
+    Match.when({ type: 'TSModuleDeclaration', global: false }, (module) =>
+      moduleBlockOfDeclaration(module).flatMap((statement) =>
+        Option.toArray(
+          Option.map(statementIdName(statement), (name): NestedMember => ({
+            name,
+            start: statement.start,
+            children: nestedMembersOfNode(statement),
+          })),
+        ),
       ),
     ),
+    Match.when({ type: 'TSEnumDeclaration' }, (enum_) => enumMemberNames(enum_).map((member): NestedMember => ({ ...member, children: [] }))),
+    Match.when({ type: 'ClassDeclaration' }, (class_) => classMemberNames(class_).map((member): NestedMember => ({ ...member, children: [] }))),
+    Match.when({ type: 'TSInterfaceDeclaration' }, (iface) => interfaceMemberNames(iface).map((member): NestedMember => ({ ...member, children: [] }))),
+    Match.orElse(() => []),
+  )
+
+const memberDocSitesUnder = (graph: DeclarationGraph, file: string, prefix: string) => (member: NestedMember): ReadonlyArray<DocSite> => {
+  const path = `${prefix}.${member.name}`
+  return [
+    ...Option.toArray(Option.map(commentTextAt(graph, file, member.start), (text) => ({ file, path, name: member.name, text }))),
+    ...member.children.flatMap(memberDocSitesUnder(graph, file, path)),
+  ]
+}
+
+const memberDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<DocSite> =>
+  item.declarations.flatMap((declaration) =>
+    nestedMembersOfNode(declaration.declared.node).flatMap(memberDocSitesUnder(graph, item.file, item.namePath)),
   )
 
 const itemDocSitesOf = (graph: DeclarationGraph, item: ExportedItem): ReadonlyArray<DocSite> => [
@@ -1028,12 +1067,18 @@ const unresolvedImportPathMessages = (resolution: Resolution, entry: EntryDeclar
     .filter((imported) => Option.isNone(resolveFile(resolution.graph, imported.file, imported.specifier)))
     .map((imported) => messageAt('ae-unresolved-import-path')(entry)(entry.exportPath, imported.specifier))
 
-const WRONG_INPUT_SUFFIXES: ReadonlyArray<string> = ['.d.ts', '.d.mts', '.d.cts']
+const DECLARATION_SUFFIXES: ReadonlyArray<string> = ['.d.ts', '.d.mts', '.d.cts']
 
-const hasDeclarationSuffix = (file: string): boolean => WRONG_INPUT_SUFFIXES.some((suffix) => file.endsWith(suffix))
+const SOURCE_SUFFIXES: ReadonlyArray<string> = ['.ts', '.tsx', '.mts', '.cts']
+
+const hasDeclarationSuffix = (file: string): boolean => DECLARATION_SUFFIXES.some((suffix) => file.endsWith(suffix))
+
+const hasSourceSuffix = (file: string): boolean => SOURCE_SUFFIXES.some((suffix) => file.endsWith(suffix))
+
+const qualifiesAsInput = (file: string): boolean => hasDeclarationSuffix(file) || hasSourceSuffix(file)
 
 const configuredWrongInputMessages = (entry: EntryDeclaration) => (configured: string): ReadonlyArray<AnalysisMessage> =>
-  hasDeclarationSuffix(configured) ? [] : [messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, configured)]
+  qualifiesAsInput(configured) ? [] : [messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, configured)]
 
 const graphWrongInputMessages = (graph: DeclarationGraph, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
   graph.files.pipe(HashMap.keys, Arr.fromIterable)

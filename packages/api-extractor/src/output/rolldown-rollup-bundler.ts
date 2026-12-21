@@ -15,13 +15,25 @@ const isChunk = (output: GenerateResult['output'][number]): output is Extract<Ge
 const chunkCode = (output: GenerateResult): string =>
   output.output.filter(isChunk).map((chunk) => chunk.code).join('\n')
 
-const buildOf = (rolldown: RolldownFn, dts: DtsFn) => (request: { readonly projectFolder: string; readonly declarationFile: string }) =>
+const scopedPackageNameOf = (parts: ReadonlyArray<string>): string => parts.slice(0, 2).join('/')
+
+const unscopedPackageNameOf = (parts: ReadonlyArray<string>, fallback: string): string => parts[0] ?? fallback
+
+const packageNameOf = (specifier: string): string =>
+  specifier.startsWith('@') ? scopedPackageNameOf(specifier.split('/')) : unscopedPackageNameOf(specifier.split('/'), specifier)
+
+const startsWithAny = (value: string, prefixes: ReadonlyArray<string>): boolean => prefixes.some((prefix) => value.startsWith(prefix))
+
+const isBareSpecifier = (specifier: string): boolean => !startsWithAny(specifier, ['.', '/', '\u0000'])
+
+const buildOf = (rolldown: RolldownFn, dts: DtsFn) => (request: { readonly projectFolder: string; readonly declarationFile: string; readonly bundledPackages: ReadonlyArray<string> }) =>
   Effect.tryPromise({
     try: () =>
       rolldown({
         input: request.declarationFile,
         cwd: request.projectFolder,
         logLevel: 'silent',
+        external: (id) => isBareSpecifier(id) && !request.bundledPackages.includes(packageNameOf(id)),
         plugins: [dts({ dtsOnly: true, cwd: request.projectFolder, tsconfig: true })],
       }),
     catch: (error) => ({ issue: error instanceof Error ? error.message : 'the bundler rejected the declaration' }),
@@ -29,7 +41,7 @@ const buildOf = (rolldown: RolldownFn, dts: DtsFn) => (request: { readonly proje
 
 const entryOf =
   (rolldown: RolldownFn, dts: DtsFn) =>
-  (request: { readonly projectFolder: string; readonly declarationFile: string; readonly exportPath: string }): Effect.Effect<BundledEntry, { readonly issue: string }> =>
+  (request: { readonly projectFolder: string; readonly declarationFile: string; readonly exportPath: string; readonly bundledPackages: ReadonlyArray<string> }): Effect.Effect<BundledEntry, { readonly issue: string }> =>
     Effect.flatMap(buildOf(rolldown, dts)(request), (bundle) =>
       Effect.tryPromise({
         try: async () => {
@@ -47,7 +59,7 @@ const runBundles = (rolldown: RolldownFn, dts: DtsFn): RollupBundlerShape => ({
   bundle: (request) =>
     Effect.forEach(
       request.entries,
-      (entry) => entryOf(rolldown, dts)({ projectFolder: request.projectFolder, declarationFile: entry.declarationFile, exportPath: entry.exportPath }),
+      (entry) => entryOf(rolldown, dts)({ projectFolder: request.projectFolder, declarationFile: entry.declarationFile, exportPath: entry.exportPath, bundledPackages: request.bundledPackages }),
       { concurrency: 1 },
     ),
 })

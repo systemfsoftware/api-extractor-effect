@@ -61,6 +61,6 @@ export const bundledDeclarations = (request: BundleRequest): Effect.Effect<Reado
     const bundler = yield* RollupBundler
     return yield* Effect.gen(function* () {
       const entries = yield* materialize(path)(request.spec)(request.declarations)
-      return yield* bundler.bundle({ projectFolder: tempRootOf(path)(request.spec), entries })
+      return yield* bundler.bundle({ projectFolder: tempRootOf(path)(request.spec), entries, bundledPackages: request.spec.bundledPackages })
     }).pipe(Effect.ensuring(removeTemp(path)(request.spec).pipe(Effect.ignore)))
   })

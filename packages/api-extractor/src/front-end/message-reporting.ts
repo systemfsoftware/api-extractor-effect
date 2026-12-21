@@ -4,6 +4,7 @@ import type { MessageSettings } from '../input/extraction-input.service.js'
 
 export type MessageRouting = {
   readonly ruleFor: (messageId: string) => MessageReportingRule
+  readonly reportEnabled: boolean
 }
 
 const FALLBACK_RULE: MessageReportingRule = { logLevel: 'warning' }
@@ -13,33 +14,51 @@ const tableDefault = (table: MessageReportingTable): MessageReportingRule => tab
 const ruleIn = (table: MessageReportingTable) => (messageId: string): MessageReportingRule =>
   table[messageId] ?? tableDefault(table)
 
-export const messageRoutingOf = (settings: MessageSettings): MessageRouting => {
-  const extractorRule = ruleIn(settings.extractor)
-  return { ruleFor: extractorRule }
-}
+export const messageRoutingOf = (input: { readonly settings: MessageSettings; readonly reportEnabled: boolean }): MessageRouting => ({
+  ruleFor: ruleIn(input.settings.extractor),
+  reportEnabled: input.reportEnabled,
+})
+
+const visibleRule = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
+  routing.ruleFor(message.messageId).logLevel !== 'none'
+
+const reportRouted = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
+  routing.ruleFor(message.messageId).addToApiReportFile === true
+
+const handledByReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
+  routing.reportEnabled && reportRouted(routing)(message)
+
+const notReportHandled = (routing: MessageRouting) => (message: AnalysisMessage): boolean => !handledByReport(routing)(message)
 
 export const reportedMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
-  messages.filter((message) => routing.ruleFor(message.messageId).logLevel !== 'none')
+  messages.filter(visibleRule(routing))
+
+/** Messages upstream writes into the API report and does not count or print on the console. */
+export const consoleMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
+  messages.filter(visibleRule(routing)).filter(notReportHandled(routing))
+
+const levelIs = (routing: MessageRouting) => (level: string) => (message: AnalysisMessage): boolean =>
+  routing.ruleFor(message.messageId).logLevel === level
+
+const countOf = (routing: MessageRouting) => (level: string) => (messages: ReadonlyArray<AnalysisMessage>): number =>
+  consoleMessages(routing)(messages).filter(levelIs(routing)(level)).length
 
 export const messageCounts = (routing: MessageRouting) => (
   messages: ReadonlyArray<AnalysisMessage>,
-): { readonly errors: number; readonly warnings: number } => {
-  const counted = reportedMessages(routing)(messages)
-  return {
-    errors: counted.filter((message) => routing.ruleFor(message.messageId).logLevel === 'error').length,
-    warnings: counted.filter((message) => routing.ruleFor(message.messageId).logLevel === 'warning').length,
-  }
-}
+): { readonly errors: number; readonly warnings: number } => ({
+  errors: countOf(routing)('error')(messages),
+  warnings: countOf(routing)('warning')(messages),
+})
+
+const reportWarningOf = (message: AnalysisMessage): { readonly item: string; readonly text: string } => ({
+  item: message.item,
+  text: `(${message.messageId}) ${messageTextOf(message)}`,
+})
 
 export const reportWarnings = (routing: MessageRouting) => (
   messages: ReadonlyArray<AnalysisMessage>,
 ): ReadonlyArray<{ readonly item: string; readonly text: string }> =>
-  messages
-    .filter((message) => {
-      const rule = routing.ruleFor(message.messageId)
-      return rule.logLevel !== 'none' && rule.addToApiReportFile === true
-    })
-    .map((message) => ({ item: message.item, text: `(${message.messageId}) ${messageTextOf(message)}` }))
+  routing.reportEnabled ? messages.filter(reportRouted(routing)).map(reportWarningOf) : []
 
 const quoted = (value: string): string => `"${value}"`
 
