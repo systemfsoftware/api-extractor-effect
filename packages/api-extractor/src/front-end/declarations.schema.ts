@@ -13,6 +13,7 @@ export type PackageSource = {
   readonly tsconfigPath: string
   readonly entryPoints: ReadonlyArray<SourceEntryPoint>
   readonly compilerOverride?: CompilerOverride
+  readonly skipLibCheck?: boolean
 }
 
 export type CompilerOverride = {

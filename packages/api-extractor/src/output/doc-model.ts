@@ -12,6 +12,7 @@ export type DocModelRequest = {
   readonly projectFolderUrl?: string
   readonly tsdocConfig?: Json
   readonly enumMemberOrder?: 'by-name' | 'preserve'
+  readonly testMode?: boolean
 }
 
 type JsonRecord = { [key: string]: Json }
@@ -280,7 +281,7 @@ const defaultTsdocConfig = (): JsonRecord => ({
 const metadataJson = (request: DocModelRequest): Json =>
   jsonObject({
     toolPackage: TOOL_PACKAGE,
-    toolVersion: toolVersionOfEngine(),
+    toolVersion: request.testMode === true ? '' : toolVersionOfEngine(),
     schemaVersion: SCHEMA_VERSION,
     oldestForwardsCompatibleVersion: OLDEST_FORWARDS_COMPATIBLE,
     tsdocConfig: request.tsdocConfig ?? defaultTsdocConfig(),

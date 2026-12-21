@@ -218,8 +218,12 @@ const acceptedWith = (handle: ProgramHandle, config: { readonly options: RawComp
     const path = yield* Path.Path
     const typeRoots = yield* handle.effectiveTypeRoots(config.options)
     const automaticTypes = yield* detectedTypesFor(config.options, typeRoots)
+    const overriddenSkipLibCheck = source.skipLibCheck === true && config.options.skipLibCheck !== true
     const program = yield* handle.open({
-      options: programOptionsOf(config.options, typesFor(config.options.types, automaticTypes)),
+      options: {
+        ...programOptionsOf(config.options, typesFor(config.options.types, automaticTypes)),
+        ...(overriddenSkipLibCheck ? { skipLibCheck: true } : {}),
+      },
       rootFiles: config.fileNames,
     })
     const diagnostics = compilerDiagnostics(yield* program.diagnostics)

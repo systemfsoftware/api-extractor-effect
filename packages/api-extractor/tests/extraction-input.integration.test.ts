@@ -85,6 +85,18 @@ const withCustomTag = packageOf({
   'api-extractor.json': jsonText({ mainEntryPointFilePath: './dist/index.d.ts' }),
 })
 
+const withOptions = packageOf({
+  'package.json': manifest,
+  'tsconfig.json': TSCONFIG,
+  'dist/index.d.ts': 'export declare const value: number;\n',
+  'api-extractor.json': jsonText({
+    mainEntryPointFilePath: './dist/index.d.ts',
+    compiler: { skipLibCheck: true },
+    testMode: true,
+    docModel: { enabled: true },
+  }),
+})
+
 const withoutConfig = packageOf({
   'package.json': manifest,
   'tsconfig.json': TSCONFIG,
@@ -161,6 +173,17 @@ Feature('An api-extractor.json decodes into the run’s extraction spec')
         When('the extractor input is loaded')('spec', (scope) => loadOf(scope.folder)),
         Then('the run’s TSDoc configuration holds the tag')((scope, expect) =>
           expect(scope.spec.tsdocConfiguration.tryGetTagDefinition('@category')?.tagName).toEqual('@category')
+        ),
+      ),
+    )
+
+    scenario(
+      'compiler.skipLibCheck and testMode reach the extraction spec',
+      Gherkin.Do.pipe(
+        Given('a config setting compiler.skipLibCheck true and testMode true')('folder', () => withOptions),
+        When('the extractor input is loaded')('spec', (scope) => loadOf(scope.folder)),
+        Then('the source carries skipLibCheck and the spec carries testMode')((scope, expect) =>
+          expect({ skipLibCheck: scope.spec.source.skipLibCheck, testMode: scope.spec.testMode }).toEqual({ skipLibCheck: true, testMode: true })
         ),
       ),
     )

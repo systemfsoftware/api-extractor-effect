@@ -95,6 +95,7 @@ const docModelOf = (spec: ExtractionSpec) => (model: ApiModel): { readonly file:
           projectFolderUrl: spec.docModel.projectFolderUrl,
           enumMemberOrder: spec.enumMemberOrder,
           tsdocConfig: tsdocConfigOf(spec),
+          testMode: spec.testMode,
         })),
       }
     : null
