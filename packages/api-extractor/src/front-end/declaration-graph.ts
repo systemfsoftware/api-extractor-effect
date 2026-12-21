@@ -412,6 +412,7 @@ export type ResolvedSymbol =
 export type DeclarationGraph = {
   readonly files: HashMap.HashMap<string, FileScope>
   readonly entryPoints: ReadonlyArray<EntryDeclaration>
+  readonly packageName: string
 }
 
 type ScopeParts = {
@@ -561,6 +562,7 @@ export const declarationGraph = (declarations: Declarations): Effect.Effect<Decl
   Effect.map(Effect.forEach(declarations.files, scopeOf), (scopes) => ({
     files: HashMap.fromIterable(scopes.map((scope) => [scope.path, scope] as const)),
     entryPoints: declarations.entryPoints,
+    packageName: declarations.package.name,
   }))
 
 const fileIn = (graph: DeclarationGraph, from: string, specifier: string): Option.Option<string> =>
