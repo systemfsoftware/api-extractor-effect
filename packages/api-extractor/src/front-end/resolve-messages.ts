@@ -447,24 +447,23 @@ const itemAt = (file: string, name: string, namePath: string, declarations: Read
   exportNames: [exportName],
 })
 
-const symbolItems = (prefix: string, name: string, symbol: ResolvedSymbol): ReadonlyArray<ExportedItem> =>
+const symbolItems = (graph: DeclarationGraph, seen: HashSet.HashSet<string>, file: string, prefix: string, name: string, symbol: ResolvedSymbol): ReadonlyArray<ExportedItem> =>
   Match.value(symbol).pipe(
     Match.when({ kind: 'local' }, (local) => [itemAt(local.file, local.name, pathOf(prefix, name), local.declarations, name)]),
-    // A namespace re-export (`export * as Ns from './m.js'`) exposes its members through `Ns`;
-    // upstream checks only the directly exported declarations, so its members are not separate items.
+    Match.when({ kind: 'namespace' }, (namespace) => itemsInFile(graph, HashSet.add(seen, file), namespace.file, pathOf(prefix, name))),
     Match.orElse(() => []),
   )
 
-const itemsOfName = (graph: DeclarationGraph, file: string, prefix: string, name: string): ReadonlyArray<ExportedItem> =>
+const itemsOfName = (graph: DeclarationGraph, seen: HashSet.HashSet<string>, file: string, prefix: string, name: string): ReadonlyArray<ExportedItem> =>
   Option.match(exportedSymbol(graph, file, name), {
     onNone: () => [],
-    onSome: (symbol) => symbolItems(prefix, name, symbol),
+    onSome: (symbol) => symbolItems(graph, seen, file, prefix, name, symbol),
   })
 
 const itemsInFile = (graph: DeclarationGraph, seen: HashSet.HashSet<string>, file: string, prefix: string): ReadonlyArray<ExportedItem> =>
   HashSet.has(seen, file)
     ? []
-    : Arr.flatMap(exportedNames(graph, file), (name) => itemsOfName(graph, file, prefix, name))
+    : Arr.flatMap(exportedNames(graph, file), (name) => itemsOfName(graph, HashSet.add(seen, file), file, prefix, name))
 
 const itemList = (graph: DeclarationGraph, entryFile: string): ReadonlyArray<ExportedItem> => itemsInFile(graph, HashSet.empty(), entryFile, '')
 
@@ -1064,18 +1063,12 @@ const unresolvedImportPathMessages = (resolution: Resolution, entry: EntryDeclar
     .filter((imported) => Option.isNone(resolveFile(resolution.graph, imported.file, imported.specifier)))
     .map((imported) => messageAt('ae-unresolved-import-path')(entry)(entry.exportPath, imported.specifier))
 
-const DECLARATION_SUFFIXES: ReadonlyArray<string> = ['.d.ts', '.d.mts', '.d.cts']
+const WRONG_INPUT_SUFFIXES: ReadonlyArray<string> = ['.d.ts', '.d.mts', '.d.cts']
 
-const SOURCE_SUFFIXES: ReadonlyArray<string> = ['.ts', '.tsx', '.mts', '.cts']
-
-const hasDeclarationSuffix = (file: string): boolean => DECLARATION_SUFFIXES.some((suffix) => file.endsWith(suffix))
-
-const hasSourceSuffix = (file: string): boolean => SOURCE_SUFFIXES.some((suffix) => file.endsWith(suffix))
-
-const qualifiesAsInput = (file: string): boolean => hasDeclarationSuffix(file) || hasSourceSuffix(file)
+const hasDeclarationSuffix = (file: string): boolean => WRONG_INPUT_SUFFIXES.some((suffix) => file.endsWith(suffix))
 
 const configuredWrongInputMessages = (entry: EntryDeclaration) => (configured: string): ReadonlyArray<AnalysisMessage> =>
-  qualifiesAsInput(configured) ? [] : [messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, configured)]
+  hasDeclarationSuffix(configured) ? [] : [messageAt('ae-wrong-input-file-type')(entry)(entry.exportPath, configured)]
 
 const graphWrongInputMessages = (graph: DeclarationGraph, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
   graph.files.pipe(HashMap.keys, Arr.fromIterable)
