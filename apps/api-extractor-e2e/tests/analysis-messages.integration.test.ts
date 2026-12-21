@@ -40,11 +40,11 @@ const asRows = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<Fro
     FrontEnd.messageTextOf(message),
   ] as const)
 
-const bothSides = (declarations: FrontEnd.Declarations, apiReport = false) =>
-  Effect.map(apiReport ? FrontEnd.resolveMessagesWith({ apiReport: true })(declarations) : FrontEnd.resolveMessages(declarations), (messages) => ({
+const bothSides = (declarations: FrontEnd.Declarations, apiReport = false, dtsRollup = true) =>
+  Effect.map(FrontEnd.resolveMessagesWith({ apiReport, dtsRollup })(declarations), (messages) => ({
     declarations,
     messages,
-    upstream: upstreamPairs({ declarations, apiReport }),
+    upstream: upstreamPairs({ declarations, apiReport, dtsRollup }),
   }))
 
 const forgottenAt = (messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<FrontEnd.AnalysisMessage> =>
@@ -52,13 +52,23 @@ const forgottenAt = (messages: ReadonlyArray<FrontEnd.AnalysisMessage>): Readonl
 
 const entry = (lines: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<string>> => [['index.d.ts', lines.join('\n')]]
 
+const QUALIFIED_IMPORT_DECLARATIONS = declarationsOf({
+  entry: 'index.d.ts',
+  files: [
+    ['Bar.d.ts', 'export declare enum Bar { A = "A" }\n'],
+    ['index.d.ts', 'export { Bar } from "./Bar.js"\nexport declare const value: import("./Bar.js").Bar.A\n'],
+  ],
+})
+
 const EXTRACTOR_MESSAGE_CASES = [
   {
     name: 'a doc comment carrying two release tags draws ae-extra-release-tag',
+    expectedMessageId: 'ae-extra-release-tag',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** @public @beta */', 'export declare const x: number']) }),
   },
   {
     name: 'two declarations of one symbol with different release tags draw ae-different-release-tags',
+    expectedMessageId: 'ae-different-release-tags',
     declarations: declarationsOf({
       entry: 'index.d.ts',
       files: entry(['/** @public */', 'export interface Twice { a: string }', '/** @beta */', 'export interface Twice { b: string }']),
@@ -66,6 +76,7 @@ const EXTRACTOR_MESSAGE_CASES = [
   },
   {
     name: 'a public signature referencing an internal type draws ae-incompatible-release-tags',
+    expectedMessageId: 'ae-incompatible-release-tags',
     declarations: declarationsOf({
       entry: 'index.d.ts',
       files: entry([
@@ -78,6 +89,7 @@ const EXTRACTOR_MESSAGE_CASES = [
   },
   {
     name: 'public and internal declarations of one symbol draw ae-internal-mixed-release-tag',
+    expectedMessageId: 'ae-internal-mixed-release-tag',
     declarations: declarationsOf({
       entry: 'index.d.ts',
       files: entry(['/** @public */', 'export interface Mixed { a: string }', '/** @internal */', 'export interface Mixed { b: number }']),
@@ -85,6 +97,7 @@ const EXTRACTOR_MESSAGE_CASES = [
   },
   {
     name: 'a package documentation comment after the first one draws ae-misplaced-package-tag',
+    expectedMessageId: 'ae-misplaced-package-tag',
     declarations: declarationsOf({
       entry: 'index.d.ts',
       files: entry(['/** A value. */', 'export declare const a: number', '/** @packageDocumentation */', 'export declare const b: number']),
@@ -92,30 +105,37 @@ const EXTRACTOR_MESSAGE_CASES = [
   },
   {
     name: '@preapproved on a class without @internal draws ae-preapproved-bad-release-tag',
+    expectedMessageId: 'ae-preapproved-bad-release-tag',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** @preapproved @public */', 'export declare class Big {}']) }),
   },
   {
     name: '@preapproved on a function draws ae-preapproved-unsupported-type',
+    expectedMessageId: 'ae-preapproved-unsupported-type',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** @preapproved @internal */', 'export declare function small(): void']) }),
   },
   {
     name: '@inheritDoc with no reference draws ae-unresolved-inheritdoc-base',
+    expectedMessageId: 'ae-unresolved-inheritdoc-base',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** {@inheritDoc} */', 'export declare const inherited: number']) }),
   },
   {
     name: '@inheritDoc naming an unknown declaration draws ae-unresolved-inheritdoc-reference',
+    expectedMessageId: 'ae-unresolved-inheritdoc-reference',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** {@inheritDoc Missing} */', 'export declare const inherited: number']) }),
   },
   {
     name: '@inheritDoc naming the declaration itself draws ae-cyclic-inherit-doc',
+    expectedMessageId: 'ae-cyclic-inherit-doc',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** {@inheritDoc Looped} */', 'export declare const Looped: number']) }),
   },
   {
     name: 'a link to an unknown declaration draws ae-unresolved-link',
+    expectedMessageId: 'ae-unresolved-link',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** See {@link Nowhere} for details. */', 'export declare const linked: number']) }),
   },
   {
     name: 'a setter carrying the doc comment draws ae-setter-with-docs',
+    expectedMessageId: 'ae-setter-with-docs',
     declarations: declarationsOf({
       entry: 'index.d.ts',
       files: entry(['/** @public */', 'export declare class Pair {', '  get value(): number', '  /** Sets it. */', '  set value(input: number)', '}']),
@@ -123,6 +143,7 @@ const EXTRACTOR_MESSAGE_CASES = [
   },
   {
     name: 'a setter without a getter draws ae-missing-getter',
+    expectedMessageId: 'ae-missing-getter',
     declarations: declarationsOf({
       entry: 'index.d.ts',
       files: entry(['/** @public */', 'export declare class Lone {', '  set value(input: number)', '}']),
@@ -130,16 +151,12 @@ const EXTRACTOR_MESSAGE_CASES = [
   },
   {
     name: 'an inline import path naming a qualified member draws ae-unresolved-import-path',
-    declarations: declarationsOf({
-      entry: 'index.d.ts',
-      files: [
-        ['Bar.d.ts', 'export declare enum Bar { A = "A" }\n'],
-        ['index.d.ts', 'export { Bar } from "./Bar.js"\nexport declare const value: import("./Bar.js").Bar.A\n'],
-      ],
-    }),
+    expectedMessageId: 'ae-unresolved-import-path',
+    declarations: QUALIFIED_IMPORT_DECLARATIONS,
   },
   {
     name: 'an input that is not a declaration file draws ae-wrong-input-file-type',
+    expectedMessageId: 'ae-wrong-input-file-type',
     declarations: declarationsOf({
       entry: 'index.d.ts',
       files: [
@@ -150,11 +167,13 @@ const EXTRACTOR_MESSAGE_CASES = [
   },
   {
     name: 'an export with no doc comment draws ae-undocumented when the report is enabled',
+    expectedMessageId: 'ae-undocumented',
     declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['export declare const plain: number']) }),
     apiReport: true,
   },
 ] as const satisfies ReadonlyArray<{
   readonly name: string
+  readonly expectedMessageId: string
   readonly declarations: FrontEnd.Declarations
   readonly apiReport?: boolean
 }>
@@ -737,10 +756,31 @@ Feature('Release-note warnings for a package')
         Gherkin.Do.pipe(
           Given(item.name)('declarations', () => Effect.succeed(item.declarations)),
           When(REVIEW)('both', (scope) => bothSides(scope.declarations, 'apiReport' in item ? item.apiReport : false)),
-          Then('every note matches the reference')((scope, expect) => expect(asRows(scope.both.declarations, scope.both.messages)).toEqual(oracleRows(scope.both.upstream))),
+          Then('the target note fires and every note matches the reference')((scope, expect) => {
+            const rows = asRows(scope.both.declarations, scope.both.messages)
+            return expect({
+              fired: rows.some(([messageId]) => messageId === item.expectedMessageId),
+              rows,
+            }).toEqual({ fired: true, rows: oracleRows(scope.both.upstream) })
+          }),
         ),
       )
     }
+
+    scenario(
+      'A qualified inline import path reports only when a report or rollup is enabled',
+      Gherkin.Do.pipe(
+        Given('a package with a qualified relative inline import path')('declarations', () => Effect.succeed(QUALIFIED_IMPORT_DECLARATIONS)),
+        When('the package is checked with both the API report and rollup disabled')('both', (scope) => bothSides(scope.declarations, false, false)),
+        Then('the disabled run matches upstream and reports no import-path note')((scope, expect) => {
+          const rows = asRows(scope.both.declarations, scope.both.messages)
+          return expect({
+            rows,
+            hasImportPath: rows.some(([messageId]) => messageId === 'ae-unresolved-import-path'),
+          }).toEqual({ rows: oracleRows(scope.both.upstream), hasImportPath: false })
+        }),
+      ),
+    )
 
     scenario(
       'A committed multi-file fixture package draws every expected note',

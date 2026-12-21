@@ -266,6 +266,38 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
+      'an inline import path of a missing module or an unqualified member draws no ae-unresolved-import-path',
+      Gherkin.Do.pipe(
+        Given('an export whose type uses missing and unqualified inline imports')('declarations', () =>
+          Effect.succeed(
+            single([
+              ['Other.d.ts', 'export interface Thing { x: string }\n'],
+              ['index.d.ts', 'export declare const missing: import("./missing.js").Thing\nexport declare const plain: import("./Other.js").Thing\n'],
+            ]),
+          )),
+        When('the surface is analysed with the report enabled')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('no unresolved inline import path is reported')((scope, expect) =>
+          expect({ reported: hasId(scope.messages)('ae-unresolved-import-path') }).toEqual({ reported: false })),
+      ),
+    )
+
+    scenario(
+      'a qualified inline import path draws no ae-unresolved-import-path when the report and rollup are disabled',
+      Gherkin.Do.pipe(
+        Given('an export whose type is an inline import of a qualified enum member')('declarations', () =>
+          Effect.succeed(
+            single([
+              ['Bar.d.ts', 'export declare enum Bar { A = "A" }\n'],
+              ['index.d.ts', 'export { Bar } from "./Bar.js"\nexport declare const value: import("./Bar.js").Bar.A\n'],
+            ]),
+          )),
+        When('the surface is analysed without a report or rollup')('messages', (scope) => FrontEnd.resolveMessages(scope.declarations)),
+        Then('no unresolved inline import path is reported')((scope, expect) =>
+          expect({ reported: hasId(scope.messages)('ae-unresolved-import-path') }).toEqual({ reported: false })),
+      ),
+    )
+
+    scenario(
       'an input that is not a declaration file draws ae-wrong-input-file-type',
       Gherkin.Do.pipe(
         Given('an entry that imports a .ts source file')('declarations', () =>

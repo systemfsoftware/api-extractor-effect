@@ -18,7 +18,7 @@ tags: [upstream-parity, message-text, differential-testing]
 
 ## Problem
 
-Matching an extractor message by id is not parity. Upstream carries the full rendered text, the symbol named in that text, and the entry point or source association. Reconstructing the text locally can preserve the id while changing the wording, punctuation, quoted symbol, entry-point filename, or the shape of declaration that triggers it.
+Matching an extractor message by id is not parity. Upstream carries the full rendered text, the symbol named in that text, and the entry point or source association. The defect lived behind `@systemfsoftware/api-extractor`'s `FrontEnd.resolveMessages` and `FrontEnd.messageTextOf` surfaces: resolution and rendering each held part of the contract, and reconstructing text locally could preserve the id while changing the wording, punctuation, quoted symbol, entry-point filename, or the shape of declaration that triggers it.
 
 ## Symptoms
 
@@ -35,21 +35,24 @@ Matching an extractor message by id is not parity. Upstream carries the full ren
 
 ## Solution
 
+- Treat `FrontEnd.resolveMessages` and `FrontEnd.messageTextOf` as one message contract: resolution carries the upstream text and symbol context, and rendering uses that contract rather than inventing a parallel template.
 - Carry upstream's rendered text and symbol semantics for extractor messages: forgotten exports name the entry-point file, release-tag messages name the declaring and referenced tags, and unresolved link and inheritDoc messages include the upstream resolution reason.
 - Parse `{@inheritDoc}` with the same TSDoc parser and configuration used for doc comments, and derive the reference text from the parsed tag.
-- Report `ae-unresolved-import-path` for a relative inline import with a qualified member when its module resolves inside the declaration graph and cannot become a rolled-up entity; do not report an unresolved external module for this message.
+- Report `ae-unresolved-import-path` for a relative inline import with a qualified member when its module resolves inside the declaration graph, gated on the API report or rollup being enabled; do not report an unresolved external module or an unqualified inline import.
 - Make differential fixtures valid upstream inputs: use an existing declaration module with a qualified inline import for the import-path case, and a `.d.ts` entry importing a `.ts` file for the wrong-input-type case.
 
 ## Why This Works
 
-Upstream's message text is part of the contract, and its message callback can be used to derive the symbol that tests compare. Rendering through one upstream-shaped message text function keeps the id, wording, symbol, and entry point aligned. The import-path message belongs to the rollup's entity-resolution step, not to module-file existence: a qualified member has no rolled-up entity, so its relative inline import is left verbatim and reported; a missing module becomes an external import instead.
+Upstream's message text is part of the contract, and its message callback can be used to derive the symbol that tests compare. Keeping resolution and rendering on one upstream-shaped message contract keeps the id, wording, symbol, and entry point aligned. Upstream emits the import-path message during API report or rollup walking, after entity resolution: a qualified member has no rolled-up entity, so its relative inline import is left verbatim and reported, while a missing module becomes an external import. The local resolver recognizes the testable shape from the declaration graph—a qualified member whose relative module resolves—and gates it on the same report or rollup outputs; the differential fixtures pin that inference.
 
 ## Prevention
 
 - Compare id, symbol, entry point, and full rendered message text against the reference extractor for every `ae-*` id; a check that compares only ids or normalized symbols cannot catch template drift.
+- Assert that each message scenario actually fired its named `ae-*` id; an oracle that compares empty rows on both sides passes vacuously.
 - Build trigger fixtures from input the reference extractor accepts; verify that the reference emits the message before asserting parity.
 - Keep `{@inheritDoc}` and `{@link}` parsing on the configured TSDoc parser path, and cover both bare and declaration-reference forms.
-- **What would have caught it:** a full-text differential oracle over all 19 extractor message ids, valid reference fixtures for every trigger, and an explicit test of a qualified relative inline import alongside a missing module.
+- Cover the output gates: a qualified inline import reports only when the API report or rollup is enabled, while a missing module and an unqualified member stay quiet.
+- **What would have caught it:** a full-text differential oracle over all 19 extractor message ids that asserts each target id fires, valid reference fixtures for every trigger, and the positive and negative inline-import cases.
 
 ## Related Issues
 

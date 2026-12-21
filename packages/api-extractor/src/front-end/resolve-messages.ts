@@ -692,12 +692,13 @@ const referenceMessages = (
 
 type MessageOptions = {
   readonly apiReport: boolean
+  readonly dtsRollup?: boolean
   readonly mainEntryPointFilePath?: string
   readonly tsdocConfiguration?: TSDocConfiguration
   readonly probeSource?: DeclarationProbeSource
 }
 
-const DEFAULT_OPTIONS: MessageOptions = { apiReport: false, mainEntryPointFilePath: '' }
+const DEFAULT_OPTIONS: MessageOptions = { apiReport: false, dtsRollup: false, mainEntryPointFilePath: '' }
 
 const RELEASE_TAG_TESTS: ReadonlyArray<readonly [(tags: StandardModifierTagSet) => boolean, ReleaseTag]> = [
   [(tags) => tags.isPublic(), 'public'],
@@ -1280,9 +1281,14 @@ const wrongInputFileTypeMessages = (options: MessageOptions, graph: DeclarationG
   return configured === '' ? graphWrongInputMessages(graph, entry) : configuredWrongInputMessages(entry)(configured)
 }
 
+const outputEnabled = (options: MessageOptions): boolean => options.apiReport || options.dtsRollup === true
+
+const importPathMessages = (options: MessageOptions, resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> =>
+  outputEnabled(options) ? unresolvedImportPathMessages(resolution, entry) : []
+
 const fileMessages = (options: MessageOptions, resolution: Resolution, entry: EntryDeclaration): ReadonlyArray<AnalysisMessage> => [
   ...misplacedPackageTagMessages(resolution.graph, entry),
-  ...unresolvedImportPathMessages(resolution, entry),
+  ...importPathMessages(options, resolution, entry),
   ...wrongInputFileTypeMessages(options, resolution.graph)(entry),
 ]
 
