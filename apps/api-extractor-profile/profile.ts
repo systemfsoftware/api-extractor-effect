@@ -325,7 +325,7 @@ const frontEndProfile = (subject: Subject) =>
 
 const tscBin = (packageName: string, path: Path.Path): string => path.join(path.dirname(require.resolve(`${packageName}/package.json`)), 'bin', 'tsc')
 
-const profilePackage = (subject: Subject): Effect.Effect<PackageProfile, ProfileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Emitters | FrontEnd.DeclarationParserId> =>
+const profilePackage = (subject: Subject): Effect.Effect<PackageProfile, ProfileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Emitters | FrontEnd.DeclarationParserId | FrontEnd.DeclarationTypeProbeId> =>
   Effect.scoped(Effect.gen(function* () {
     const path = yield* Path.Path
     const discovery = yield* measure(discover(subject))

@@ -1,15 +1,12 @@
+import { NodeServices } from '@effect/platform-node'
 import { Extractor } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Path } from 'effect'
-import { jsonText } from './__fixtures__/json-text.js'
-import { memoryFileSystem, memoryPath } from './__fixtures__/memory-file-system.js'
+import { jsonText } from '../__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 
-const memory = memoryFileSystem()
-
-const services = Layer.merge(memory.layer, memoryPath)
-
+const services = NodeServices.layer
 const layer = Layer.merge(services, Extractor.extractionInputLayer.pipe(Layer.provide(services)))
 
 const packageOf = (files: Record<string, string>) =>
@@ -85,6 +82,18 @@ const withCustomTag = packageOf({
   'api-extractor.json': jsonText({ mainEntryPointFilePath: './dist/index.d.ts' }),
 })
 
+const withOptions = packageOf({
+  'package.json': manifest,
+  'tsconfig.json': TSCONFIG,
+  'dist/index.d.ts': 'export declare const value: number;\n',
+  'api-extractor.json': jsonText({
+    mainEntryPointFilePath: './dist/index.d.ts',
+    compiler: { skipLibCheck: true },
+    testMode: true,
+    docModel: { enabled: true },
+  }),
+})
+
 const withoutConfig = packageOf({
   'package.json': manifest,
   'tsconfig.json': TSCONFIG,
@@ -98,8 +107,9 @@ const specFields = (spec: Extractor.ExtractionSpec) => ({
   entryPoints: spec.source.entryPoints,
 })
 
-Feature('An api-extractor.json decodes into the run’s extraction spec')
+Feature('An api-extractor.json decodes into the run’s extraction spec from real files')
   .withLayer(layer)
+  .live('reads each package fixture through the extraction input service')
   .body(({ scenario }) => {
     scenario(
       'a config extending a base inherits its settings and overrides one of them',
@@ -161,6 +171,17 @@ Feature('An api-extractor.json decodes into the run’s extraction spec')
         When('the extractor input is loaded')('spec', (scope) => loadOf(scope.folder)),
         Then('the run’s TSDoc configuration holds the tag')((scope, expect) =>
           expect(scope.spec.tsdocConfiguration.tryGetTagDefinition('@category')?.tagName).toEqual('@category')
+        ),
+      ),
+    )
+
+    scenario(
+      'compiler.skipLibCheck and testMode reach the extraction spec',
+      Gherkin.Do.pipe(
+        Given('a config setting compiler.skipLibCheck true and testMode true')('folder', () => withOptions),
+        When('the extractor input is loaded')('spec', (scope) => loadOf(scope.folder)),
+        Then('the source carries skipLibCheck and the spec carries testMode')((scope, expect) =>
+          expect({ skipLibCheck: scope.spec.source.skipLibCheck, testMode: scope.spec.testMode }).toEqual({ skipLibCheck: true, testMode: true })
         ),
       ),
     )

@@ -3,6 +3,7 @@ import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
 import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Path } from 'effect'
+import { symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { cliMustSucceed, runCli } from '../__fixtures__/cli.js'
 import { compiledDeclarations, tscDiagnostics } from '../__fixtures__/tsc.js'
@@ -107,7 +108,69 @@ const fixture = (prefix: string, source: string = SOURCE) =>
     return root
   })
 
-const upstreamExtract = (root: string, localBuild: boolean, messageCallback: (message: { readonly messageId: string }) => void = () => undefined) =>
+const preparedDeclarations = (root: string, path: Path.Path, declaration: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    yield* fileSystem.makeDirectory(path.join(root, 'lib'), { recursive: true })
+    yield* fileSystem.writeFileString(
+      path.join(root, 'package.json'),
+      jsonText({ name: '@demo/fixture', version: '1.2.3', exports: { '.': { types: './lib/mod.d.ts' } } }),
+    )
+    yield* fileSystem.writeFileString(
+      path.join(root, 'tsconfig.json'),
+      jsonText({
+        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, skipLibCheck: false },
+        include: ['lib'],
+      }),
+    )
+    yield* fileSystem.writeFileString(path.join(root, 'lib', 'mod.d.ts'), declaration)
+    yield* fileSystem.writeFileString(path.join(root, 'api-extractor.json'), jsonText(configFor(root)))
+  })
+
+const declarationsFixture = (prefix: string, declaration: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix })
+    yield* preparedDeclarations(root, path, declaration)
+    return root
+  })
+
+const EFFECT_MODULES = new URL('../../node_modules', import.meta.url).pathname
+
+const EFFECT_SOURCE = `import { Schema } from 'effect'
+
+/** @public */
+export class Foo extends Schema.Class<Foo>('Foo')({
+  x: Schema.String,
+}) {}
+`
+
+const effectFixture = (prefix: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix })
+    yield* fileSystem.makeDirectory(path.join(root, 'src'), { recursive: true })
+    yield* fileSystem.writeFileString(
+      path.join(root, 'package.json'),
+      jsonText({ name: '@demo/effect-fixture', version: '1.0.0', exports: { '.': { types: './lib/mod.d.ts', '@systemfsoftware/source': './src/mod.ts' } } }),
+    )
+    yield* fileSystem.writeFileString(
+      path.join(root, 'tsconfig.json'),
+      jsonText({
+        compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', strict: true, declaration: true, emitDeclarationOnly: true, outDir: 'lib', rootDir: 'src', skipLibCheck: true },
+        include: ['src'],
+      }),
+    )
+    yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), EFFECT_SOURCE)
+    yield* fileSystem.writeFileString(path.join(root, 'api-extractor.json'), jsonText(configFor(root)))
+    yield* Effect.sync(() => symlinkSync(EFFECT_MODULES, path.join(root, 'node_modules'), 'dir'))
+    yield* compiledDeclarations(path.join(root, 'tsconfig.json'))
+    return root
+  })
+
+const upstreamExtract = (root: string, localBuild: boolean, messageCallback: (message: { readonly messageId: string; readonly logLevel: string }) => void = () => undefined) =>
   Effect.sync(() =>
     Extractor.invoke(ExtractorConfig.loadFileAndPrepare(join(root, 'api-extractor.json')), {
       localBuild,
@@ -127,7 +190,7 @@ const oursFiles = (root: string) =>
 const outputsOf = (root: string) =>
   Effect.gen(function* () {
     const { read } = yield* oursFiles(root)
-    yield* cliMustSucceed({ args: ['run', root, '--local'], cwd: root })
+    yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const oursReport = yield* read('fixture.api.md')
     const oursPublic = yield* read('fixture-public.d.ts')
     const upstream = yield* upstreamExtract(root, true)
@@ -176,7 +239,7 @@ const variantReportFactsOf = (root: string) =>
       hiddenAbsent: !report.includes('hidden'),
       modelNames: model.members.map((member) => member.displayName).sort(),
     })
-    yield* cliMustSucceed({ args: ['run', root, '--local'], cwd: root })
+    yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const ours = facts(
       yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.public.api.md')),
       new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')),
@@ -206,7 +269,7 @@ export declare namespace Outer {
 const rollupFactsOf = (root: string) =>
   Effect.gen(function* () {
     const { read } = yield* oursFiles(root)
-    yield* cliMustSucceed({ args: ['run', root, '--local'], cwd: root })
+    yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const ours = yield* read('fixture-public.d.ts')
     yield* upstreamExtract(root, true)
     const upstream = yield* read('fixture-public.d.ts')
@@ -285,7 +348,7 @@ const trimmedRollupFactsOf = (root: string) =>
           },
         ]),
       )
-    yield* cliMustSucceed({ args: ['run', root, '--local'], cwd: root })
+    yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const oursTexts = yield* readAll()
     yield* rollupsCompile(root)
     const ours = facts(oursTexts)
@@ -318,6 +381,48 @@ export declare class Target {
 export declare const linkedSelector: number;
 `
 
+const ALL_MESSAGE_ID_PATTERN = /\((ae-[\w-]+|tsdoc-[\w-]+|TS\d+)\)/g
+const REPORT_WARNING_ID_PATTERN = /\/\/ Warning: \(([\w-]+)\)/g
+
+const allMessageIdsOf = (text: string): ReadonlyArray<string> =>
+  [...text.matchAll(ALL_MESSAGE_ID_PATTERN)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]))
+
+const reportWarningIdsOfAll = (report: string): ReadonlyArray<string> =>
+  [...report.matchAll(REPORT_WARNING_ID_PATTERN)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]))
+
+const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> => [...new Set(values)].sort()
+
+const categoryMessagesOf = (root: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const ours = yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
+    const oursReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
+    const upstreamIds: string[] = []
+    const upstream = yield* upstreamExtract(root, true, (message) => {
+      if (message.logLevel !== 'none') upstreamIds.push(message.messageId)
+    })
+    const upstreamReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
+    const analysisId = (id: string): boolean => /^(ae-|tsdoc-|TS)/.test(id)
+    return {
+      ours: sortedUnique([...allMessageIdsOf(ours.stderr), ...reportWarningIdsOfAll(oursReport)]),
+      upstream: sortedUnique([...upstreamIds.filter(analysisId), ...reportWarningIdsOfAll(upstreamReport)]),
+      oursExit: ours.exitCode,
+      upstreamSucceeded: upstream.succeeded,
+    }
+  })
+
+const TSDOC_MESSAGE_SOURCE = `/** @public @unknownTag */
+export declare const documented: number;
+`
+
+const PUBLIC_DOC = '/** @public */'
+const COMPILER_MESSAGE_DECLARATION = `${PUBLIC_DOC}
+export declare const count: number;
+${PUBLIC_DOC}
+export declare const count: string;
+`
+
 const idsOf = (ids: ReadonlyArray<string>): Readonly<Record<string, boolean>> => ({
   forgotten: ids.includes('ae-forgotten-export'),
   unresolvedInheritDoc: ids.includes('ae-unresolved-inheritdoc-reference'),
@@ -329,13 +434,13 @@ const reportWarningIdsOf = (report: string): ReadonlyArray<string> =>
   [...report.matchAll(/\/\/ Warning: \((ae-[\w-]+)\)/g)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]))
 
 const stderrMessageIdsOf = (stderr: string): ReadonlyArray<string> =>
-  [...stderr.matchAll(/^(ae-[\w-]+):/gm)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]))
+  allMessageIdsOf(stderr).filter((id) => id.startsWith('ae-'))
 
 const messageIdsOf = (root: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const ours = yield* cliMustSucceed({ args: ['run', root, '--local'], cwd: root })
+    const ours = yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const oursReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
     const upstreamIds: string[] = []
     yield* upstreamExtract(root, true, (message) => void upstreamIds.push(message.messageId))
@@ -354,13 +459,13 @@ const reportWorkflowFactsOf = (root: string) =>
     const temp = path.join(root, 'temp', 'fixture.api.md')
     yield* fileSystem.makeDirectory(path.dirname(report), { recursive: true })
     yield* fileSystem.writeFileString(report, 'stale report\n')
-    const ours = yield* runCli({ args: ['run', root], cwd: root })
+    const ours = yield* runCli({ args: ['run'], cwd: root })
     const oursLeftReport = yield* fileSystem.readFileString(report)
     const tempWritten = yield* fileSystem.exists(temp)
     const upstream = yield* upstreamExtract(root, false)
     const upstreamLeftReport = yield* fileSystem.readFileString(report)
     return {
-      oursChanged: ours.stderr.includes('the API report changed'),
+      oursChanged: ours.stderr.includes('You have changed the API signature for this project.'),
       oursFailed: ours.exitCode !== 0,
       oursLeftReport,
       tempWritten,
@@ -391,7 +496,7 @@ const factsOf = (model: ApiPackage): ModelFacts => {
 const modelFactsOf = (root: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    yield* cliMustSucceed({ args: ['run', root, '--local'], cwd: root })
+    yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const ours = factsOf(new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')))
     yield* upstreamExtract(root, true)
     const upstream = factsOf(new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')))
@@ -490,6 +595,72 @@ Feature('Extracting the API surface of a package')
     )
 
     scenario(
+      'a TSDoc parser message is reported with the reference id and exit behavior',
+      Gherkin.Do.pipe(
+        Given('a package whose public declaration has an undefined TSDoc tag')('root', () => fixture('upstream-tsdoc-message-', TSDOC_MESSAGE_SOURCE)),
+        When('both extractors analyse it in local mode')('facts', (scope) => categoryMessagesOf(scope.root)),
+        Then('both report the same message ids and exit codes')((scope, expect) =>
+          expect({
+            ids: scope.facts.ours,
+            upstreamIds: scope.facts.upstream,
+            oursExit: scope.facts.oursExit,
+            upstreamSucceeded: scope.facts.upstreamSucceeded,
+          }).toEqual({
+            ids: ['tsdoc-undefined-tag'],
+            upstreamIds: ['tsdoc-undefined-tag'],
+            oursExit: 0,
+            upstreamSucceeded: true,
+          })),
+      ),
+    )
+
+    scenario(
+      'a constructable Schema.Class base helper draws no ae-forgotten-export while the reference reports it',
+      Gherkin.Do.pipe(
+        Given('a package exporting a class derived from a private Schema.Class base')('root', () => effectFixture('upstream-effect-r6-')),
+        When('both extractors analyse it in local mode')('facts', (scope) => categoryMessagesOf(scope.root)),
+        Then('the R6 delta is the forgotten-export message and the other messages and exit behavior agree')((scope, expect) => {
+          const oursOthers = scope.facts.ours.filter((id) => id !== 'ae-forgotten-export')
+          const upstreamOthers = scope.facts.upstream.filter((id) => id !== 'ae-forgotten-export')
+          return expect({
+            oursForgotten: scope.facts.ours.includes('ae-forgotten-export'),
+            upstreamForgotten: scope.facts.upstream.includes('ae-forgotten-export'),
+            othersMatch: oursOthers.join('|') === upstreamOthers.join('|'),
+            oursExit: scope.facts.oursExit,
+            upstreamSucceeded: scope.facts.upstreamSucceeded,
+          }).toEqual({
+            oursForgotten: false,
+            upstreamForgotten: true,
+            othersMatch: true,
+            oursExit: 0,
+            upstreamSucceeded: true,
+          })
+        }),
+      ),
+    )
+
+    scenario(
+      'a compiler diagnostic is reported with the reference id and exit behavior',
+      Gherkin.Do.pipe(
+        Given('a package whose declaration references an unknown type')('root', () =>
+          declarationsFixture('upstream-compiler-message-', COMPILER_MESSAGE_DECLARATION)),
+        When('both extractors analyse it in local mode')('facts', (scope) => categoryMessagesOf(scope.root)),
+        Then('both report the same compiler message ids and exit codes')((scope, expect) =>
+          expect({
+            ids: scope.facts.ours,
+            upstreamIds: scope.facts.upstream,
+            oursExit: scope.facts.oursExit,
+            upstreamSucceeded: scope.facts.upstreamSucceeded,
+          }).toEqual({
+            ids: ['TS2451'],
+            upstreamIds: ['TS2451'],
+            oursExit: 0,
+            upstreamSucceeded: true,
+          })),
+      ),
+    )
+
+    scenario(
       'a non-local run leaves a stale report untouched',
       Gherkin.Do.pipe(
         Given('a package whose report file is stale')('root', () => fixture('upstream-report-workflow-')),
@@ -523,7 +694,7 @@ Feature('Extracting the API surface of a package')
         When('the extractor writes the doc model')('model', (scope) =>
           Effect.gen(function* () {
             const path = yield* Path.Path
-            yield* cliMustSucceed({ args: ['run', scope.root, '--local'], cwd: scope.root })
+            yield* cliMustSucceed({ args: ['run', '--local'], cwd: scope.root })
             const apiModel = new ApiModel()
             const loaded = apiModel.loadPackage(path.join(scope.root, 'out', 'fixture.api.json'))
             return loaded.entryPoints.flatMap((entry) => entry.members).map((member) => member.displayName).sort()

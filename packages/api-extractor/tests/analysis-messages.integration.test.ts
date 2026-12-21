@@ -19,6 +19,7 @@ const single = (files: ReadonlyArray<readonly [string, string]>) => declarations
 
 Feature('Analysing a declaration surface for extractor messages')
   .withLayer(FrontEnd.declarationParserLayer)
+  .live('the checker probe runs against the real TypeScript program')
   .body(({ scenario }) => {
     scenario(
       'a doc comment carrying two release tags draws ae-extra-release-tag',
@@ -119,7 +120,16 @@ Feature('Analysing a declaration surface for extractor messages')
       Gherkin.Do.pipe(
         Given('an export with no release tag')('declarations', () => Effect.succeed(single([['index.d.ts', '/** A value. */\nexport declare const value: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
-        Then('the missing release tag is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-missing-release-tag') }).toEqual({ reported: true })),
+        Then('the missing release tag is reported')((scope, expect) =>
+          expect(
+            messagesWith(scope.messages, 'ae-missing-release-tag').map((message) => ({
+              category: message.category,
+              messageId: message.messageId,
+              entryPoint: message.entryPoint,
+              item: message.item,
+              symbol: message.symbol,
+            })),
+          ).toEqual([{ category: 'Extractor', messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'value', symbol: 'value' }])),
       ),
     )
 

@@ -11,11 +11,18 @@ export const rejected: {
   (issue: string): (configFile: string) => ConfigRejected
 } = Fn.dual(2, (configFile: string, issue: string): ConfigRejected => new ConfigRejected({ configFile, issue }))
 
-const jsonTextCodec = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))
+const JSON_TOKEN_PATTERN = /"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
+const TRAILING_COMMA_PATTERN = /"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g
+
+const stripComments = (text: string): string =>
+  text.replace(JSON_TOKEN_PATTERN, (token) => (token.startsWith('"') ? token : ''))
+
+const stripTrailingCommas = (text: string): string =>
+  text.replace(TRAILING_COMMA_PATTERN, (token) => (token.startsWith('"') ? token : ''))
 
 const parseJson = (configFile: string, text: string): Effect.Effect<JsonObject, ConfigRejected> =>
-  jsonTextCodec(text).pipe(
-    Effect.catchTag('SchemaError', () => Effect.fail(rejected(configFile, 'the file is not JSON'))),
+  Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(stripTrailingCommas(stripComments(text))).pipe(
+    Effect.mapError(() => rejected(configFile, 'the file is not JSON')),
     Effect.filterOrFail(isJsonObject, () => rejected(configFile, 'the file does not hold a JSON object')),
   )
 
