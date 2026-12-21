@@ -204,11 +204,10 @@ const optionFor = <A>(key: string, values: ReadonlyArray<A>): Record<string, Rea
 
 const typesFor = (declared: ReadonlyArray<string> | undefined, detected: ReadonlyArray<string>): ReadonlyArray<string> => declared ?? detected
 
-const programOptionsOf = (options: RawCompilerOptions, typeRoots: ReadonlyArray<string>, types: ReadonlyArray<string> | undefined) => ({
+const programOptionsOf = (options: RawCompilerOptions, types: ReadonlyArray<string> | undefined) => ({
   ...options,
   ...EMIT_OPTIONS,
   customConditions: [],
-  ...optionFor('typeRoots', typeRoots),
   ...optionFor('types', types ?? []),
 })
 
@@ -219,7 +218,7 @@ const acceptedWith = (handle: ProgramHandle, config: { readonly options: RawComp
     const typeRoots = yield* handle.effectiveTypeRoots(config.options)
     const automaticTypes = yield* detectedTypesFor(config.options, typeRoots)
     const program = yield* handle.open({
-      options: programOptionsOf(config.options, typeRoots, typesFor(config.options.types, automaticTypes)),
+      options: programOptionsOf(config.options, typesFor(config.options.types, automaticTypes)),
       rootFiles: config.fileNames,
     })
     const diagnostics = errorDiagnostics(yield* program.diagnostics)

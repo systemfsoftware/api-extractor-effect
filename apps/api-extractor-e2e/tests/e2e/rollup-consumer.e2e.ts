@@ -174,7 +174,7 @@ Feature('A consumer type-checks against the public declarations the extractor wr
           })),
         Then('the external dependency is imported rather than inlined')((scope, expect) =>
           expect({
-            importsExternal: scope.rollup.includes("from 'external-dep'"),
+            importsExternal: /from\s+['"]external-dep['"]/.test(scope.rollup),
             inlinedExternal: scope.rollup.includes('interface External'),
           }).toEqual({ importsExternal: true, inlinedExternal: false })),
       ),
