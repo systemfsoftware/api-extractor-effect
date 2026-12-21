@@ -1,43 +1,57 @@
 ---
-title: Analysing a TypeScript source entry per file must still treat namespace re-exports as opaque namespaces
+title: Monorepo adoption assumptions corrected by the API Extractor trial
 date: 2026-12-21
 category: logic-errors
-module: front-end analysis and API report
+module: "@systemfsoftware/api-extractor"
 problem_type: logic_error
 component: extraction
 symptoms:
-  - "A package with export * as Ns from a module draws ae-forgotten-export or ae-incompatible-release-tags for types inside the namespace even though upstream reported none"
-  - "A namespace re-export renders as a nested export namespace body instead of an alias list"
+  - "A package with export * as Ns draws ae-forgotten-export or ae-incompatible-release-tags inside the namespace while upstream reports none"
+  - "Rollups for packages with runtime dependencies bundle those dependencies instead of importing them"
   - "A configured TypeScript source entry draws ae-wrong-input-file-type"
+  - "Report-routed messages fail a non-local run, and external references lose their import lines"
 root_cause: logic_error
 resolution_type: code_fix
 severity: high
 applies_when:
-  - Analysing a TypeScript source entry whose modules re-export each other under a namespace
-  - Comparing message ids or report text against upstream on packages that use namespace re-exports
-tags: [namespace, analysis-messages, api-report, source-entry]
+  - Adopting @systemfsoftware/api-extractor on packages with namespace re-exports, runtime dependencies, or TypeScript source entries
+tags: [namespace, rollup, messages, report, schema-version]
 ---
 
-# Per-file analysis of a namespace re-export
+# Monorepo adoption assumptions corrected by the trial
 
-## The wrong assumption
+## Namespace re-exports are opaque to entry analysis
 
-The front-end accepts a TypeScript source entry and builds the model from per-file declarations. It is tempting to treat every name reachable through `export * as Ns from a module` as an ordinary entry export: add the module's exported items to the entry point, run `ae-forgotten-export` and `ae-incompatible-release-tags` over those items, and render them as a nested namespace body.
+The wrong assumption: every name reachable through `export * as Ns from a module` is an ordinary entry export. In `@systemfsoftware/api-extractor`, `FrontEnd.resolveMessagesWith` flattened namespace members into exported items, so types inside the namespace drew `ae-forgotten-export` and `ae-incompatible-release-tags` that upstream never reports.
 
-Upstream API Extractor does not do that for the declaration shape packages actually publish. Its collector keeps `Ns` as one namespace-import item, exposes the module's local exports as an alias list, and never walks those members as independently exported declarations. Building the report and message surface per file therefore changed both message sets and report text on packages that compiled cleanly with upstream.
+How to spot it: extra messages on types that are only reachable through the namespace, while the same package is clean under upstream; a nested namespace body in the report instead of `export namespace Ns { export { ... }; }`.
 
-## How to spot it
+What catches it: a differential fixture whose namespace module exports a public type referencing private and internal declarations, asserting upstream message ids and the alias-list report text. `FrontEnd.buildModel` marks namespace items with `namespaceImport`, and `FrontEnd.formatApiReport` renders the alias list with visible members only.
 
-- A package whose source contains `export * as Ns from a module` reports forgotten or incompatible tags on types that are only reachable through `Ns`, while the same package is clean under upstream.
-- The report contains a nested `export namespace Ns { ... }` body instead of the alias list `export namespace Ns { export { ... }; }`.
-- A configured `.ts` `mainEntryPointFilePath` is reported as `ae-wrong-input-file-type` even though the front end emitted its declarations in-process.
+## Source and declaration entries are both valid inputs
 
-## The fix and its boundary
+The wrong assumption: configured `mainEntryPointFilePath` must end in a declaration suffix. `FrontEnd.resolveMessagesWith` now accepts TypeScript source suffixes alongside declaration suffixes in its configured-input check, because the front end emits declarations in process.
 
-Keep namespace re-exports opaque to `resolveMessagesWith`: do not flatten `symbolItems` for a namespace symbol into exported items. Mark the model item as a namespace import and render it as the upstream alias list in `formatApiReport`. Accept TypeScript source suffixes in the configured-input check while keeping declaration-file validation for direct declaration analysis.
+What catches it: an analysis scenario with a configured `.ts` entry asserting no `ae-wrong-input-file-type`.
 
-This is one rule: namespace re-exports are not individually exported declarations in the entry-point analysis, whether the input is a `.d.ts` or a `.ts` source file.
+## Rollup imports stay imports unless bundled
 
-## What would have caught it
+The wrong assumption: the rollup adapter may resolve every bare import. `Extractor`'s rolldown adapter left `external` unset, so dependencies were inlined. Bare specifiers are now external unless their package is in `bundledPackages`.
 
-A differential fixture whose entry is `export * as Ns from a module`, whose module exports a public type referencing a private declaration and an `@internal` declaration, asserting the upstream message ids (none for the namespace members) and the alias-list report text. The same fixture with `mainEntryPointFilePath` naming the TypeScript source also guards the input-suffix path.
+What catches it: a consumer compile that re-exports the rollup and checks dependencies remain external.
+
+## External references and re-exports belong in the model and report
+
+The wrong assumption: external re-exports are unsupported and report imports can be derived from printed items alone. `FrontEnd.buildModel` now records `EntryPoint.reExports`, and `FrontEnd.formatApiReport` collects external imports from visible items, forgotten locals when included, and re-exports, with deterministic sorting and visibility filters.
+
+What catches it: a model-and-report scenario with `export { it } from '@pkg/vitest'` and `export * as Ns`, asserting the import clauses, re-export line and namespace alias list.
+
+## Automatic types and report-routed messages
+
+`FrontEnd.buildModel`'s compiler-backed path now loads directory entries from effective type roots into automatic `types` (sorted, files excluded), while `FrontEnd.formatApiReport` and `FrontEnd.resolveMessages` exclude messages routed to the API report from console failure counts and drop `logLevel: 'none'` warnings from the report.
+
+What catches it: a consumer with `types` omitted in a `typeRoots` directory containing a regular file, and a run where `addToApiReportFile` is set on an error-level message.
+
+## Model wire version
+
+Adding namespace-import and external-re-export fields changed the model schema, so `ApiModel` enforces `API_MODEL_SCHEMA_VERSION` 5 and refuses older wire versions; existing test fixtures use older values only to exercise the formatter and are not decoded as current models.

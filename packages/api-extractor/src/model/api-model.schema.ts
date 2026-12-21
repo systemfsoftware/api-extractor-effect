@@ -4,7 +4,7 @@ import { type DocComment, DocComment as DocCommentCodec, ReleaseTag } from './do
 import { Member, Signature, TypeExpr, TypeParameter } from './type-expr.schema.js'
 
 /** The model's wire version. Any change to the model schema bumps it. */
-export const ModelVersion = Schema.Literals([4, 5])
+export const ModelVersion: Schema.Literal<5> = Schema.Literal(5)
 export type ModelVersion = typeof ModelVersion.Type
 
 export const API_MODEL_SCHEMA_VERSION: ModelVersion = 5
@@ -113,7 +113,7 @@ export type Producer = {
 }
 
 export type ApiModel = {
-  readonly schemaVersion: ModelVersion
+  readonly schemaVersion: 4 | 5
   readonly producer: Producer
   readonly package: { readonly name: string; readonly version: string }
   readonly entryPoints: ReadonlyArray<EntryPoint>
@@ -185,7 +185,7 @@ export const ApiModel: Schema.Codec<ApiModel> = Schema.Struct({
   ).check(uniqueBy('entry points', (entry: { readonly path: string }) => entry.path)),
 })
 
-/** Decodes a JSON value (e.g. parsed JSON) into a model; accepts the current and previous wire versions. */
+/** Decodes a JSON value (e.g. parsed JSON) into a model; rejects any other `schemaVersion`. */
 export const decodeApiModel: (input: Json) => ApiModel = (input) =>
   Exit.match(Schema.decodeUnknownExit(ApiModel)(input), {
     onFailure: (cause) => {

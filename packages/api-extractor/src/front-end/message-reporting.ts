@@ -58,7 +58,7 @@ const reportWarningOf = (message: AnalysisMessage): { readonly item: string; rea
 export const reportWarnings = (routing: MessageRouting) => (
   messages: ReadonlyArray<AnalysisMessage>,
 ): ReadonlyArray<{ readonly item: string; readonly text: string }> =>
-  routing.reportEnabled ? messages.filter(reportRouted(routing)).map(reportWarningOf) : []
+  routing.reportEnabled ? messages.filter(visibleRule(routing)).filter(reportRouted(routing)).map(reportWarningOf) : []
 
 const quoted = (value: string): string => `"${value}"`
 

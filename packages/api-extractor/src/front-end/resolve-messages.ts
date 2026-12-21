@@ -376,9 +376,6 @@ const constructorTyped = (type: TSType): boolean =>
   Match.value(type).pipe(
     Match.when({ type: 'TSConstructorType' }, () => true),
     Match.when({ type: 'TSTypeLiteral' }, (literal) => hasConstructSignature(literal.members)),
-    // A named class type (Effect emits `Schema.Class<...>` and `Schema.TaggedError<...>` for class
-    // factories) is constructable; the compiler rejects `extends` on any variable that is not.
-    Match.when({ type: 'TSTypeReference' }, () => true),
     Match.orElse(() => false),
   )
 

@@ -640,7 +640,7 @@ const itemsForExport = (
     onNone: () => refuse(Option.getOrElse(exportOrigin(graph, entryFile, name), () => entryFile), `\`export { ${name} }\`, which names no declaration`),
     onSome: (symbol) =>
       Match.value(symbol).pipe(
-        Match.when({ kind: 'external' }, () => Effect.succeed([])),
+        Match.when({ kind: 'external' }, (external) => refuse(external.file, `re-export of "${external.imported}" from "${external.module}"`)),
         Match.when({ kind: 'local' }, (local) => itemsOfDeclarations(contextFor(local.file), local.declarations, name)),
         Match.when({ kind: 'namespace' }, (namespace) =>
           Effect.map(itemsForFile(graph, contextFor, namespace.file, visited), (items): ReadonlyArray<ApiItem> => [
@@ -682,6 +682,18 @@ const buildReachableLocals = (
   return drain()
 }
 
+const topLevelItemsFor = (
+  graph: DeclarationGraph,
+  contextFor: (file: string) => TypeContext,
+  file: string,
+  name: string,
+): Effect.Effect<ReadonlyArray<ApiItem>, UnsupportedDeclaration> =>
+  Option.match(exportedSymbol(graph, file, name), {
+    onNone: () => itemsForExport(graph, contextFor, file, name, HashSet.empty()),
+    onSome: (symbol) =>
+      symbol.kind === 'external' ? Effect.succeed<ReadonlyArray<ApiItem>>([]) : itemsForExport(graph, contextFor, file, name, HashSet.empty()),
+  })
+
 const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageName: string, tsdocConfiguration: TSDocConfiguration | undefined, enumMemberOrder: 'by-name' | 'preserve'): Effect.Effect<EntryPoint, UnsupportedDeclaration> =>
   Effect.gen(function* () {
     const file = entry.declarationFile
@@ -691,7 +703,7 @@ const buildEntry = (graph: DeclarationGraph, entry: EntryDeclaration, packageNam
     const built = yield* Ref.make(HashMap.empty<string, TypeAliasItem>())
     const naming: Naming = { localNameOf: (at, name, declarations) => localNameOf(reachable, index, at, name, declarations) }
     const contextFor = (at: string): TypeContext => ({ graph, file: at, naming, namesInScope: HashSet.empty(), valuesInScope: HashSet.empty(), tsdocConfiguration, enumMemberOrder })
-    const items = yield* Effect.forEach(exported, (name) => itemsForExport(graph, contextFor, file, name, HashSet.empty()))
+    const items = yield* Effect.forEach(exported, (name) => topLevelItemsFor(graph, contextFor, file, name))
     const reExports = exported.flatMap((name) =>
       Option.match(exportedSymbol(graph, file, name), {
         onNone: () => [],

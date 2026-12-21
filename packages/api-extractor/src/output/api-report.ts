@@ -424,7 +424,7 @@ const referencesOfTypeParameter = (parameter: TypeParameter): ReadonlyArray<Exte
   ...referencesOfOptional(parameter.default),
 ]
 
-const referencesOfItem = (item: ApiItem): ReadonlyArray<ExternalImport> =>
+const referencesOfItem = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<ExternalImport> =>
   Match.value(item).pipe(
     Match.when({ kind: 'function' }, (fn) => fn.signatures.flatMap(referencesOfSignature)),
     Match.when({ kind: 'variable' }, (variable) => referencesOfType(variable.type)),
@@ -432,37 +432,57 @@ const referencesOfItem = (item: ApiItem): ReadonlyArray<ExternalImport> =>
     Match.when({ kind: 'interface' }, (iface) => [
       ...iface.typeParameters.flatMap(referencesOfTypeParameter),
       ...iface.extends.flatMap(referencesOfType),
-      ...iface.members.flatMap(referencesOfMember),
+      ...iface.members.filter(memberVisible(request)).flatMap(referencesOfMember),
     ]),
     Match.when({ kind: 'class' }, (classItem) => [
       ...classItem.typeParameters.flatMap(referencesOfTypeParameter),
       ...classItem.extends.flatMap(referencesOfType),
       ...classItem.implements.flatMap(referencesOfType),
-      ...classItem.members.flatMap(referencesOfMember),
+      ...classItem.members.filter(memberVisible(request)).flatMap(referencesOfMember),
     ]),
     Match.when({ kind: 'enum' }, () => []),
-    Match.when({ kind: 'namespace' }, (namespace) => namespace.items.flatMap(referencesOfItem)),
+    Match.when({ kind: 'namespace' }, (namespace) =>
+      namespace.namespaceImport === true ? [] : namespace.items.filter(visibleUnder(request)).flatMap(referencesOfItem(request)),
+    ),
     Match.exhaustive,
   )
 
-const importsOf = (model: ApiModel): ReadonlyArray<string> =>
-  sortByKey<ExternalImport>((reference) => reference.local)(
+const localImportsOf = (entry: EntryPoint): ReadonlyArray<ExternalImport> =>
+  entry.locals.flatMap((local) => [...local.typeParameters.flatMap(referencesOfTypeParameter), ...referencesOfType(local.type)])
+
+const forgottenImportsOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<ExternalImport> =>
+  request.includeForgottenExports === true ? localImportsOf(entry) : []
+
+const reExportImportsOf = (entry: EntryPoint): ReadonlyArray<ExternalImport> =>
+  (entry.reExports ?? []).map((reExport) => ({ local: reExport.name, imported: reExport.imported, module: reExport.module }))
+
+const entryImportsOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<ExternalImport> => [
+  ...entry.items.filter(visibleUnder(request)).flatMap(referencesOfItem(request)),
+  ...forgottenImportsOf(request)(entry),
+  ...reExportImportsOf(entry),
+]
+
+const namedImportClauseOf = (reference: ExternalImport): string =>
+  reference.imported === reference.local ? `{ ${reference.imported} }` : `{ ${reference.imported} as ${reference.local} }`
+
+const importClauseOf = (reference: ExternalImport): string =>
+  reference.imported === '*' ? `* as ${reference.local}` : namedImportClauseOf(reference)
+
+const importsOf = (request: ApiReportRequest): ReadonlyArray<string> =>
+  Arr.sort(
     Array.from(
       new Map(
-        model.entryPoints
-          .flatMap((entry) => [
-            ...entry.items.flatMap(referencesOfItem),
-            ...(entry.reExports ?? []).map((reExport): ExternalImport => ({ local: reExport.name, imported: reExport.imported, module: reExport.module })),
-          ])
+        request.model.entryPoints
+          .flatMap(entryImportsOf(request))
           .map((reference) => [`${reference.module}\u0000${reference.local}\u0000${reference.imported}`, reference] as const),
       ).values(),
     ),
-  ).map((reference) => {
-    const namespaceClauseOf = (): string => `* as ${reference.local}`
-    const namedClauseOf = (): string => (reference.imported === reference.local ? `{ ${reference.imported} }` : `{ ${reference.imported} as ${reference.local} }`)
-    const clause = reference.imported === '*' ? namespaceClauseOf() : namedClauseOf()
-    return `import ${clause} from '${reference.module}';`
-  })
+    Order.combineAll([
+      Order.mapInput(Order.String, (reference: ExternalImport) => reference.local),
+      Order.mapInput(Order.String, (reference: ExternalImport) => reference.module),
+      Order.mapInput(Order.String, (reference: ExternalImport) => reference.imported),
+    ]),
+  ).map((reference) => `import ${importClauseOf(reference)} from '${reference.module}';`)
 
 const headerOf = (request: ApiReportRequest): ReadonlyArray<string> => [
   `## ${CAPITALIZED[request.variant]}API Report File for "${request.model.package.name}"`,
@@ -479,7 +499,7 @@ const sortedEntries = (model: ApiModel): ReadonlyArray<EntryPoint> =>
   Arr.sort(model.entryPoints, Order.mapInput(Order.String, (entry: EntryPoint) => entry.path))
 
 export const formatApiReport = (request: ApiReportRequest): string => {
-  const imports = importsOf(request.model)
+  const imports = importsOf(request)
   const importLines = imports.length === 0 ? [] : [...imports, '']
   return [...headerOf(request), ...importLines, ...sortedEntries(request.model).flatMap(bodyOf(request)), ...footer].join('\n') + '\n'
 }
