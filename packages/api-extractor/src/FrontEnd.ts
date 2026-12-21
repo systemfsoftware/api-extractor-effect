@@ -1,5 +1,13 @@
 export { type Analysis, analyse } from './front-end/analyse.js'
 export { AnalysisMessage, type CompilerMessage, type ExtractorMessage, type TSDocMessage } from './front-end/analysis-message.schema.js'
+export {
+  consoleMessages,
+  messageCounts,
+  messageRoutingOf,
+  messageTextOf,
+  reportedMessages,
+  reportWarnings,
+} from './front-end/message-reporting.js'
 export { buildModel } from './front-end/build-model.js'
 export {
   CompilerEmitter,
