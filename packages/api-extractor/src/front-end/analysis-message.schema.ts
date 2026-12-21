@@ -37,6 +37,7 @@ export type ExtractorMessage = {
   readonly entryPoint: string
   readonly item: string
   readonly symbol: string
+  readonly text?: string
 }
 
 export type TSDocMessage = {
@@ -71,6 +72,7 @@ export const ExtractorMessage: Schema.Codec<ExtractorMessage> = Schema.Struct({
   entryPoint: Schema.String,
   item: Schema.String,
   symbol: Schema.String,
+  text: Schema.optionalKey(Schema.String),
 })
 
 export const TSDocMessage: Schema.Codec<TSDocMessage> = Schema.Struct({

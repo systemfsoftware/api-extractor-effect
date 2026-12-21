@@ -13,7 +13,7 @@ const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compiler
 
 const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('../../../packages/api-extractor/tests/__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
-type Row = readonly [string, string, string]
+type Row = readonly [string, string, string, string]
 
 const rowKey = (row: Row): string => row.join('\u0000')
 
@@ -37,15 +37,127 @@ const asRows = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<Fro
     message.messageId,
     COUNT_ONLY_MESSAGE_IDS.includes(message.messageId) ? '' : message.symbol,
     entryPointOf(declarations, message),
+    FrontEnd.messageTextOf(message),
   ] as const)
 
-const bothSides = (declarations: FrontEnd.Declarations) =>
-  Effect.map(FrontEnd.resolveMessages(declarations), (messages) => ({ declarations, messages, upstream: upstreamPairs(declarations) }))
+const bothSides = (declarations: FrontEnd.Declarations, apiReport = false) =>
+  Effect.map(apiReport ? FrontEnd.resolveMessagesWith({ apiReport: true })(declarations) : FrontEnd.resolveMessages(declarations), (messages) => ({
+    declarations,
+    messages,
+    upstream: upstreamPairs({ declarations, apiReport }),
+  }))
 
 const forgottenAt = (messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<FrontEnd.AnalysisMessage> =>
   messages.filter((message) => message.messageId === 'ae-forgotten-export')
 
 const entry = (lines: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<string>> => [['index.d.ts', lines.join('\n')]]
+
+const EXTRACTOR_MESSAGE_CASES = [
+  {
+    name: 'a doc comment carrying two release tags draws ae-extra-release-tag',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** @public @beta */', 'export declare const x: number']) }),
+  },
+  {
+    name: 'two declarations of one symbol with different release tags draw ae-different-release-tags',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: entry(['/** @public */', 'export interface Twice { a: string }', '/** @beta */', 'export interface Twice { b: string }']),
+    }),
+  },
+  {
+    name: 'a public signature referencing an internal type draws ae-incompatible-release-tags',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: entry([
+        '/** @internal */',
+        'export interface _Hidden { x: string }',
+        '/** @public */',
+        'export declare function uses(): _Hidden',
+      ]),
+    }),
+  },
+  {
+    name: 'public and internal declarations of one symbol draw ae-internal-mixed-release-tag',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: entry(['/** @public */', 'export interface Mixed { a: string }', '/** @internal */', 'export interface Mixed { b: number }']),
+    }),
+  },
+  {
+    name: 'a package documentation comment after the first one draws ae-misplaced-package-tag',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: entry(['/** A value. */', 'export declare const a: number', '/** @packageDocumentation */', 'export declare const b: number']),
+    }),
+  },
+  {
+    name: '@preapproved on a class without @internal draws ae-preapproved-bad-release-tag',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** @preapproved @public */', 'export declare class Big {}']) }),
+  },
+  {
+    name: '@preapproved on a function draws ae-preapproved-unsupported-type',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** @preapproved @internal */', 'export declare function small(): void']) }),
+  },
+  {
+    name: '@inheritDoc with no reference draws ae-unresolved-inheritdoc-base',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** {@inheritDoc} */', 'export declare const inherited: number']) }),
+  },
+  {
+    name: '@inheritDoc naming an unknown declaration draws ae-unresolved-inheritdoc-reference',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** {@inheritDoc Missing} */', 'export declare const inherited: number']) }),
+  },
+  {
+    name: '@inheritDoc naming the declaration itself draws ae-cyclic-inherit-doc',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** {@inheritDoc Looped} */', 'export declare const Looped: number']) }),
+  },
+  {
+    name: 'a link to an unknown declaration draws ae-unresolved-link',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['/** See {@link Nowhere} for details. */', 'export declare const linked: number']) }),
+  },
+  {
+    name: 'a setter carrying the doc comment draws ae-setter-with-docs',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: entry(['/** @public */', 'export declare class Pair {', '  get value(): number', '  /** Sets it. */', '  set value(input: number)', '}']),
+    }),
+  },
+  {
+    name: 'a setter without a getter draws ae-missing-getter',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: entry(['/** @public */', 'export declare class Lone {', '  set value(input: number)', '}']),
+    }),
+  },
+  {
+    name: 'an inline import path naming a qualified member draws ae-unresolved-import-path',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: [
+        ['Bar.d.ts', 'export declare enum Bar { A = "A" }\n'],
+        ['index.d.ts', 'export { Bar } from "./Bar.js"\nexport declare const value: import("./Bar.js").Bar.A\n'],
+      ],
+    }),
+  },
+  {
+    name: 'an input that is not a declaration file draws ae-wrong-input-file-type',
+    declarations: declarationsOf({
+      entry: 'index.d.ts',
+      files: [
+        ['other.ts', 'export declare const other: number\n'],
+        ['index.d.ts', 'import "./other.ts";\nexport declare const value: number\n'],
+      ],
+    }),
+  },
+  {
+    name: 'an export with no doc comment draws ae-undocumented when the report is enabled',
+    declarations: declarationsOf({ entry: 'index.d.ts', files: entry(['export declare const plain: number']) }),
+    apiReport: true,
+  },
+] as const satisfies ReadonlyArray<{
+  readonly name: string
+  readonly declarations: FrontEnd.Declarations
+  readonly apiReport?: boolean
+}>
 
 const REVIEW = 'the package is checked for release-note problems'
 
@@ -77,7 +189,16 @@ Feature('Release-note warnings for a package')
         Then('the function is reported as hiding Widget and the imported effect type draws no note')((scope, expect) =>
           expect({ pairs: asRows(scope.both.declarations, scope.both.messages), forgotten: forgottenAt(scope.both.messages) }).toEqual({
             pairs: oracleRows(scope.both.upstream),
-            forgotten: [{ category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'makeWidget', symbol: 'Widget' }],
+            forgotten: [
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: '.',
+                item: 'makeWidget',
+                symbol: 'Widget',
+                text: 'The symbol "Widget" needs to be exported by the entry point index.d.ts',
+              },
+            ],
           })),
       ),
     )
@@ -125,8 +246,14 @@ Feature('Release-note warnings for a package')
         When(REVIEW)('both', (scope) => bothSides(scope.declarations)),
         Then('the two functions are reported as untagged')((scope, expect) =>
           expect({ derived: asRows(scope.both.declarations, scope.both.messages), upstream: oracleRows(scope.both.upstream) }).toEqual({
-            derived: [['ae-missing-release-tag', 'g', ''], ['ae-missing-release-tag', 'h', '']],
-            upstream: [['ae-missing-release-tag', 'g', ''], ['ae-missing-release-tag', 'h', '']],
+            derived: [
+              ['ae-missing-release-tag', 'g', '', '"g" is part of the package\'s API, but it is missing a release tag (@alpha, @beta, @public, or @internal)'],
+              ['ae-missing-release-tag', 'h', '', '"h" is part of the package\'s API, but it is missing a release tag (@alpha, @beta, @public, or @internal)'],
+            ],
+            upstream: [
+              ['ae-missing-release-tag', 'g', '', '"g" is part of the package\'s API, but it is missing a release tag (@alpha, @beta, @public, or @internal)'],
+              ['ae-missing-release-tag', 'h', '', '"h" is part of the package\'s API, but it is missing a release tag (@alpha, @beta, @public, or @internal)'],
+            ],
           })),
       ),
     )
@@ -213,7 +340,16 @@ Feature('Release-note warnings for a package')
             forgotten: forgottenAt(scope.both.messages),
           }).toEqual({
             notes: oracleRows(scope.both.upstream),
-            forgotten: [{ category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'A' }],
+            forgotten: [
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: '.',
+                item: 'use',
+                symbol: 'A',
+                text: 'The symbol "A" needs to be exported by the entry point index.d.ts',
+              },
+            ],
           })),
       ),
     )
@@ -250,8 +386,22 @@ Feature('Release-note warnings for a package')
           }).toEqual({
             notes: oracleRows(scope.both.upstream),
             forgotten: [
-              { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'K' },
-              { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'use', symbol: 'U' },
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: '.',
+                item: 'use',
+                symbol: 'K',
+                text: 'The symbol "K" needs to be exported by the entry point index.d.ts',
+              },
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: '.',
+                item: 'use',
+                symbol: 'U',
+                text: 'The symbol "U" needs to be exported by the entry point index.d.ts',
+              },
             ],
           })),
       ),
@@ -285,7 +435,14 @@ Feature('Release-note warnings for a package')
             pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             notes: [
-              { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'f', symbol: 'Missing' },
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: '.',
+                item: 'f',
+                symbol: 'Missing',
+                text: 'The symbol "Missing" needs to be exported by the entry point index.d.ts',
+              },
               { category: 'Extractor', messageId: 'ae-internal-missing-underscore', entryPoint: '.', item: 'secret', symbol: 'secret' },
               { category: 'Extractor', messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'f', symbol: 'f' },
             ],
@@ -319,7 +476,14 @@ Feature('Release-note warnings for a package')
             underMain: scope.messages.filter((message) => message.entryPoint === '.'),
           }).toEqual({
             messages: [
-              { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: './util', item: 'helper', symbol: 'Hidden' },
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: './util',
+                item: 'helper',
+                symbol: 'Hidden',
+                text: 'The symbol "Hidden" needs to be exported by the entry point util.d.ts',
+              },
               { category: 'Extractor', messageId: 'ae-missing-release-tag', entryPoint: './util', item: 'helper', symbol: 'helper' },
             ],
             underMain: [],
@@ -391,7 +555,14 @@ Feature('Release-note warnings for a package')
             pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
             messages: [
-              { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' },
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: '.',
+                item: 'N',
+                symbol: 'A',
+                text: 'The symbol "A" needs to be exported by the entry point index.d.ts',
+              },
               { category: 'Extractor', messageId: 'ae-missing-release-tag', entryPoint: '.', item: 'N', symbol: 'N' },
             ],
             pairs: oracleRows(scope.both.upstream),
@@ -465,7 +636,16 @@ Feature('Release-note warnings for a package')
             messages: scope.both.messages,
             pairs: asRows(scope.both.declarations, scope.both.messages),
           }).toEqual({
-            messages: [{ category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'N', symbol: 'A' }],
+            messages: [
+              {
+                category: 'Extractor',
+                messageId: 'ae-forgotten-export',
+                entryPoint: '.',
+                item: 'N',
+                symbol: 'A',
+                text: 'The symbol "A" needs to be exported by the entry point index.d.ts',
+              },
+            ],
             pairs: oracleRows(scope.both.upstream),
           })),
       ),
@@ -550,6 +730,17 @@ Feature('Release-note warnings for a package')
           })),
       ),
     )
+
+    for (const item of EXTRACTOR_MESSAGE_CASES) {
+      scenario(
+        item.name,
+        Gherkin.Do.pipe(
+          Given(item.name)('declarations', () => Effect.succeed(item.declarations)),
+          When(REVIEW)('both', (scope) => bothSides(scope.declarations, 'apiReport' in item ? item.apiReport : false)),
+          Then('every note matches the reference')((scope, expect) => expect(asRows(scope.both.declarations, scope.both.messages)).toEqual(oracleRows(scope.both.upstream))),
+        ),
+      )
+    }
 
     scenario(
       'A committed multi-file fixture package draws every expected note',

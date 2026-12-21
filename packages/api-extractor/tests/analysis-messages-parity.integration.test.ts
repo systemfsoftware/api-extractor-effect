@@ -23,6 +23,7 @@ const forgottenPayloads = (messages: ReadonlyArray<Message>) =>
       entryPoint: message.entryPoint,
       item: message.item,
       symbol: message.symbol,
+      text: message.text,
     }))
 
 Feature('Parity message scenarios for TSDoc and checker-backed R6 classification')
@@ -121,7 +122,14 @@ Feature('Parity message scenarios for TSDoc and checker-backed R6 classification
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the base is reported as forgotten')((scope, expect) =>
           expect(forgottenPayloads(scope.messages)).toEqual([
-            { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'Foo', symbol: 'Foo_base' },
+            {
+              category: 'Extractor',
+              messageId: 'ae-forgotten-export',
+              entryPoint: '.',
+              item: 'Foo',
+              symbol: 'Foo_base',
+              text: 'The symbol "Foo_base" needs to be exported by the entry point index.d.ts',
+            },
           ])),
       ),
     )
@@ -138,7 +146,14 @@ Feature('Parity message scenarios for TSDoc and checker-backed R6 classification
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the base is reported as forgotten')((scope, expect) =>
           expect(forgottenPayloads(scope.messages)).toEqual([
-            { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'takes', symbol: 'Foo_base' },
+            {
+              category: 'Extractor',
+              messageId: 'ae-forgotten-export',
+              entryPoint: '.',
+              item: 'takes',
+              symbol: 'Foo_base',
+              text: 'The symbol "Foo_base" needs to be exported by the entry point index.d.ts',
+            },
           ])),
       ),
     )
@@ -151,7 +166,14 @@ Feature('Parity message scenarios for TSDoc and checker-backed R6 classification
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the TypeId is reported as forgotten')((scope, expect) =>
           expect(forgottenPayloads(scope.messages)).toEqual([
-            { category: 'Extractor', messageId: 'ae-forgotten-export', entryPoint: '.', item: 'X', symbol: 'TypeId' },
+            {
+              category: 'Extractor',
+              messageId: 'ae-forgotten-export',
+              entryPoint: '.',
+              item: 'X',
+              symbol: 'TypeId',
+              text: 'The symbol "TypeId" needs to be exported by the entry point index.d.ts',
+            },
           ])),
       ),
     )

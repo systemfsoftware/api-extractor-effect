@@ -157,7 +157,7 @@ Feature('Analysing a declaration surface for extractor messages')
       '@inheritDoc with no reference draws ae-unresolved-inheritdoc-base',
       Gherkin.Do.pipe(
         Given('an export documented with a bare @inheritDoc')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', '/** @inheritDoc */\nexport declare const inherited: number\n']]))),
+          Effect.succeed(single([['index.d.ts', '/** {@inheritDoc} */\nexport declare const inherited: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the missing inheritDoc base is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-inheritdoc-base') }).toEqual({ reported: true })),
       ),
@@ -167,7 +167,7 @@ Feature('Analysing a declaration surface for extractor messages')
       '@inheritDoc naming an unknown declaration draws ae-unresolved-inheritdoc-reference',
       Gherkin.Do.pipe(
         Given('an export documented with @inheritDoc {@link Missing}')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', '/** @inheritDoc Missing */\nexport declare const inherited: number\n']]))),
+          Effect.succeed(single([['index.d.ts', '/** {@inheritDoc Missing} */\nexport declare const inherited: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the unresolved inheritDoc reference is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-inheritdoc-reference') }).toEqual({ reported: true })),
       ),
@@ -177,7 +177,7 @@ Feature('Analysing a declaration surface for extractor messages')
       '@inheritDoc naming the declaration itself draws ae-cyclic-inherit-doc',
       Gherkin.Do.pipe(
         Given('an export documented with @inheritDoc naming itself')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', '/** @inheritDoc Looped */\nexport declare const Looped: number\n']]))),
+          Effect.succeed(single([['index.d.ts', '/** {@inheritDoc Looped} */\nexport declare const Looped: number\n']]))),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the cyclic inheritDoc is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-cyclic-inherit-doc') }).toEqual({ reported: true })),
       ),
@@ -188,7 +188,7 @@ Feature('Analysing a declaration surface for extractor messages')
       Gherkin.Do.pipe(
         Given('two exports that inheritDoc each other')('declarations', () =>
           Effect.succeed(
-            single([['index.d.ts', '/** @inheritDoc B */\nexport declare const A: number\n/** @inheritDoc A */\nexport declare const B: number\n']]),
+            single([['index.d.ts', '/** {@inheritDoc B} */\nexport declare const A: number\n/** {@inheritDoc A} */\nexport declare const B: number\n']]),
           )),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('both cycle members are reported')((scope, expect) =>
@@ -214,7 +214,7 @@ Feature('Analysing a declaration surface for extractor messages')
             single([
               [
                 'index.d.ts',
-                '/** @public */\nexport declare class Thing {\n  value: string\n}\n/** @public See {@link (Thing:class)}. */\nexport declare const linked: number\n/** @public @inheritDoc (Thing:class) */\nexport declare const inherited: number\n',
+                '/** @public */\nexport declare class Thing {\n  value: string\n}\n/** @public See {@link (Thing:class)}. */\nexport declare const linked: number\n/** @public {@inheritDoc (Thing:class)} */\nexport declare const inherited: number\n',
               ],
             ]),
           )),
@@ -250,19 +250,31 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
-      'an inline import path that names no file draws ae-unresolved-import-path',
+      'an inline import path naming a qualified member draws ae-unresolved-import-path',
       Gherkin.Do.pipe(
-        Given('an export whose type is an inline import of a missing module')('declarations', () =>
-          Effect.succeed(single([['index.d.ts', 'export declare const value: import("./missing.js").Thing\n']]))),
+        Given('an export whose type is an inline import of a qualified enum member')('declarations', () =>
+          Effect.succeed(
+            single([
+              ['Bar.d.ts', 'export declare enum Bar { A = "A" }\n'],
+              ['index.d.ts', 'export { Bar } from "./Bar.js"\nexport declare const value: import("./Bar.js").Bar.A\n'],
+            ]),
+          )),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
-        Then('the unresolved inline import path is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-unresolved-import-path') }).toEqual({ reported: true })),
+        Then('the unresolved inline import path is reported')((scope, expect) =>
+          expect(messagesWith(scope.messages, 'ae-unresolved-import-path').map((message) => message.symbol)).toEqual(['./Bar.js'])),
       ),
     )
 
     scenario(
       'an input that is not a declaration file draws ae-wrong-input-file-type',
       Gherkin.Do.pipe(
-        Given('an entry loaded from a .ts source file')('declarations', () => Effect.succeed(single([['index.ts', 'export declare const value: number\n']]))),
+        Given('an entry that imports a .ts source file')('declarations', () =>
+          Effect.succeed(
+            single([
+              ['other.ts', 'export declare const other: number\n'],
+              ['index.d.ts', 'import "./other.ts";\nexport declare const value: number\n'],
+            ]),
+          )),
         When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
         Then('the wrong input file type is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-wrong-input-file-type') }).toEqual({ reported: true })),
       ),
