@@ -259,6 +259,37 @@ Feature('Analysing a declaration surface for extractor messages')
     )
 
     scenario(
+      'a configured .ts entry point reports ae-wrong-input-file-type',
+      Gherkin.Do.pipe(
+        Given('a declaration surface reached from a configured TypeScript source entry')('declarations', () =>
+          Effect.succeed(single([['index.d.ts', 'export declare const value: number\n']]))),
+        When('the surface is analysed with that configured entry')('messages', (scope) => FrontEnd.resolveMessagesWith({ apiReport: true, mainEntryPointFilePath: 'index.ts' })(scope.declarations)),
+        Then('the wrong input file type is reported')((scope, expect) => expect({ reported: hasId(scope.messages)('ae-wrong-input-file-type') }).toEqual({ reported: true })),
+      ),
+    )
+
+    scenario(
+      'members of a namespace re-export are analysed as separate entry exports',
+      Gherkin.Do.pipe(
+        Given('an entry re-exporting a module whose exported type references a private and an internal declaration')('declarations', () =>
+          Effect.succeed(
+            declarations([
+              ['index.d.ts', "export * as Ns from './ns.js'\n"],
+              [
+                'ns.d.ts',
+                'interface Hidden { readonly a: number }\n/** @internal */\nexport interface Inner { readonly b: string }\n/** @public */\nexport interface Shown { readonly h: Hidden; readonly i: Inner }\n',
+              ],
+            ]),
+          )),
+        When('the surface is analysed')('messages', (scope) => messagesOf(scope.declarations)),
+        Then('the referenced declarations are reported as missing exports')((scope, expect) =>
+          expect({
+            forgotten: hasId(scope.messages)('ae-forgotten-export'),
+          }).toEqual({ forgotten: true })),
+      ),
+    )
+
+    scenario(
       'an instance getter does not mask a static setter for ae-missing-getter',
       Gherkin.Do.pipe(
         Given('a class with a static setter and only an instance getter')('declarations', () =>
