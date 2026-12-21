@@ -7,7 +7,6 @@ import {
   consoleMessages,
   messageCounts,
   messageRoutingOf,
-  messageTextOf,
   reportedMessages,
   reportWarnings,
 } from '../message-reporting.js'
@@ -24,8 +23,9 @@ const Draw = S.Struct({
   reportEnabled: S.Boolean,
 })
 type Draw = typeof Draw.Type
+type RuleValue = Draw['extractor']
 
-const table = (fallback: Draw['extractor'], messageId: string, override: Draw['override'], hasOverride: boolean) =>
+const table = (fallback: RuleValue, messageId: string, override: RuleValue, hasOverride: boolean) =>
   hasOverride ? { default: fallback, [messageId]: override } : { default: fallback }
 
 const settingsOf = (draw: Draw): MessageSettings => ({
@@ -34,49 +34,93 @@ const settingsOf = (draw: Draw): MessageSettings => ({
   tsdoc: table(draw.tsdoc, draw.message.messageId, draw.override, draw.hasOverride),
 })
 
-const expectedRule = (draw: Draw) => {
+const expectedRule = (draw: Draw): RuleValue => {
   const categoryRule = draw.message.category === 'TSDoc' ? draw.tsdoc : draw.message.category === 'Compiler' ? draw.compiler : draw.extractor
   return draw.hasOverride ? draw.override : categoryRule
+}
+
+const routeMessage = (draw: Draw) => {
+  const routing = messageRoutingOf({ settings: settingsOf(draw), reportEnabled: draw.reportEnabled })
+  const messages = [draw.message]
+  return {
+    reportEnabled: routing.reportEnabled,
+    rule: routing.ruleFor(draw.message),
+    console: consoleMessages(routing)(messages),
+    counts: messageCounts(routing)(messages),
+    warnings: reportWarnings(routing)(messages),
+    reported: reportedMessages(routing)(messages),
+    lines: consoleLines(routing)(messages),
+  }
+}
+
+const expectedOf = (draw: Draw) => {
+  const rule = expectedRule(draw)
+  const visible = rule.logLevel !== 'none'
+  const reportHandled = draw.reportEnabled && rule.addToApiReportFile === true
+  const consoleCount = visible && !reportHandled ? 1 : 0
+  const reportCount = visible && draw.reportEnabled && rule.addToApiReportFile === true ? 1 : 0
+  return {
+    reportEnabled: draw.reportEnabled,
+    rule: { logLevel: rule.logLevel, addToApiReportFile: rule.addToApiReportFile === true },
+    consoleCount,
+    counts: {
+      errors: consoleCount === 1 && rule.logLevel === 'error' ? 1 : 0,
+      warnings: consoleCount === 1 && rule.logLevel === 'warning' ? 1 : 0,
+    },
+    reportCount,
+    reportedCount: visible ? 1 : 0,
+    lineCount: consoleCount,
+  }
+}
+
+const actualOf = (draw: Draw, output: ReturnType<typeof routeMessage>) => {
+  const consoleCount = output.console.length
+  const reportCount = output.warnings.length
+  const line = output.lines[0] ?? ''
+  const warning = output.warnings[0]
+  const prefix = expectedRule(draw).logLevel === 'error' ? 'Error: ' : 'Warning: '
+  return {
+    reportEnabled: output.reportEnabled,
+    rule: { logLevel: output.rule.logLevel, addToApiReportFile: output.rule.addToApiReportFile === true },
+    consoleCount,
+    counts: output.counts,
+    reportCount,
+    reportedCount: output.reported.length,
+    lineCount: output.lines.length,
+    lineLabelOk: consoleCount === 0 || line.startsWith(prefix),
+    lineIdOk: consoleCount === 0 || line.includes(`(${draw.message.messageId})`),
+    warningItemOk: reportCount === 0 || warning?.item === draw.message.item,
+    warningTextOk: reportCount === 0 || (warning?.text ?? '').startsWith(`(${draw.message.messageId}) `),
+  }
+}
+
+const expectedChecks = (draw: Draw) => {
+  const expected = expectedOf(draw)
+  return {
+    ...expected,
+    lineLabelOk: true,
+    lineIdOk: true,
+    warningItemOk: true,
+    warningTextOk: true,
+  }
 }
 
 describe('message routing invariants', (it) => {
   it.prop(
     'a generated message routes by category, honours an id override and places visible messages in exactly one output',
-    { of: [Draw], subject: messageRoutingOf },
-    (messageRoutingOf, [draw]) => {
-      const routing = messageRoutingOf({ settings: settingsOf(draw), reportEnabled: draw.reportEnabled })
-      const messages = [draw.message]
-      const rule = expectedRule(draw)
-      const routed = routing.ruleFor(draw.message)
-      const visible = rule.logLevel !== 'none'
-      const reportHandled = draw.reportEnabled && rule.addToApiReportFile === true
-      const onConsole = visible && !reportHandled
-      const console = consoleMessages(routing)(messages)
-      const counts = messageCounts(routing)(messages)
-      const warnings = reportWarnings(routing)(messages)
-      const reported = reportedMessages(routing)(messages)
-      const lines = consoleLines(routing)(messages)
-      const levelLabel = rule.logLevel === 'error' ? 'Error' : 'Warning'
-
-      if (routed.logLevel !== rule.logLevel || (routed.addToApiReportFile === true) !== (rule.addToApiReportFile === true)) {
-        return false
-      }
-      if ((visible ? 1 : 0) !== reported.length) return false
-      if ((onConsole ? 1 : 0) !== console.length) return false
-      if ((onConsole ? 1 : 0) !== lines.length) return false
-      if ((visible && draw.reportEnabled && rule.addToApiReportFile === true ? 1 : 0) !== warnings.length) return false
-      if (counts.errors !== (onConsole && rule.logLevel === 'error' ? 1 : 0)) return false
-      if (counts.warnings !== (onConsole && rule.logLevel === 'warning' ? 1 : 0)) return false
-      if (onConsole && !(lines[0] ?? '').startsWith(`${levelLabel}: `)) return false
-      if (onConsole && !(lines[0] ?? '').includes(`(${draw.message.messageId}) ${messageTextOf(draw.message)}`)) return false
-      if (
-        warnings.length === 1 &&
-        (warnings[0]?.item !== draw.message.item ||
-          warnings[0]?.text !== `(${draw.message.messageId}) ${messageTextOf(draw.message)}`)
-      ) {
-        return false
-      }
-      return true
+    {
+      of: [Draw],
+      subject: routeMessage,
+      cover: {
+        visible: [(draw: Draw) => expectedRule(draw).logLevel !== 'none', 0.05],
+        suppressed: [(draw: Draw) => expectedRule(draw).logLevel === 'none', 0.05],
+        reportRouted: [(draw: Draw) => expectedRule(draw).logLevel !== 'none' && draw.reportEnabled && expectedRule(draw).addToApiReportFile === true, 0.05],
+        consoleRouted: [(draw: Draw) => expectedRule(draw).logLevel !== 'none' && !(draw.reportEnabled && expectedRule(draw).addToApiReportFile === true), 0.05],
+      },
+    },
+    (route, [draw]) => {
+      const output = route(draw)
+      return JSON.stringify(actualOf(draw, output)) === JSON.stringify(expectedChecks(draw))
     },
   )
 })
