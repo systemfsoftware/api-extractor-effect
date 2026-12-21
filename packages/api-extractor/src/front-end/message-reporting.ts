@@ -33,17 +33,16 @@ const visibleRule = (routing: MessageRouting) => (message: AnalysisMessage): boo
 const reportRouted = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
   routing.ruleFor(message).addToApiReportFile === true
 
-const handledByReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
+const routedToReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
   routing.reportEnabled && reportRouted(routing)(message)
 
-const notReportHandled = (routing: MessageRouting) => (message: AnalysisMessage): boolean => !handledByReport(routing)(message)
+const notRoutedToReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean => !routedToReport(routing)(message)
 
 export const reportedMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
   messages.filter(visibleRule(routing))
 
-/** Messages upstream writes into the API report and does not count or print on the console. */
 export const consoleMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
-  messages.filter(visibleRule(routing)).filter(notReportHandled(routing))
+  messages.filter(visibleRule(routing)).filter(notRoutedToReport(routing))
 
 const levelIs = (routing: MessageRouting) => (level: string) => (message: AnalysisMessage): boolean =>
   routing.ruleFor(message).logLevel === level
