@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Predicate, Schema } from 'effect'
+import { Array as Arr, Match, Option, Predicate, Schema } from 'effect'
 import type { ApiItem, ApiModel } from '../model/api-model.schema.js'
 import type { Comment, Statement } from 'oxc-parser'
 
@@ -14,6 +14,7 @@ export type IncompatibleReleaseTag = {
 export type TagNode = {
   readonly tag: TrimTag
   readonly members: ReadonlyMap<string, TagNode>
+  readonly kindTags?: ReadonlyMap<ApiItem['kind'], TrimTag>
 }
 
 export type TagTree = ReadonlyMap<string, TagNode>
@@ -47,10 +48,19 @@ const treeOf = (tags: TagTree | ReadonlyMap<string, TrimTag>): TagTree =>
 const membersAt = (tree: TagTree, path: ReadonlyArray<string>): ReadonlyMap<string, TagNode> =>
   path.reduce<ReadonlyMap<string, TagNode>>((current, segment) => Option.getOrElse(Option.map(Option.fromNullishOr(current.get(segment)), (node) => node.members), () => new Map()), tree)
 
-const tagAt = (tags: TagTree | ReadonlyMap<string, TrimTag>, path: ReadonlyArray<string>, name: string): TrimTag => {
-  const scope = membersAt(treeOf(tags), path)
-  return Option.getOrElse(Option.map(Option.fromNullishOr(scope.get(name)), (node) => node.tag), (): TrimTag => 'none')
-}
+const tagOfNode = (node: TagNode | undefined, kind: ApiItem['kind'] | undefined): TrimTag =>
+  node === undefined
+    ? 'none'
+    : Option.getOrElse(
+        Option.flatMap(Option.fromNullishOr(kind), (present) => Option.fromNullishOr(node.kindTags?.get(present))),
+        () => node.tag,
+      )
+
+const tagForKindAt = (tags: TagTree | ReadonlyMap<string, TrimTag>, path: ReadonlyArray<string>, name: string, kind: ApiItem['kind'] | undefined): TrimTag =>
+  tagOfNode(membersAt(treeOf(tags), path).get(name), kind)
+
+const tagAt = (tags: TagTree | ReadonlyMap<string, TrimTag>, path: ReadonlyArray<string>, name: string): TrimTag =>
+  tagForKindAt(tags, path, name, undefined)
 
 const visibleTag = (variant: RollupVariantName) => (tag: TrimTag): boolean => TAG_RANK[tag] >= VARIANT_RANK[variant]
 
@@ -105,6 +115,21 @@ const declaredOfExport = (statement: Extract<Statement, { readonly type: 'Export
 
 const exportedDeclaration = (statement: Statement): DeclarationNode | null =>
   statement.type === 'ExportNamedDeclaration' ? declaredOfExport(statement) : null
+
+const statementKindOf = (statement: Statement): ApiItem['kind'] | undefined => {
+  const declaration = exportedDeclaration(statement) ?? statement
+  return Match.value(declaration.type).pipe(
+    Match.when('ClassDeclaration', (): ApiItem['kind'] => 'class'),
+    Match.when('TSInterfaceDeclaration', (): ApiItem['kind'] => 'interface'),
+    Match.when('TSTypeAliasDeclaration', (): ApiItem['kind'] => 'typeAlias'),
+    Match.when('FunctionDeclaration', (): ApiItem['kind'] => 'function'),
+    Match.when('TSDeclareFunction', (): ApiItem['kind'] => 'function'),
+    Match.when('TSEnumDeclaration', (): ApiItem['kind'] => 'enum'),
+    Match.when('TSModuleDeclaration', (): ApiItem['kind'] => 'namespace'),
+    Match.when('VariableDeclaration', (): ApiItem['kind'] => 'variable'),
+    Match.orElse((): ApiItem['kind'] | undefined => undefined),
+  )
+}
 
 const exportedDeclarationNames = (statement: Statement): ReadonlyArray<string> =>
   Option.getOrElse(Option.map(Option.fromNullishOr(exportedDeclaration(statement)), declarationNames), () => [])
@@ -257,8 +282,14 @@ const visibleAmong = (visible: (name: string) => boolean) => (declarations: Read
 const plainStatementVisible = (visible: (name: string) => boolean) => (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) => (statement: Statement): boolean =>
   plainStatement(statement) && visibleAmong(visible)(declarations)(visibilityNamesOf(statement))
 
-const statementVisible = (visible: (name: string) => boolean) => (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) => (statement: Statement): boolean =>
-  exportAliasVisible(visible)(statement) || plainStatementVisible(visible)(declarations)(statement)
+const statementVisibleFor = (
+  visibleForKind: (name: string, kind: ApiItem['kind'] | undefined) => boolean,
+) =>
+  (declarations: ReadonlyMap<string, ReadonlyArray<Statement>>) =>
+  (statement: Statement): boolean => {
+    const visible = (name: string): boolean => visibleForKind(name, statementKindOf(statement))
+    return exportAliasVisible(visible)(statement) || plainStatementVisible(visible)(declarations)(statement)
+  }
 
 const seedsReferences = (statement: Statement): boolean => statement.type !== 'ExportNamedDeclaration' || statement.declaration !== null
 
@@ -299,21 +330,33 @@ const helperClosure = (declarations: ReadonlyMap<string, ReadonlyArray<Statement
 
 const keptByHelper = (keptHelpers: ReadonlySet<string>) => (statement: Statement): boolean => allDeclaredNamesOf(statement).some((name) => keptHelpers.has(name))
 
-const keptStatementOf = (exportedVisible: ReadonlyArray<Statement>, keptHelpers: ReadonlySet<string>) => (statement: Statement): boolean =>
-  exportedVisible.includes(statement) || keptByHelper(keptHelpers)(statement)
+const hiddenDirectExport = (visibleStatement: (statement: Statement) => boolean) => (statement: Statement): boolean =>
+  isDirectlyExported(statement) && !visibleStatement(statement)
+
+const keptHelperStatement = (keptHelpers: ReadonlySet<string>, visibleStatement: (statement: Statement) => boolean) => (statement: Statement): boolean =>
+  keptByHelper(keptHelpers)(statement) && !hiddenDirectExport(visibleStatement)(statement)
+
+const keptStatementOf = (
+  exportedVisible: ReadonlyArray<Statement>,
+  keptHelpers: ReadonlySet<string>,
+  visibleStatement: (statement: Statement) => boolean,
+) => (statement: Statement): boolean =>
+  exportedVisible.includes(statement) || keptHelperStatement(keptHelpers, visibleStatement)(statement)
 
 const importBindingNeeded = (references: ReadonlySet<string>, statement: Statement): boolean =>
   importBindingsOf(statement).some((name) => references.has(name))
 
 const retainedInScope = (request: TrimmingRequest) => (path: ReadonlyArray<string>, statements: ReadonlyArray<Statement>, outerDeclarations: ReadonlyMap<string, ReadonlyArray<Statement>>): RetainedScope => {
   const declarations = new Map([...outerDeclarations, ...declarationsByNameOf(statements)])
-  const visible = (name: string): boolean => visibleTag(request.variant)(tagAt(request.tags, path, name))
+  const visibleForKind = (name: string, kind: ApiItem['kind'] | undefined): boolean => visibleTag(request.variant)(tagForKindAt(request.tags, path, name, kind))
+  const visible = (name: string): boolean => visibleForKind(name, undefined)
+  const visibleStatement = statementVisibleFor(visibleForKind)(declarations)
   const exportedVisible = statements
     .filter((statement) => path.length > 0 || isDirectlyExported(statement))
-    .filter(statementVisible(visible)(declarations))
+    .filter(visibleStatement)
   const seed = new Set(exportedVisible.flatMap((statement) => seedNamesOf(statement, visible, declarations)))
   const keptHelpers = helperClosure(declarations)(seed)
-  const exportedStatements = statements.filter(keptStatementOf(exportedVisible, keptHelpers))
+  const exportedStatements = statements.filter(keptStatementOf(exportedVisible, keptHelpers, visibleStatement))
   const references = new Set(exportedStatements.flatMap(referencesOf))
   const keptImports = statements.filter((statement) => isImport(statement) && importBindingNeeded(references, statement))
   const keptNames = new Set([
@@ -358,15 +401,15 @@ const scopeTextOf = (request: TrimmingRequest) => (path: ReadonlyArray<string>, 
   return retained.exported.flatMap(renderOnce(request)(path)(retained.keptNames)(retained.declarations)(rendered)).join('\n')
 }
 
-const ownRankOf = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (names: ReadonlyArray<string>): number =>
-  Math.max(...names.map((name) => TAG_RANK[tagAt(request.tags, path, name)]))
+const ownRankOf = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (names: ReadonlyArray<string>, kind: ApiItem['kind'] | undefined): number =>
+  Math.max(...names.map((name) => TAG_RANK[tagForKindAt(request.tags, path, name, kind)]))
 
 const isIncompatibleReference = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (names: ReadonlyArray<string>) => (own: number) => (reference: string): boolean =>
   !names.includes(reference) && TAG_RANK[tagAt(request.tags, path, reference)] < own
 
 const incompatibleOfStatement = (request: TrimmingRequest) => (path: ReadonlyArray<string>) => (statement: Statement): ReadonlyArray<IncompatibleReleaseTag> => {
   const names = statementExportedNames(statement)
-  const own = ownRankOf(request)(path)(names)
+  const own = ownRankOf(request)(path)(names, statementKindOf(statement))
   return Arr.dedupe(referencesOf(statement).filter(isIncompatibleReference(request)(path)(names)(own))).map((reference) => ({ name: names[0] ?? '', referenced: reference }))
 }
 
@@ -399,6 +442,21 @@ const TAG_BY_NAME: Readonly<Record<string, TrimTag>> = {
 
 const tagNameOf = (releaseTag?: string): TrimTag => Option.getOrElse(Option.fromNullishOr(TAG_BY_NAME[`@${releaseTag ?? 'public'}`]), (): TrimTag => 'none')
 
+const strongerTag = (left: TrimTag, right: TrimTag): TrimTag => (TAG_RANK[left] >= TAG_RANK[right] ? left : right)
+
+const kindTagsFrom = (existing: TagNode | undefined): Map<ApiItem['kind'], TrimTag> => new Map(existing?.kindTags)
+
+const mergedKindTag = (tags: ReadonlyMap<ApiItem['kind'], TrimTag>, kind: ApiItem['kind'], tag: TrimTag): TrimTag => {
+  const previous = tags.get(kind)
+  return previous === undefined ? tag : strongerTag(previous, tag)
+}
+
+const kindTagsOf = (existing: TagNode | undefined, kind: ApiItem['kind'], tag: TrimTag): ReadonlyMap<ApiItem['kind'], TrimTag> => {
+  const tags = kindTagsFrom(existing)
+  tags.set(kind, mergedKindTag(tags, kind, tag))
+  return tags
+}
+
 const nestedMembers = (item: ApiItem, members: Map<string, TagNode>): Map<string, TagNode> => {
   if (item.kind === 'namespace') collectTags(item.items, members)
   return members
@@ -411,7 +469,16 @@ const membersForItem = (item: ApiItem, into: Map<string, TagNode>): Map<string, 
   nestedMembers(item, new Map(existingMembersOf(item, into)))
 
 const collectTags = (items: ReadonlyArray<ApiItem>, into: Map<string, TagNode>): void => {
-  items.forEach((item) => void into.set(item.name, { tag: tagNameOf(item.releaseTag), members: membersForItem(item, into) }))
+  items.forEach((item) => {
+    const tag = tagNameOf(item.releaseTag)
+    const existing = into.get(item.name)
+    into.set(item.name, {
+      ...existing,
+      tag: existing === undefined ? tag : strongerTag(existing.tag, tag),
+      members: membersForItem(item, into),
+      kindTags: kindTagsOf(existing, item.kind, tag),
+    })
+  })
 }
 
 export const tagTreeOf = (model: ApiModel): TagTree => {

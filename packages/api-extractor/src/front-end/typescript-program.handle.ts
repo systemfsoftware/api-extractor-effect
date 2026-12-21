@@ -6,9 +6,15 @@ import { CompilerUnavailable } from './front-end-error.schema.js'
 
 export const TypeId: unique symbol = Symbol.for('~systemfsoftware/api-extractor/TypeScriptProgram')
 
+export type DeclarationTypeProbeResult = {
+  readonly constructable: boolean
+  readonly keyShaped: boolean
+}
+
 export type OpenedProgram = {
   readonly declarationEmit: (files: ReadonlyArray<DocumentIdentifier>) => Effect.Effect<EmitOutput, CompilerUnavailable>
   readonly diagnostics: Effect.Effect<ReadonlyArray<Diagnostic>, CompilerUnavailable>
+  readonly declarationTypeAt: (file: DocumentIdentifier, position: number) => Effect.Effect<DeclarationTypeProbeResult | undefined, CompilerUnavailable>
 }
 
 export type OpenProgramRequest = {
@@ -20,6 +26,7 @@ export type ProgramHandle = {
   readonly parseConfigFile: (file: string) => Effect.Effect<ParsedCommandLine, CompilerUnavailable>
   readonly parseJsonConfig: (json: Schema.JsonObject, configDirectory: string) => Effect.Effect<ParsedCommandLine, CompilerUnavailable>
   readonly effectiveTypeRoots: (options: RawCompilerOptions) => Effect.Effect<ReadonlyArray<string>, CompilerUnavailable>
+  readonly defaultDeclarationOptions: RawCompilerOptions
   readonly open: (request: OpenProgramRequest) => Effect.Effect<OpenedProgram, CompilerUnavailable, Scope.Scope>
 }
 
@@ -37,10 +44,39 @@ const programDiagnostics = (program: Program): Promise<ReadonlyArray<Diagnostic>
     program.getDeclarationDiagnostics(),
   ]).then(([config, syntactic, program_, global, semantic, declaration]) => [...config, ...syntactic, ...program_, ...global, ...semantic, ...declaration])
 
-const openedProgramOf = (program: Program): OpenedProgram => ({
+const probeResultOf = (constructable: boolean, flags: number, literalFlags: number): DeclarationTypeProbeResult => ({
+  constructable,
+  keyShaped: (flags & literalFlags) !== 0,
+})
+
+const documentLabel = (file: DocumentIdentifier): string => (typeof file === 'string' ? file : file.uri)
+
+const asyncTypeOf = async (
+  program: Program,
+  typescript: typeof import('typescript/async'),
+  file: DocumentIdentifier,
+  position: number,
+): Promise<DeclarationTypeProbeResult | undefined> => {
+  const checker = program.getProject().checker
+  const type = await checker.getTypeAtPosition(file, position)
+  if (type === undefined) return undefined
+  const signatures = await checker.getSignaturesOfType(type, typescript.SignatureKind.Construct)
+  return probeResultOf(
+    signatures.length > 0,
+    type.flags,
+    typescript.TypeFlags.UniqueESSymbol | typescript.TypeFlags.Literal | typescript.TypeFlags.EnumLiteral,
+  )
+}
+
+const openedProgramOf = (program: Program, typescript: typeof import('typescript/async')): OpenedProgram => ({
   declarationEmit: (files) =>
     Effect.tryPromise({ try: () => program.getDeclarationEmit(files), catch: (cause) => new CompilerUnavailable({ attempt: 'emitting declarations', cause }) }),
   diagnostics: Effect.tryPromise({ try: () => programDiagnostics(program), catch: (cause) => new CompilerUnavailable({ attempt: 'collecting diagnostics', cause }) }),
+  declarationTypeAt: (file, position) =>
+    Effect.tryPromise({
+      try: () => asyncTypeOf(program, typescript, file, position),
+      catch: (cause) => new CompilerUnavailable({ attempt: `probing the type at ${documentLabel(file)}:${position}`, cause }),
+    }),
 })
 
 export const isErrorDiagnostic = (diagnostic: Diagnostic): boolean => diagnostic.category === 1
@@ -58,6 +94,14 @@ export const openProgram = (request: {
       }),
       (api) => Effect.ignoreCause(Effect.promise(() => api.close())),
     )
+    const defaultDeclarationOptions: RawCompilerOptions = {
+      noEmit: true,
+      strict: true,
+      target: typescript.ScriptTarget.ESNext,
+      module: typescript.ModuleKind.ESNext,
+      moduleResolution: typescript.ModuleResolutionKind.Bundler,
+      types: [],
+    }
     return Definition.make({
       parseConfigFile: (file) =>
         Effect.tryPromise({ try: () => api.parseConfigFile(file), catch: (cause) => new CompilerUnavailable({ attempt: `parsing ${file}`, cause }) }),
@@ -74,6 +118,7 @@ export const openProgram = (request: {
           }),
           (roots) => roots.map((root) => String(root)),
         ),
+      defaultDeclarationOptions,
       open: (openRequest) =>
         Effect.map(
           Effect.acquireRelease(
@@ -83,7 +128,7 @@ export const openProgram = (request: {
             }),
             (program) => Effect.ignoreCause(Effect.promise(() => program.dispose())),
           ),
-          openedProgramOf,
+          (program) => openedProgramOf(program, typescript),
         ),
     })
   })

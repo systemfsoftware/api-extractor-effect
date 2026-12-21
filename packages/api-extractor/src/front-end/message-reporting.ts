@@ -1,9 +1,10 @@
-import type { AnalysisMessage } from '../front-end/analysis-message.schema.js'
+import { Match, Option } from 'effect'
+import type { AnalysisMessage, ExtractorMessage } from '../front-end/analysis-message.schema.js'
 import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
 import type { MessageSettings } from '../input/extraction-input.service.js'
 
 export type MessageRouting = {
-  readonly ruleFor: (messageId: string) => MessageReportingRule
+  readonly ruleFor: (message: AnalysisMessage) => MessageReportingRule
   readonly reportEnabled: boolean
 }
 
@@ -14,31 +15,37 @@ const tableDefault = (table: MessageReportingTable): MessageReportingRule => tab
 const ruleIn = (table: MessageReportingTable) => (messageId: string): MessageReportingRule =>
   table[messageId] ?? tableDefault(table)
 
+const tableFor = (settings: MessageSettings) => (message: AnalysisMessage): MessageReportingTable =>
+  Match.value(message.category).pipe(
+    Match.when('TSDoc', () => settings.tsdoc),
+    Match.when('Compiler', () => settings.compiler),
+    Match.orElse(() => settings.extractor),
+  )
+
 export const messageRoutingOf = (input: { readonly settings: MessageSettings; readonly reportEnabled: boolean }): MessageRouting => ({
-  ruleFor: ruleIn(input.settings.extractor),
+  ruleFor: (message) => ruleIn(tableFor(input.settings)(message))(message.messageId),
   reportEnabled: input.reportEnabled,
 })
 
 const visibleRule = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
-  routing.ruleFor(message.messageId).logLevel !== 'none'
+  routing.ruleFor(message).logLevel !== 'none'
 
 const reportRouted = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
-  routing.ruleFor(message.messageId).addToApiReportFile === true
+  routing.ruleFor(message).addToApiReportFile === true
 
-const handledByReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
+const routedToReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean =>
   routing.reportEnabled && reportRouted(routing)(message)
 
-const notReportHandled = (routing: MessageRouting) => (message: AnalysisMessage): boolean => !handledByReport(routing)(message)
+const notRoutedToReport = (routing: MessageRouting) => (message: AnalysisMessage): boolean => !routedToReport(routing)(message)
 
 export const reportedMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
   messages.filter(visibleRule(routing))
 
-/** Messages upstream writes into the API report and does not count or print on the console. */
 export const consoleMessages = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<AnalysisMessage> =>
-  messages.filter(visibleRule(routing)).filter(notReportHandled(routing))
+  messages.filter(visibleRule(routing)).filter(notRoutedToReport(routing))
 
 const levelIs = (routing: MessageRouting) => (level: string) => (message: AnalysisMessage): boolean =>
-  routing.ruleFor(message.messageId).logLevel === level
+  routing.ruleFor(message).logLevel === level
 
 const countOf = (routing: MessageRouting) => (level: string) => (messages: ReadonlyArray<AnalysisMessage>): number =>
   consoleMessages(routing)(messages).filter(levelIs(routing)(level)).length
@@ -50,19 +57,57 @@ export const messageCounts = (routing: MessageRouting) => (
   warnings: countOf(routing)('warning')(messages),
 })
 
-const reportWarningOf = (message: AnalysisMessage): { readonly item: string; readonly text: string } => ({
-  item: message.item,
-  text: `(${message.messageId}) ${messageTextOf(message)}`,
-})
+const tsdocLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'TSDoc' }>): string =>
+  `${message.sourceFile}:${message.line}:${message.column} - `
+
+const compilerFilePathOf = (message: Extract<AnalysisMessage, { readonly category: 'Compiler' }>): string | undefined =>
+  Option.match(Option.fromNullishOr(message.sourceFile), {
+    onNone: () => undefined,
+    onSome: (file) =>
+      Option.match(Option.fromNullishOr(message.line), {
+        onNone: () => file,
+        onSome: (line) => `${file}:${line}:${Option.getOrElse(Option.fromNullishOr(message.column), () => 1)}`,
+      }),
+  })
+
+const compilerLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'Compiler' }>): string =>
+  compilerFilePathOf(message) === undefined ? '' : `${compilerFilePathOf(message)} - `
+
+const lineColumnOf = (message: AnalysisMessage): string =>
+  Match.value(message).pipe(
+    Match.when({ category: 'TSDoc' }, tsdocLocationOf),
+    Match.when({ category: 'Compiler' }, compilerLocationOf),
+    Match.orElse(() => ''),
+  )
+
+const levelLabelOf = (level: string): string => (level === 'error' ? 'Error' : 'Warning')
+
+const consoleLineOf = (routing: MessageRouting) => (message: AnalysisMessage): string =>
+  `${levelLabelOf(routing.ruleFor(message).logLevel)}: ${lineColumnOf(message)}(${message.messageId}) ${messageTextOf(message)}`
+
+export const consoleLines = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<string> =>
+  consoleMessages(routing)(messages).map(consoleLineOf(routing))
+
+const reportWarningOf = (message: AnalysisMessage): { readonly item: string; readonly text: string; readonly unassociated?: boolean; readonly location?: string } => {
+  const base = { item: message.item, text: `(${message.messageId}) ${messageTextOf(message)}` }
+  return Match.value(message).pipe(
+    Match.when({ category: 'Compiler' }, (compiler) =>
+      Option.match(Option.fromNullishOr(compilerFilePathOf(compiler)), {
+        onNone: () => ({ ...base, unassociated: true }),
+        onSome: (location) => ({ ...base, unassociated: true, location }),
+      })),
+    Match.orElse(() => base),
+  )
+}
 
 export const reportWarnings = (routing: MessageRouting) => (
   messages: ReadonlyArray<AnalysisMessage>,
-): ReadonlyArray<{ readonly item: string; readonly text: string }> =>
+): ReadonlyArray<{ readonly item: string; readonly text: string; readonly unassociated?: boolean; readonly location?: string }> =>
   routing.reportEnabled ? messages.filter(visibleRule(routing)).filter(reportRouted(routing)).map(reportWarningOf) : []
 
 const quoted = (value: string): string => `"${value}"`
 
-export const messageTextOf = (message: AnalysisMessage): string => {
+const extractorMessageText = (message: ExtractorMessage): string => {
   switch (message.messageId) {
     case 'ae-forgotten-export':
       return `The symbol ${quoted(message.symbol)} needs to be exported by the entry point ${message.entryPoint}`
@@ -104,3 +149,9 @@ export const messageTextOf = (message: AnalysisMessage): string => {
       return `The @link reference could not be resolved: ${quoted(message.symbol)} is not exported`
   }
 }
+
+export const messageTextOf = (message: AnalysisMessage): string =>
+  Match.value(message).pipe(
+    Match.when({ category: 'Extractor' }, extractorMessageText),
+    Match.orElse((other) => other.text),
+  )

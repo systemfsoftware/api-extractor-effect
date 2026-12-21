@@ -26,6 +26,10 @@ const startsWithAny = (value: string, prefixes: ReadonlyArray<string>): boolean 
 
 const isBareSpecifier = (specifier: string): boolean => !startsWithAny(specifier, ['.', '/', '\u0000'])
 
+const quiet = (): void => undefined
+
+const quietLogger = { info: quiet, warn: quiet, error: quiet }
+
 const buildOf = (rolldown: RolldownFn, dts: DtsFn) => (request: { readonly projectFolder: string; readonly declarationFile: string; readonly bundledPackages: ReadonlyArray<string> }) =>
   Effect.tryPromise({
     try: () =>
@@ -34,7 +38,7 @@ const buildOf = (rolldown: RolldownFn, dts: DtsFn) => (request: { readonly proje
         cwd: request.projectFolder,
         logLevel: 'silent',
         external: (id) => isBareSpecifier(id) && !request.bundledPackages.includes(packageNameOf(id)),
-        plugins: [dts({ dtsOnly: true, cwd: request.projectFolder, tsconfig: true })],
+        plugins: [dts({ dtsOnly: true, cwd: request.projectFolder, tsconfig: true, logger: quietLogger })],
       }),
     catch: (error) => ({ issue: error instanceof Error ? error.message : 'the bundler rejected the declaration' }),
   })

@@ -114,41 +114,23 @@ The model schema version is 5 (`API_MODEL_SCHEMA_VERSION`). The verdict document
 
 ## CLI
 
-The command is `api-extractor`. With no arguments it runs in the current directory. `init` is the other command.
+The command is `api-extractor`. `run` invokes extraction; `init` writes the configuration template.
 
 ```sh
 api-extractor init
 api-extractor run
 api-extractor run --local
 api-extractor run --config ./api-extractor.json
+api-extractor run --verbose --diagnostics
 ```
 
-`init` writes `api-extractor.json` and prints the path. If that file is already there, it writes the path to stderr and exits 1.
+`init` writes `api-extractor.json` in the current directory, prints the path, and exits 0. When the file already exists it prints the existing path and `Unable to write output file` on stderr and exits 1. It takes no positional arguments.
 
-`run` takes an optional folder, then `api-extractor.json` in that folder. `--config` names another file. `--local` writes every artifact even when the committed report changed. Without `--local`, a changed report is not written: stderr gets `api-extractor: the API report changed; run with --local to update it` and the process exits 1.
+`run` takes the upstream options: `--config`/`-c FILE`, `--local`/`-l`, `--verbose`/`-v`, `--diagnostics`, `--typescript-compiler-folder PATH`, `--print-api-report-diff`, `--help`/`-h` and `--debug`/`-d`. `--diagnostics` enables verbose output. Help, usage errors and the completion line go to the standard streams as upstream does, and the exit code is 1 when a run has an error, a production-build warning, or a changed API report without `--local`.
+
+`run` reports extractor (`ae-*`), TSDoc parser (`tsdoc-*`) and compiler (`TS####`) messages through the `extractorMessageReporting`, `tsdocMessageReporting` and `compilerMessageReporting` tables in `api-extractor.json`. Each rule honors `logLevel` (`error`, `warning`, `none`) and `addToApiReportFile`; report-routed warnings appear above the declaration they concern and are not counted on the console. The 19 `ae-*` ids are `ae-extra-release-tag`, `ae-undocumented`, `ae-different-release-tags`, `ae-incompatible-release-tags`, `ae-missing-release-tag`, `ae-misplaced-package-tag`, `ae-forgotten-export`, `ae-internal-missing-underscore`, `ae-internal-mixed-release-tag`, `ae-preapproved-unsupported-type`, `ae-preapproved-bad-release-tag`, `ae-unresolved-inheritdoc-reference`, `ae-unresolved-inheritdoc-base`, `ae-cyclic-inherit-doc`, `ae-unresolved-link`, `ae-setter-with-docs`, `ae-missing-getter`, `ae-unresolved-import-path` and `ae-wrong-input-file-type`.
 
 A package with no `api-extractor.json` is read through its export map. Each subpath whose `@systemfsoftware/source` condition names a `.ts` file is an entry point. Pass another condition to `FrontEnd.readPackage` as `sourceCondition` when the source is not under that condition.
-
-On a successful `run --local` the process prints `<package name> <version>: wrote <count> artifact(s)` and exits 0. Analysis messages go to stderr as `<messageId>: <item>`. Warnings fail the run unless `--local` is set; errors fail it either way.
-
-`api-extractor init` in an empty directory prints `Writing configuration file:` and the absolute path of the new `api-extractor.json`, then exits 0. A second `init` in that directory prints `<path> already exists` on stderr and exits 1.
-
-`api-extractor run --local` against a copy of the committed `isolated-package` fixture. In the copy, `tsconfig.json` is a copy of `tsconfig.build.json`, because the default project-folder lookup looks for that name. `api-extractor init` writes `api-extractor.json`, which enables the report, the doc model, the untrimmed and public rollups and TSDoc metadata. Delete its `mainEntryPointFilePath` line: `init` sets it to `lib/index.d.ts`, which this source-only fixture does not build, and the run stops with `the "mainEntryPointFilePath" path does not exist`. Without that line the entry points come from the export map. The run prints this to stdout:
-
-```text
-Emit types with TypeScript Go
-paper-lantern 1.0.0: wrote 6 artifact(s)
-```
-
-and this to stderr:
-
-```text
-TypeScript Go is experimental. Some options will be unavailable.
-ae-forgotten-export: archive.sealedOf
-ae-missing-release-tag: shapes.draftSummary
-```
-
-It exits 0 and leaves five files in the copy: `temp/paper-lantern.api.md`, `temp/paper-lantern.api.json`, `dist/paper-lantern.d.ts`, `dist/paper-lantern-public.d.ts` and `tsdoc-metadata.json`. The report folder and the temp folder are the same path here, so the report is written twice; the six writes leave five files.
 
 ## What it writes
 
@@ -168,7 +150,7 @@ Rollups are bundled, then trimmed by release tag into the untrimmed, alpha, beta
 
 Declarations are emitted two ways. A package whose exports are annotated takes `oxc-transform` isolated declarations. A package that is not isolated falls back to the TypeScript 7 compiler. Both routes build one model; `producer.declarations` records which emitter ran (`oxc-transform@<version>` or `typescript@<version>`).
 
-The doc model keeps overloads, TSDoc links and enum member docs. The resolver reports all 19 `ae-*` message ids. Two `ae-forgotten-export` cases are exempt by shape, not by name: a heritage-only constructable helper the declaration itself emits, and a `unique symbol` or literal constant used only as a computed key. Every other reference that is not exported still reports.
+The doc model keeps overloads, TSDoc links and enum member docs. The resolver reports all 19 `ae-*` message ids, TSDoc parser logs use their `tsdoc-*` ids with source locations, and compiler diagnostics use their `TS####` ids. Two `ae-forgotten-export` cases are exempt by shape, not by name: a heritage-only constructable helper the declaration itself emits, and a `unique symbol` or literal constant used only as a computed key. The constructable check uses the TypeScript checker (including class types referenced through aliases and generic class types such as `Schema.Class<…>`). Every other reference that is not exported still reports, including a helper also used as a parameter type or a constant used outside a computed key.
 
 ## FAQ
 
@@ -192,9 +174,9 @@ The config left `projectFolder` as `<lookup>`, and neither the package nor a par
 
 `Verdict.cell.run` was given a value that is not an API model, or a corpus that is not the rule corpus. Produce models with `FrontEnd.analyse`, or decode them with `ApiModel.decode`.
 
-**`api-extractor: the API report changed; run with --local to update it`**
+**`You have changed the API signature for this project.`**
 
-`run` compared the new report with the committed file and refused to overwrite it. Re-run with `--local` when the change is intentional.
+`run` compared the new report with the committed file and refused to overwrite it. Re-run with `--local` when the change is intentional; the local build updates the report.
 
 ## License
 
