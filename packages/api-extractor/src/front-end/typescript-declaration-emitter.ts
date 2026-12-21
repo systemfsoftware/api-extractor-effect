@@ -40,9 +40,19 @@ const fileFieldOf = (path: Path.Path, packageRoot: string, fileName: Option.Opti
     { onNone: () => ({}), onSome: (file) => ({ file }) },
   )
 
+const positionFieldsOf = (diagnostic: ApiDiagnostic): { readonly line?: number; readonly column?: number } =>
+  Option.match(
+    Option.flatMap(Option.fromNullishOr(diagnostic.fileName), () => Option.fromNullishOr(diagnostic.startPosition)),
+    {
+      onNone: () => ({}),
+      onSome: (position) => ({ line: position.line + 1, column: position.character + 1 }),
+    },
+  )
+
 const apiDiagnostic = (path: Path.Path, packageRoot: string, diagnostic: ApiDiagnostic): Diagnostic => ({
   _tag: 'Reported',
   ...fileFieldOf(path, packageRoot, Option.fromNullishOr(diagnostic.fileName)),
+  ...positionFieldsOf(diagnostic),
   code: diagnostic.code,
   message: chainText(diagnostic),
 })

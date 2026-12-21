@@ -1,4 +1,4 @@
-import { Effect, Match } from 'effect'
+import { Effect, Match, Option } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ApiModel } from '../model/api-model.schema.js'
 import type { AnalysisMessage, CompilerMessage, CompilerMessageId } from './analysis-message.schema.js'
@@ -24,19 +24,24 @@ type Routed = { readonly route: Route; readonly declarations: Declarations }
 
 const compilerMessageIdOf = (code: number): CompilerMessageId => `TS${code}`
 
-const fileOrEmpty = (file: string | undefined): string => file ?? ''
-
 const sourceFileField = (file: string | undefined): { readonly sourceFile?: string } =>
   file === undefined ? {} : { sourceFile: file }
+
+const positionFieldsOf = (diagnostic: Reported): { readonly line?: number; readonly column?: number } =>
+  Option.match(Option.all([Option.fromNullishOr(diagnostic.line), Option.fromNullishOr(diagnostic.column)]), {
+    onNone: () => ({}),
+    onSome: ([line, column]) => ({ line, column }),
+  })
 
 const reportedCompilerMessage = (diagnostic: Reported): CompilerMessage => ({
   category: 'Compiler',
   messageId: compilerMessageIdOf(diagnostic.code),
   text: diagnostic.message,
   entryPoint: '.',
-  item: fileOrEmpty(diagnostic.file),
+  item: '',
   symbol: '',
   ...sourceFileField(diagnostic.file),
+  ...positionFieldsOf(diagnostic),
 })
 
 const compilerMessagesOf = (declarations: Declarations): ReadonlyArray<CompilerMessage> =>

@@ -59,6 +59,8 @@ export type CompilerMessage = {
   readonly symbol: string
   readonly text: string
   readonly sourceFile?: string
+  readonly line?: number
+  readonly column?: number
 }
 
 export type AnalysisMessage = ExtractorMessage | TSDocMessage | CompilerMessage
@@ -91,6 +93,8 @@ export const CompilerMessage: Schema.Codec<CompilerMessage> = Schema.Struct({
   symbol: Schema.String,
   text: Schema.String,
   sourceFile: Schema.optionalKey(Schema.String),
+  line: Schema.optionalKey(Schema.Int),
+  column: Schema.optionalKey(Schema.Int),
 })
 
 export const AnalysisMessage: Schema.Codec<AnalysisMessage> = Schema.Union([ExtractorMessage, TSDocMessage, CompilerMessage])

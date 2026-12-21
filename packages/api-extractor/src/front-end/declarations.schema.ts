@@ -33,10 +33,14 @@ export const Reported: Schema.TaggedStruct<'Reported', {
   readonly file: Schema.optionalKey<Schema.String>
   readonly code: typeof positiveInt
   readonly message: Schema.String
+  readonly line: Schema.optionalKey<typeof positiveInt>
+  readonly column: Schema.optionalKey<typeof positiveInt>
 }> = Schema.TaggedStruct('Reported', {
   file: Schema.optionalKey(Schema.String),
   code: positiveInt,
   message: Schema.String,
+  line: Schema.optionalKey(positiveInt),
+  column: Schema.optionalKey(positiveInt),
 })
 
 export type Reported = typeof Reported.Type

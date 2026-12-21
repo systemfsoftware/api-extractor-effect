@@ -1,4 +1,4 @@
-import { Match } from 'effect'
+import { Match, Option } from 'effect'
 import type { AnalysisMessage, ExtractorMessage } from '../front-end/analysis-message.schema.js'
 import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
 import type { MessageSettings } from '../input/extraction-input.service.js'
@@ -61,8 +61,18 @@ export const messageCounts = (routing: MessageRouting) => (
 const tsdocLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'TSDoc' }>): string =>
   `${message.sourceFile}:${message.line}:${message.column} - `
 
+const compilerFilePathOf = (message: Extract<AnalysisMessage, { readonly category: 'Compiler' }>): string | undefined =>
+  Option.match(Option.fromNullishOr(message.sourceFile), {
+    onNone: () => undefined,
+    onSome: (file) =>
+      Option.match(Option.fromNullishOr(message.line), {
+        onNone: () => file,
+        onSome: (line) => `${file}:${line}:${Option.getOrElse(Option.fromNullishOr(message.column), () => 1)}`,
+      }),
+  })
+
 const compilerLocationOf = (message: Extract<AnalysisMessage, { readonly category: 'Compiler' }>): string =>
-  message.sourceFile === undefined ? '' : `${message.sourceFile} - `
+  compilerFilePathOf(message) === undefined ? '' : `${compilerFilePathOf(message)} - `
 
 const lineColumnOf = (message: AnalysisMessage): string =>
   Match.value(message).pipe(
@@ -79,14 +89,21 @@ const consoleLineOf = (routing: MessageRouting) => (message: AnalysisMessage): s
 export const consoleLines = (routing: MessageRouting) => (messages: ReadonlyArray<AnalysisMessage>): ReadonlyArray<string> =>
   consoleMessages(routing)(messages).map(consoleLineOf(routing))
 
-const reportWarningOf = (message: AnalysisMessage): { readonly item: string; readonly text: string } => ({
-  item: message.item,
-  text: `(${message.messageId}) ${messageTextOf(message)}`,
-})
+const reportWarningOf = (message: AnalysisMessage): { readonly item: string; readonly text: string; readonly unassociated?: boolean; readonly location?: string } => {
+  const base = { item: message.item, text: `(${message.messageId}) ${messageTextOf(message)}` }
+  return Match.value(message).pipe(
+    Match.when({ category: 'Compiler' }, (compiler) =>
+      Option.match(Option.fromNullishOr(compilerFilePathOf(compiler)), {
+        onNone: () => ({ ...base, unassociated: true }),
+        onSome: (location) => ({ ...base, unassociated: true, location }),
+      })),
+    Match.orElse(() => base),
+  )
+}
 
 export const reportWarnings = (routing: MessageRouting) => (
   messages: ReadonlyArray<AnalysisMessage>,
-): ReadonlyArray<{ readonly item: string; readonly text: string }> =>
+): ReadonlyArray<{ readonly item: string; readonly text: string; readonly unassociated?: boolean; readonly location?: string }> =>
   routing.reportEnabled ? messages.filter(visibleRule(routing)).filter(reportRouted(routing)).map(reportWarningOf) : []
 
 const quoted = (value: string): string => `"${value}"`
