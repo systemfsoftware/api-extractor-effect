@@ -26,20 +26,6 @@ export type DeclarationFile = {
   readonly text: string
 }
 
-export type Declarations = {
-  readonly producer: string
-  readonly package: { readonly name: string; readonly version: string }
-  readonly entryPoints: ReadonlyArray<{ readonly exportPath: string; readonly declarationFile: string }>
-  readonly files: ReadonlyArray<DeclarationFile>
-}
-
-export const Declarations: Schema.Codec<Declarations> = Schema.Struct({
-  producer: Schema.String,
-  package: Schema.Struct({ name: Schema.String, version: Schema.String }),
-  entryPoints: Schema.Array(Schema.Struct({ exportPath: Schema.String, declarationFile: Schema.String })),
-  files: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.String })),
-})
-
 const positiveInt: Schema.Codec<number> = Schema.Int.check(Schema.isGreaterThan(0))
 
 export const Reported: Schema.TaggedStruct<'Reported', {
@@ -67,3 +53,19 @@ export type Note = typeof Note.Type
 export type Diagnostic = Reported | Note
 
 export const Diagnostic: Schema.Codec<Diagnostic> = Schema.Union([Reported, Note])
+
+export type Declarations = {
+  readonly producer: string
+  readonly package: { readonly name: string; readonly version: string }
+  readonly entryPoints: ReadonlyArray<{ readonly exportPath: string; readonly declarationFile: string }>
+  readonly files: ReadonlyArray<DeclarationFile>
+  readonly diagnostics?: ReadonlyArray<Diagnostic>
+}
+
+export const Declarations: Schema.Codec<Declarations> = Schema.Struct({
+  producer: Schema.String,
+  package: Schema.Struct({ name: Schema.String, version: Schema.String }),
+  entryPoints: Schema.Array(Schema.Struct({ exportPath: Schema.String, declarationFile: Schema.String })),
+  files: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.String })),
+  diagnostics: Schema.optionalKey(Schema.Array(Diagnostic)),
+})

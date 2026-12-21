@@ -8,7 +8,7 @@ import { type DeclarationParser } from './declaration-parser.service.js'
 import type { Declarations, Diagnostic, PackageSource, SourceEntryPoint } from './declarations.schema.js'
 import { CompilerRejected, CompilerUnavailable, UnsupportedDeclaration } from './front-end-error.schema.js'
 import { isDeclarationFile, readPackageFile } from './package-file.js'
-import { type OpenedProgram, type ProgramHandle, isErrorDiagnostic, openProgram } from './typescript-program.handle.js'
+import { type OpenedProgram, type ProgramHandle, openProgram } from './typescript-program.handle.js'
 import { ProgramFiles } from './typescript-program-files.service.js'
 
 export const TYPESCRIPT_PRODUCER: string = `typescript@${typescriptManifest.version}`
@@ -58,11 +58,10 @@ const chainText = (diagnostic: ApiDiagnostic): string =>
 const diagnosticKey = (diagnostic: ApiDiagnostic): string =>
   [diagnostic.fileName ?? '', diagnostic.pos, diagnostic.code, diagnostic.text].join(KEY_SEPARATOR)
 
-const errorDiagnostics = (diagnostics: ReadonlyArray<ApiDiagnostic>): ReadonlyArray<ApiDiagnostic> =>
-  Arr.dedupeWith(Arr.filter(diagnostics, isErrorDiagnostic), (left, right) => diagnosticKey(left) === diagnosticKey(right))
+const isReportableDiagnostic = (diagnostic: ApiDiagnostic): boolean => diagnostic.category === 0 || diagnostic.category === 1
 
-const rejected = (path: Path.Path, source: PackageSource, diagnostics: ReadonlyArray<ApiDiagnostic>): CompilerRejected =>
-  new CompilerRejected({ diagnostics: diagnostics.map((diagnostic) => apiDiagnostic(path, source.packageRoot, diagnostic)) })
+const compilerDiagnostics = (diagnostics: ReadonlyArray<ApiDiagnostic>): ReadonlyArray<ApiDiagnostic> =>
+  Arr.dedupeWith(Arr.filter(diagnostics, isReportableDiagnostic), (left, right) => diagnosticKey(left) === diagnosticKey(right))
 
 const emittedTextsOf = (opened: OpenedProgram, source: PackageSource, files: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -89,6 +88,7 @@ const declarationsOf = (
   source: PackageSource,
   entryPoints: ReadonlyArray<EntryDeclaration>,
   load: (declarationFile: string) => Effect.Effect<Option.Option<string>, PlatformError, Platform | DeclarationParser>,
+  diagnostics: ReadonlyArray<Diagnostic>,
 ): Effect.Effect<Declarations, PlatformError | UnsupportedDeclaration, Platform | DeclarationParser> =>
   Effect.flatMap(
     closeDeclarations({ entryDeclarations: entryPoints.map((entry) => entry.declarationFile), load }),
@@ -100,6 +100,7 @@ const declarationsOf = (
             package: { name: source.name, version: source.version },
             entryPoints,
             files: report.files,
+            diagnostics,
           }),
         onNonEmpty: ([unresolved]) => Effect.fail(unsupportedImport(unresolved)),
       }),
@@ -141,7 +142,7 @@ const configurationOf = (handle: ProgramHandle) => (source: PackageSource) =>
     return yield* parsedConfigurationOf(handle)(source)
   })
 
-const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string, string>) =>
+const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string, string>, diagnostics: ReadonlyArray<Diagnostic>) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const entryPoints = entryPointDeclarations(source.entryPoints)
@@ -150,7 +151,7 @@ const declarationsFrom = (source: PackageSource, emitted: HashMap.HashMap<string
     const realRoot = yield* fileSystem.realPath(source.packageRoot)
     const expected = entryPoints.map((entry) => entry.declarationFile).filter((declarationFile) => !HashSet.has(handWritten, declarationFile))
     return yield* Arr.match(missingEntryDeclarations(wanted.pipe(HashMap.keys, HashSet.fromIterable), expected), {
-      onEmpty: () => declarationsOf(source, entryPoints, handWrittenOr(source, realRoot, wanted)),
+      onEmpty: () => declarationsOf(source, entryPoints, handWrittenOr(source, realRoot, wanted), diagnostics),
       onNonEmpty: (missing) => Effect.fail(new CompilerRejected({ diagnostics: missing.map(missingEntryDiagnostic) })),
     })
   })
@@ -221,10 +222,10 @@ const acceptedWith = (handle: ProgramHandle, config: { readonly options: RawComp
       options: programOptionsOf(config.options, typesFor(config.options.types, automaticTypes)),
       rootFiles: config.fileNames,
     })
-    const diagnostics = errorDiagnostics(yield* program.diagnostics)
-    if (Arr.isReadonlyArrayNonEmpty(diagnostics)) return yield* rejected(path, source, diagnostics)
+    const diagnostics = compilerDiagnostics(yield* program.diagnostics)
     const emitted = yield* emittedTextsOf(program, source, config.fileNames)
-    return yield* declarationsFrom(source, emitted)
+    const reported = diagnostics.map((diagnostic) => apiDiagnostic(path, source.packageRoot, diagnostic))
+    return yield* declarationsFrom(source, emitted, reported)
   })
 const missingSourceDiagnostic = (entry: SourceEntryPoint, reason: string): Diagnostic => ({
   _tag: 'Note',

@@ -21,6 +21,21 @@ export type Analysis = {
 
 type Routed = { readonly route: Route; readonly declarations: Declarations }
 
+const compilerMessagesOf = (declarations: Declarations): ReadonlyArray<AnalysisMessage> =>
+  (declarations.diagnostics ?? []).flatMap((diagnostic) =>
+    diagnostic._tag === 'Reported'
+      ? [{
+          category: 'Compiler' as const,
+          messageId: `TS${diagnostic.code}`,
+          text: diagnostic.message,
+          entryPoint: '.',
+          item: diagnostic.file ?? '',
+          symbol: '',
+          ...(diagnostic.file === undefined ? {} : { sourceFile: diagnostic.file }),
+        }]
+      : [],
+  )
+
 const compiled = (source: PackageSource, refusal: NotIsolated): Effect.Effect<Routed, CompilerRejected | CompilerUnavailable | PlatformError | UnsupportedDeclaration, CompilerEmitterId> =>
   Effect.gen(function* () {
     const compiler = yield* CompilerEmitter
@@ -51,7 +66,7 @@ export const analyseWith =
     const analysis: Analysis = {
       route,
       model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration, enumMemberOrder: options.enumMemberOrder }),
-      messages: yield* messagesOfGraphWith(options)(graph),
+      messages: [...compilerMessagesOf(declarations), ...(yield* messagesOfGraphWith(options)(graph))],
       declarations,
     }
     return analysis

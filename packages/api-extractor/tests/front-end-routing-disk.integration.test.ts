@@ -1,7 +1,7 @@
 import { NodeServices } from '@effect/platform-node'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, Layer, Path } from 'effect'
+import { Effect, FileSystem, Layer, Path } from 'effect'
 
 const Feature = makeFeature({ it })
 
@@ -13,6 +13,20 @@ const emitters = Layer.mergeAll(FrontEnd.isolatedEmitterLayer, FrontEnd.compiler
 const fixtureRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('./__fixtures__/isolated-package', import.meta.url)), (root) => path.resolve(root)))
 
 const packageRoot = Effect.flatMap(Path.Path, (path) => Effect.map(path.fromFileUrl(new URL('..', import.meta.url)), (root) => path.resolve(root)))
+
+const typeIncorrectFallbackRoot = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'front-end-type-incorrect-' })
+  yield* fileSystem.makeDirectory(path.join(root, 'src'))
+  yield* fileSystem.writeFileString(
+    path.join(root, 'package.json'),
+    JSON.stringify({ name: 'type-incorrect-fallback', version: '1.0.0', exports: { '.': { [FrontEnd.FAMILY_SOURCE_CONDITION]: './src/mod.ts' } } }),
+  )
+  yield* fileSystem.writeFileString(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { declaration: true, outDir: 'dist' } }))
+  yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), "export const count: number = 'one'\n")
+  return root
+})
 
 const reportFrom = <E, Id>(emitter: Effect.Effect<FrontEnd.DeclarationEmitter<E>, never, Id>, source: FrontEnd.PackageSource) =>
   Effect.gen(function* () {
@@ -59,6 +73,25 @@ Feature('A package is routed to the front-end its declarations allow')
           })),
         Then('the two complete reports are byte-identical')((scope, expect) =>
           expect({ same: scope.reports.fast === scope.reports.compiled }).toEqual({ same: true })),
+      ),
+    )
+
+    scenario(
+      'the compiler emitter records a type error as a diagnostic instead of refusing the package',
+      Gherkin.Do.pipe(
+        Given("a package whose `count` violates its annotated type")('packageRoot', () => typeIncorrectFallbackRoot),
+        When('the compiler emitter emits it')('declarations', (scope) =>
+          Effect.flatMap(FrontEnd.readPackage({ packageRoot: scope.packageRoot }), (source) =>
+            Effect.flatMap(FrontEnd.CompilerEmitter, (emitter) => emitter.emit(source)))),
+        Then('the declarations carry the TS2322 diagnostic with its source file')((scope, expect) =>
+          expect(
+            (scope.declarations.diagnostics ?? []).map((diagnostic) =>
+              diagnostic._tag === 'Reported'
+                ? { tag: diagnostic._tag, code: diagnostic.code, file: diagnostic.file }
+                : { tag: diagnostic._tag, file: diagnostic.file },
+            ),
+          ).toEqual([{ tag: 'Reported', code: 2322, file: 'src/mod.ts' }])
+        ),
       ),
     )
 
