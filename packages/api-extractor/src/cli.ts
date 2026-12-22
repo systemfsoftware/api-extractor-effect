@@ -11,6 +11,7 @@ import type { CompilerUnavailable } from './front-end/front-end-error.schema.js'
 import { API_EXTRACTOR_TEMPLATE } from './input/api-extractor-template.js'
 import { PackageNameManifest } from './front-end/package-source.schema.js'
 import { layer as extractionInputLayer } from './input/node-extraction-input.js'
+import { ExtractionInput, type ExtractionSpec } from './input/extraction-input.service.js'
 import { extractPackage } from './pipeline/extract-package.blueprint.js'
 import type { ExtractPackageError } from './pipeline/extract-package.blueprint.js'
 import type { ExtractPackageOutcome } from './pipeline/extraction-pipeline.schema.js'
@@ -492,8 +493,8 @@ const exitCodeOf = (failure: boolean): number => failure ? 1 : 0
 const reportOutcomeOf = (path: Path.Path) => (outcome: ExtractPackageOutcome, parsed: ParsedArguments, configFile: string): void => {
   writeDiagnostics(configFile)(parsed)
   writeVerbose(outcome)(parsed)
-  writeStderrLines(outcome.consoleLines)
   writeStderrLines(reportWarnings(path)(outcome))
+  writeStderrLines(outcome.consoleLines)
   writeStdout(completionLineOf(outcome))
   process.exitCode = exitCodeOf(failureOf(outcome))
 }
@@ -537,14 +538,62 @@ const displayConfigOf = (path: Path.Path) => (file: string): string => {
   return relative === '' ? file : withDotPrefix(relative)
 }
 
+const SKIP_LIB_CHECK_WARNING = 'API Extractor was invoked with skipLibCheck. This is not recommended and may cause incorrect type analysis.'
+
+const compilerOptionsOf = (spec: ExtractionSpec): Schema.Json | undefined =>
+  Option.match(Option.fromNullishOr(spec.source.compilerOverride), {
+    onNone: () => undefined,
+    onSome: (override) => override.tsconfig['compilerOptions'],
+  })
+
+const skipLibCheckFlagOf = (options: Schema.Json | undefined): boolean =>
+  Option.match(Option.fromNullishOr(options), {
+    onNone: () => false,
+    onSome: (present) => Schema.is(Schema.JsonObject)(present) && present['skipLibCheck'] === true,
+  })
+
+const skipLibCheckOption = (spec: ExtractionSpec): boolean => skipLibCheckFlagOf(compilerOptionsOf(spec))
+
+const skipLibCheckText = (text: string): boolean => {
+  const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+  return /"skipLibCheck"\s*:\s*true\b/.test(stripped)
+}
+
+const skipLibCheckInTsconfigFile = (fileSystem: FileSystem.FileSystem, spec: ExtractionSpec): Effect.Effect<boolean, PlatformError, never> =>
+  Effect.gen(function* () {
+    const exists = yield* fileSystem.exists(spec.source.tsconfigPath)
+    return exists
+      ? skipLibCheckText(yield* fileSystem.readFileString(spec.source.tsconfigPath))
+      : false
+  })
+
+const skipLibCheckInTsconfig = (fileSystem: FileSystem.FileSystem, spec: ExtractionSpec): Effect.Effect<boolean, PlatformError, never> =>
+  spec.source.compilerOverride !== undefined
+    ? Effect.succeed(skipLibCheckOption(spec))
+    : skipLibCheckInTsconfigFile(fileSystem, spec)
+
+const shouldWarnSkipLibCheck = (spec: ExtractionSpec) => (alreadyEnabled: boolean): boolean =>
+  spec.source.skipLibCheck === true && !alreadyEnabled
+
+const skipLibCheckWarning = (fileSystem: FileSystem.FileSystem, spec: ExtractionSpec): Effect.Effect<void, PlatformError, never> =>
+  Effect.flatMap(skipLibCheckInTsconfig(fileSystem, spec), (alreadyEnabled) =>
+    shouldWarnSkipLibCheck(spec)(alreadyEnabled)
+      ? Effect.sync(() => writeStdout(`${cyan(SKIP_LIB_CHECK_WARNING)}\n`))
+      : Effect.void,
+  )
+
 const runExtraction = (parsed: ParsedArguments) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const fileSystem = yield* FileSystem.FileSystem
     yield* validateCompilerFolder(path, fileSystem)(parsed)
     const configFile = yield* resolveConfiguration(path, fileSystem)(parsed)
+    const spec = yield* Effect.flatMap(ExtractionInput, (input) => input.load({ folder: process.cwd(), configFile }))
     yield* Effect.sync(() => {
       if (parsed.configFile === undefined) writeStdout(`Using configuration from ${displayConfigOf(path)(configFile)}\n`)
+    })
+    yield* skipLibCheckWarning(fileSystem, spec)
+    yield* Effect.sync(() => {
       writeStdout(`Analysis will use the bundled TypeScript version ${typescriptManifest.version}\n`)
     })
     const outcome = yield* extractPackage({ folder: process.cwd(), configFile, local: parsed.local })

@@ -12,9 +12,11 @@ import {
   PlainTextEmitter,
   type StandardModifierTagSet,
   TSDocConfiguration,
+  TSDocEmitter,
   TSDocParser,
   TSDocTagDefinition,
   TSDocTagSyntaxKind,
+  StringBuilder,
 } from '@microsoft/tsdoc'
 import { Array as Arr, Function as Fn, HashMap, Match, Option, Predicate } from 'effect'
 import type { Comment } from 'oxc-parser'
@@ -29,6 +31,16 @@ configuration.addTagDefinition(new TSDocTagDefinition({ tagName: '@preapproved',
 const parser: TSDocParser = new TSDocParser(configuration)
 
 const configuredParsers = new WeakMap<TSDocConfiguration, TSDocParser>()
+
+export const renderDocCommentOf: {
+  (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): string
+  (tsdocConfiguration: TSDocConfiguration | undefined): (comment: string) => string
+} = Fn.dual(2, (comment: string, tsdocConfiguration: TSDocConfiguration | undefined): string => {
+  const parsed = parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment
+  const output = new StringBuilder()
+  new TSDocEmitter().renderComment(output, parsed)
+  return output.toString()
+})
 
 const parserOf = (specific?: TSDocConfiguration): TSDocParser =>
   specific === undefined
@@ -54,6 +66,35 @@ const releaseTagOfWith = (comment: string, tsdocConfiguration?: TSDocConfigurati
   releaseTagIn(parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment.modifierTagSet)
 
 export const releaseTagOf = (comment: string): Option.Option<ReleaseTag> => releaseTagOfWith(comment)
+
+export type ReportCommentMeta = {
+  readonly declaredReleaseTag: ReleaseTag
+  readonly documentedBySummary: boolean
+  readonly inheritDocReference?: string
+  readonly deprecated: boolean
+  readonly sealed: boolean
+  readonly virtual: boolean
+  readonly override: boolean
+  readonly eventProperty: boolean
+}
+
+export const reportCommentMetaOf = (tsdocConfiguration?: TSDocConfiguration) => (comment: string): ReportCommentMeta => {
+  const parsed = parserOf(tsdocConfiguration).parseString(docCommentText(comment)).docComment
+  const modifierTagSet = parsed.modifierTagSet
+  const inheritDocReference = Option.getOrNull(
+    Option.map(Option.fromNullishOr(parsed.inheritDocTag), inheritDocReferenceText),
+  )
+  return {
+    declaredReleaseTag: Option.getOrElse(releaseTagIn(modifierTagSet), (): ReleaseTag => 'none'),
+    documentedBySummary: PlainTextEmitter.hasAnyTextContent(parsed.summarySection, 10),
+    ...(inheritDocReference === null ? {} : { inheritDocReference }),
+    deprecated: parsed.deprecatedBlock !== undefined,
+    sealed: modifierTagSet.isSealed(),
+    virtual: modifierTagSet.isVirtual(),
+    override: modifierTagSet.isOverride(),
+    eventProperty: modifierTagSet.isEventProperty(),
+  }
+}
 
 export type ItemMeta = { readonly releaseTag: ReleaseTag; readonly docs?: DocComment }
 
