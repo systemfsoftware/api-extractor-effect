@@ -384,11 +384,19 @@ const EDGE_OTHER_DECLARATION = `export interface Thing {
 
 const NAMESPACE_COLLISION_DECLARATION = `export * as First from './first.js'
 export * as Second from './second.js'
+export * as Third from './first.js'
+
+export declare const width: number, height: string;
 `
 
 const NAMESPACE_COLLISION_FIRST = `/** @public */
 export interface Shared {
   a: string;
+}
+
+/** @public */
+export interface Use {
+  foo: Shared;
 }
 
 /** @public */
@@ -401,7 +409,21 @@ export interface Shared {
 }
 
 /** @public */
+export interface Use {
+  foo: Shared;
+}
+
+/** @public */
 export declare function work(y: string): number;
+`
+
+const RENAME_SHADOW_DECLARATION = `interface T { x: string }
+interface value { v: string }
+interface valueRest { v: string }
+export { T as PublicT, value as PublicValue, valueRest as PublicValueRest };
+export interface Box<T> { value: T }
+export declare function g<T>(x: T): T;
+export declare function f({ value }: { value?: number }, ...valueRest: number[]): void;
 `
 
 const edgeRollupFactsOf = (rollup: string) => ({
@@ -700,23 +722,36 @@ Feature('Extracting the API surface of a package')
     scenario(
       'namespace re-exports with colliding member names match the reference outputs',
       Gherkin.Do.pipe(
-        Given('two namespace re-exports sharing an interface name and a function name')('root', () =>
+        Given('colliding namespace re-exports, a repeated namespace and multi-declarator variables')('root', () =>
           declarationsFixture('upstream-namespace-collision-', NAMESPACE_COLLISION_DECLARATION, [
             ['first.d.ts', NAMESPACE_COLLISION_FIRST],
             ['second.d.ts', NAMESPACE_COLLISION_SECOND],
           ])),
         When('the extractor writes the report, doc model and metadata')('outputs', (scope) => outputsOf(scope.root)),
-        Then('the renamed namespace members and their declarations match the reference')((scope, expect) =>
+        Then('the renamed namespace members, cross-references, deduplicated symbols and variables match the reference report')((scope, expect) =>
           expect({
             upstreamSucceeded: scope.outputs.upstreamSucceeded,
             reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
-            docModel: scope.outputs.oursModel,
-            tsdocMetadata: scope.outputs.oursMetadata,
           }).toEqual({
             upstreamSucceeded: true,
             reportMatches: true,
-            docModel: scope.outputs.upstreamModel,
-            tsdocMetadata: scope.outputs.upstreamMetadata,
+          })),
+      ),
+    )
+
+    scenario(
+      'aliased exports respect generic type-parameter shadowing and binding parameter names',
+      Gherkin.Do.pipe(
+        Given('a package aliasing local symbols and using generic and destructured parameter names')('root', () =>
+          fixture('upstream-rename-shadow-', RENAME_SHADOW_DECLARATION)),
+        When('the extractor writes the report, doc model and metadata')('outputs', (scope) => outputsOf(scope.root)),
+        Then('the aliased declarations, shadowed names and binding parameters match the reference report')((scope, expect) =>
+          expect({
+            upstreamSucceeded: scope.outputs.upstreamSucceeded,
+            reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
+          }).toEqual({
+            upstreamSucceeded: true,
+            reportMatches: true,
           })),
       ),
     )

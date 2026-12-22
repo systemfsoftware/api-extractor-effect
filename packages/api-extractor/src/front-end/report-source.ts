@@ -570,6 +570,16 @@ const deepestLastChild = (span: SpanNode): SpanNode => {
   return childEndsAtSpanEnd(last, span) ? deepestLastChild(last) : span
 }
 
+const separatorNeedsPromotion = (span: SpanNode, deepest: SpanNode): boolean =>
+  [deepest !== span, span.separatorStart === 0, span.separatorEnd === 0].every(Boolean)
+
+const promoteDeepestSeparator = (span: SpanNode): void => {
+  const deepest = deepestLastChild(span)
+  if (!separatorNeedsPromotion(span, deepest)) return
+  span.separatorStart = deepest.separatorStart
+  span.separatorEnd = deepest.separatorEnd
+}
+
 const attachSeparatorTo = (previous: SpanNode, child: SpanNode): void => {
   const recipient = deepestLastChild(previous)
   recipient.separatorStart = previous.end
@@ -724,8 +734,8 @@ const dottedNamespaceChildSpecs = (node: OxcNode): ReadonlyArray<ChildSpec> => {
     Match.orElse((segment) => {
       const nested = dottedModuleNode(segments, 1, propOf(node, 'body'))
       return [
-        { node: segment, rangeStart: segment.start, docPosition: segment.start, suppressSynopsis: true },
-        { node: nested, rangeStart: nested.start, docPosition: nested.start, suppressSynopsis: true },
+        { node: segment, rangeStart: segment.start, docPosition: segment.start },
+        { node: nested, rangeStart: nested.start, docPosition: nested.start },
       ]
     }),
   )
@@ -1014,35 +1024,46 @@ const isGetterOf = (node: OxcNode): boolean => propOf(node, 'kind') === 'get'
 
 const isSetterOf = (node: OxcNode): boolean => propOf(node, 'kind') === 'set'
 
-const isSemicolonTerminated = (scope: FileScope, declarator: OxcNode, semicolon: number): boolean =>
-  semicolon !== -1 && /^\s*$/.test(scope.text.slice(declarator.end, semicolon))
+const isTerminatingSemicolon = (scope: FileScope, declarator: OxcNode, semicolon: number): boolean =>
+  semicolon !== -1 && whitespaceOnlyText(scope.text, declarator.end, semicolon)
 
-const semicolonStatementEnd = (scope: FileScope, declarator: OxcNode): number => {
+const immediateSemicolonEndOf = (scope: FileScope, declarator: OxcNode): number | undefined => {
   const semicolon = scope.text.indexOf(';', declarator.end)
-  return isSemicolonTerminated(scope, declarator, semicolon) ? semicolon + 1 : declarator.end
+  return isTerminatingSemicolon(scope, declarator, semicolon) ? semicolon + 1 : undefined
 }
 
 const variableKeywordOf = (constant: boolean): 'const' | 'let' => (constant ? 'const' : 'let')
+
+const assignPrefixSeparator = (last: SpanNode | undefined, firstDeclaratorStart: number): void => {
+  if (last === undefined) return
+  last.separatorStart = last.end
+  last.separatorEnd = Math.max(last.end, firstDeclaratorStart)
+}
+
+const normalizePrefixSeparator = (prefixTokens: ReadonlyArray<SpanNode>, firstDeclaratorStart: number): void =>
+  assignPrefixSeparator(prefixTokens[prefixTokens.length - 1], firstDeclaratorStart)
+
+const variableStatementEndOf = (declarator: OxcNode, semicolonEnd: number | undefined): number =>
+  semicolonEnd === undefined ? declarator.end : semicolonEnd
+
+const missingSemicolonSuffixOf = (semicolonEnd: number | undefined): string | undefined =>
+  semicolonEnd === undefined ? ';' : undefined
 
 const buildVariableRootSpan = (
   scope: FileScope,
   declarator: OxcNode,
   constant: boolean,
   statementStart: number,
+  firstDeclaratorStart: number,
 ): SpanNode => {
-  const statementEnd = semicolonStatementEnd(scope, declarator)
+  const semicolonEnd = immediateSemicolonEndOf(scope, declarator)
+  const statementEnd = variableStatementEndOf(declarator, semicolonEnd)
   const docs = attachedDocComments(scope, statementStart)
   const rangeStart = earlierStart(firstStartOf(docs), statementStart)
   const declaratorSpan = buildSpan(scope, declarator, { rangeStart: declarator.start, docPosition: declarator.start })
-  const intervals = [
-    ...docs.map((comment) => intervalOf(comment.start, comment.end)),
-    intervalOf(declaratorSpan.start, declaratorSpan.end),
-  ]
-  const children = [
-    ...docsSpansOf(docs),
-    declaratorSpan,
-    ...tokenSpansOf(scope, rangeStart, statementEnd, intervals),
-  ]
+  const docIntervals = docs.map((comment) => intervalOf(comment.start, comment.end))
+  const prefixTokens = tokenSpansOf(scope, rangeStart, firstDeclaratorStart, docIntervals)
+  const children = [...docsSpansOf(docs), ...prefixTokens, declaratorSpan]
   const synthetic: OxcNode = {
     type: 'VariableDeclaration',
     start: statementStart,
@@ -1050,11 +1071,15 @@ const buildVariableRootSpan = (
     declarations: [declarator],
     kind: variableKeywordOf(constant),
   }
-  return newSpan('VariableDeclaration', rangeStart, statementEnd, children, {
+  const span = newSpan('VariableDeclaration', rangeStart, statementEnd, children, {
     node: synthetic,
     attachedDocs: docs,
     docPosition: statementStart,
   })
+  normalizePrefixSeparator(prefixTokens, firstDeclaratorStart)
+  const suffix = missingSemicolonSuffixOf(semicolonEnd)
+  if (suffix !== undefined) span.suffixMod = suffix
+  return span
 }
 
 type AnnotateState = {
@@ -1257,8 +1282,14 @@ const isNestedModule = (span: SpanNode, node: OxcNode): boolean =>
 const shouldAnnotateChild = (memberContainer: boolean, nestedModule: boolean, isApi: boolean): boolean =>
   [isMemberOrNested(memberContainer, nestedModule), isApi].every(Boolean)
 
-const preapprovedFor = (tag: ReleaseTag, comment: CommentMetaAt | undefined): boolean =>
-  [tag === 'internal', preapprovedCommentOf(comment)].every(Boolean)
+const PREAPPROVED_DECLARATION_TYPES = new Set(['ClassDeclaration', 'TSEnumDeclaration', 'TSInterfaceDeclaration', 'TSModuleDeclaration'])
+
+const preapprovedFor = (
+  declared: ReleaseTag,
+  comment: CommentMetaAt | undefined,
+  node: OxcNode,
+): boolean =>
+  [PREAPPROVED_DECLARATION_TYPES.has(node.type), declared === 'internal', preapprovedCommentOf(comment)].every(Boolean)
 
 const annotateApiChild = (
   context: RenderContext,
@@ -1276,14 +1307,15 @@ const annotateApiChild = (
   const name = apiNameOf(scope, node)
   const path = memberPathOf(state.path, name)
   const comment = attachedCommentAt(child, context.tsdocConfiguration)
-  const tag = effectiveTagOf(declaredTagOf(comment), state.parentEffective)
+  const declared = declaredTagOf(comment)
+  const tag = effectiveTagOf(declared, state.parentEffective)
   const documented = documentedMemberOf(context, scope, comment, node)
   const ancillary = ancillaryMemberOf(scope, node, getterKeys)
   const privateMember = isPrivateNode(scope, node)
   const included = includedMemberOf(tag.effective, context.variant, privateMember)
   const tagParts = tagPartsOf(comment, tag.effective, tag.sameAsParent, context.tagsToReport)
   const synopsis = synopsisOf({ path, warnings: context.warnings, tagParts, documented, ancillary })
-  const preapproved = preapprovedFor(tag.effective, comment)
+  const preapproved = preapprovedFor(declared, comment, node)
   const info: ApiInfo = {
     name,
     path,
@@ -1389,10 +1421,26 @@ const skipNodeIfNeeded = (span: SpanNode): boolean => {
   return false
 }
 
-const typeArgumentsTextOf = (scope: FileScope, node: OxcNode): string => {
+const modifiedTypeArgumentsText = (
+  context: RenderContext,
+  scope: FileScope,
+  node: OxcNode,
+  replacements: NodeReplacements,
+): string => {
   const typeArguments = propOf(node, 'typeArguments')
-  return isOxcNode(typeArguments) ? scope.text.slice(typeArguments.start, typeArguments.end) : ''
+  if (!isOxcNode(typeArguments)) return ''
+  const span = buildSpan(scope, typeArguments, { rangeStart: typeArguments.start, docPosition: typeArguments.start })
+  modifyTree(context, scope, span, new Map(), new Map(), replacements, undefined)
+  const writer = newWriter()
+  writeModifiedText(scope, span, { writer, separatorOverride: undefined })
+  return writer.output.join('')
 }
+
+const inlineLocalQualifierOf = (context: RenderContext, scope: FileScope, node: OxcNode): string | undefined =>
+  Option.match(Option.fromNullishOr(localImportSymbolOf(context, scope, node)).pipe(Option.filter((present) => present.kind === 'local')), {
+    onNone: () => undefined,
+    onSome: (local) => canonicalNameOfSymbol(context, local),
+  })
 
 const inlineImportOfSpan = (scope: FileScope, span: SpanNode) =>
   Option.fromNullishOr(span.node).pipe(
@@ -1401,30 +1449,87 @@ const inlineImportOfSpan = (scope: FileScope, span: SpanNode) =>
     Option.filter((entry) => entry.info.qualifier !== ''),
   )
 
-const setInlineImportText = (scope: FileScope, span: SpanNode, node: OxcNode, qualifier: string): void => {
+const inlineImportTypeTargetOf = (
+  context: RenderContext,
+  scope: FileScope,
+  node: OxcNode,
+): Option.Option<{ readonly host: OxcNode; readonly qualifier: string }> =>
+  Option.fromNullishOr(inlineLocalQualifierOf(context, scope, node)).pipe(
+    Option.map((qualifier) => ({ host: node, qualifier })),
+    Option.orElse(() =>
+      Option.fromNullishOr(inlineImportOf(scope, node)).pipe(
+        Option.filter((info) => info.qualifier !== ''),
+        Option.map((info) => ({ host: node, qualifier: info.qualifier })),
+      ),
+    ),
+  )
+
+const inlineTypeQueryTargetOf = (
+  context: RenderContext,
+  scope: FileScope,
+  node: OxcNode,
+): Option.Option<{ readonly host: OxcNode; readonly qualifier: string }> =>
+  Option.fromNullishOr(propOf(node, 'exprName')).pipe(
+    Option.filter(isOxcNode),
+    Option.filter((expr) => expr.type === 'TSImportType'),
+    Option.flatMap((expr) =>
+      Option.fromNullishOr(inlineLocalQualifierOf(context, scope, expr)).pipe(
+        Option.map((qualifier) => ({ host: expr, qualifier })),
+      ),
+    ),
+  )
+
+const inlineImportTargetOfSpan = (
+  context: RenderContext,
+  scope: FileScope,
+  span: SpanNode,
+): Option.Option<{ readonly host: OxcNode; readonly qualifier: string }> =>
+  Option.fromNullishOr(span.node).pipe(
+    Option.flatMap((node) =>
+      Match.value(node.type).pipe(
+        Match.when('TSImportType', () => inlineImportTypeTargetOf(context, scope, node)),
+        Match.when('TSTypeQuery', () => inlineTypeQueryTargetOf(context, scope, node)),
+        Match.orElse(() => Option.none()),
+      ),
+    ),
+  )
+
+const setInlineImportText = (
+  context: RenderContext,
+  scope: FileScope,
+  span: SpanNode,
+  host: OxcNode,
+  qualifier: string,
+  replacements: NodeReplacements,
+): void => {
   const top = topQualifierOf(qualifier)
   const nested = qualifier.slice(top.length)
-  span.prefixMod = `${top}${nested}${typeArgumentsTextOf(scope, node)}`
+  promoteDeepestSeparator(span)
+  span.prefixMod = `${top}${nested}${modifiedTypeArgumentsText(context, scope, host, replacements)}`
   span.suffixMod = ''
   span.omitChildren = true
   span.omitSeparatorAfter = false
 }
 
-const applyInlineImportModification = (scope: FileScope, span: SpanNode): boolean =>
-  Option.match(inlineImportOfSpan(scope, span), {
+const applyInlineImportModification = (
+  context: RenderContext,
+  scope: FileScope,
+  span: SpanNode,
+  replacements: NodeReplacements,
+): boolean =>
+  Option.match(inlineImportTargetOfSpan(context, scope, span), {
     onNone: () => false,
-    onSome: ({ node, info }) => {
-      setInlineImportText(scope, span, node, info.qualifier)
+    onSome: ({ host, qualifier }) => {
+      setInlineImportText(context, scope, span, host, qualifier, replacements)
       return true
     },
   })
 
 type NodeReplacements = {
   readonly identifiers: ReadonlyMap<OxcNode, string>
-  readonly nodes: ReadonlyMap<OxcNode, string>
 }
 
-const EMPTY_REPLACEMENTS: NodeReplacements = { identifiers: new Map(), nodes: new Map() }
+const EMPTY_REPLACEMENTS: NodeReplacements = { identifiers: new Map() }
 
 const applyTextReplacement = (span: SpanNode, replacement: string): boolean => {
   const hasChildren = span.children.length > 0
@@ -1434,25 +1539,6 @@ const applyTextReplacement = (span: SpanNode, replacement: string): boolean => {
   span.omitSeparatorAfter = false
   return true
 }
-
-const applyWholeNodeReplacement = (span: SpanNode, replacement: string): boolean => {
-  span.prefixMod = replacement
-  span.suffixMod = ''
-  span.omitChildren = true
-  span.omitSeparatorAfter = false
-  return true
-}
-
-const applyNodeReplacement = (span: SpanNode, replacements: ReadonlyMap<OxcNode, string>): boolean =>
-  Option.match(
-    Option.fromNullishOr(span.node).pipe(
-      Option.flatMap((node) => Option.fromNullishOr(replacements.get(node))),
-    ),
-    {
-      onNone: () => false,
-      onSome: (replacement) => applyWholeNodeReplacement(span, replacement),
-    },
-  )
 
 const renameForTarget = (
   node: OxcNode,
@@ -1509,6 +1595,7 @@ const parameterPrefixOf = (node: OxcNode, name: string): string =>
   `${name}${propOf(node, 'optional') === true ? '?' : ''}`
 
 const applyParameterModification = (
+  context: RenderContext,
   scope: FileScope,
   span: SpanNode,
   parameterNames: ReadonlyMap<object, string>,
@@ -1525,16 +1612,16 @@ const applyParameterModification = (
       span.omitChildren = false
       span.omitSeparatorAfter = false
       span.children.forEach((child) => {
-        if (child === annotationSpan) modifyTree(scope, child, parameterNames, renames, replacements, renameTarget)
+        if (child === annotationSpan) modifyTree(context, scope, child, parameterNames, renames, replacements, renameTarget)
         else skipAll(child)
       })
       return true
     },
   })
 
-const PREAPPROVED_ALLOWED_KINDS = new Set(['class', 'interface', 'enum', 'namespace', 'module', 'const'])
-
 type PreapprovedAction = 'mark' | 'keep' | 'skip'
+
+const PREAPPROVED_KEYWORD_KINDS = new Set(['class', 'interface', 'enum', 'namespace', 'module'])
 
 const isIdentifierChild = (child: SpanNode): boolean => nodeTypeIs(child.node, 'Identifier')
 
@@ -1542,7 +1629,7 @@ const preapprovedActionFor = (passedName: boolean, child: SpanNode): Preapproved
   Match.value(passedName).pipe(
     Match.when(true, () => 'skip' as const),
     Match.when(() => isIdentifierChild(child), () => 'mark' as const),
-    Match.when(() => PREAPPROVED_ALLOWED_KINDS.has(child.kind), () => 'keep' as const),
+    Match.when(() => PREAPPROVED_KEYWORD_KINDS.has(child.kind), () => 'keep' as const),
     Match.orElse(() => 'skip' as const),
   )
 
@@ -1603,19 +1690,24 @@ const applyExportAndSynopsisModifications = (scope: FileScope, span: SpanNode): 
   applyVariableSynopsisModification(scope, span)
 }
 
-const modifyAfterPreapproved = (
+const applyNonChildModifications = (
+  context: RenderContext,
   scope: FileScope,
   span: SpanNode,
   parameterNames: ReadonlyMap<object, string>,
   renames: ReadonlyMap<string, string>,
   replacements: NodeReplacements,
   renameTarget: OxcNode | undefined,
-): void => {
-  if (applyPreapprovedModification(span)) return
-  span.children.forEach((child) => modifyTree(scope, child, parameterNames, renames, replacements, renameTarget))
-}
+): boolean =>
+  [
+    () => applyPreapprovedModification(span),
+    () => applyInlineImportModification(context, scope, span, replacements),
+    () => applyRenameModification(span, renames, replacements.identifiers, renameTarget),
+    () => applyParameterModification(context, scope, span, parameterNames, renames, replacements, renameTarget),
+  ].some((handler) => handler())
 
 const modifyNonSkippedTree = (
+  context: RenderContext,
   scope: FileScope,
   span: SpanNode,
   parameterNames: ReadonlyMap<object, string>,
@@ -1623,18 +1715,13 @@ const modifyNonSkippedTree = (
   replacements: NodeReplacements,
   renameTarget: OxcNode | undefined,
 ): void => {
-  const handled = [
-    () => applyNodeReplacement(span, replacements.nodes),
-    () => applyInlineImportModification(scope, span),
-    () => applyRenameModification(span, renames, replacements.identifiers, renameTarget),
-    () => applyParameterModification(scope, span, parameterNames, renames, replacements, renameTarget),
-  ].some((handler) => handler())
-  if (handled) return
+  if (applyNonChildModifications(context, scope, span, parameterNames, renames, replacements, renameTarget)) return
   applyExportAndSynopsisModifications(scope, span)
-  modifyAfterPreapproved(scope, span, parameterNames, renames, replacements, renameTarget)
+  span.children.forEach((child) => modifyTree(context, scope, child, parameterNames, renames, replacements, renameTarget))
 }
 
 const modifyTree = (
+  context: RenderContext,
   scope: FileScope,
   span: SpanNode,
   parameterNames: ReadonlyMap<object, string>,
@@ -1642,7 +1729,7 @@ const modifyTree = (
   replacements: NodeReplacements,
   renameTarget: OxcNode | undefined,
 ): void => {
-  if (!skipNodeIfNeeded(span)) modifyNonSkippedTree(scope, span, parameterNames, renames, replacements, renameTarget)
+  if (!skipNodeIfNeeded(span)) modifyNonSkippedTree(context, scope, span, parameterNames, renames, replacements, renameTarget)
 }
 
 const implicitPrefixText = (scope: FileScope, span: SpanNode): string => {
@@ -1809,8 +1896,8 @@ const writeModifiedText = (scope: FileScope, span: SpanNode, options: WriteOptio
 }
 
 type EntryCanonical = {
-  readonly topLevelByLocal: ReadonlyMap<string, string>
   readonly nameByLocal: ReadonlyMap<string, string>
+  readonly namespaceEmitted: ReadonlyMap<string, string>
 }
 
 type RenderContext = {
@@ -1836,23 +1923,24 @@ const setIfAbsent = (map: Map<string, string>, key: string, value: string): void
   if (!map.has(key)) map.set(key, value)
 }
 
-const recordTopLevelCanonical = (
-  topLevelByLocal: Map<string, string>,
-  key: string,
-  canonical: string,
-  topLevel: boolean,
-): void => {
-  if (topLevel) setIfAbsent(topLevelByLocal, key, canonical)
+const freeSuffixNameOf = (usedNames: ReadonlySet<string>, preferred: string, suffix: number): string => {
+  const candidate = `${preferred}_${suffix}`
+  return usedNames.has(candidate) ? freeSuffixNameOf(usedNames, preferred, suffix + 1) : candidate
 }
 
-const recordLocalCanonical = (
-  topLevelByLocal: Map<string, string>,
-  nameByLocal: Map<string, string>,
-) => (local: { readonly file: string; readonly name: string }, canonical: string, topLevel: boolean): void => {
-  const key = localSymbolKey(local.file, local.name)
-  setIfAbsent(nameByLocal, key, canonical)
-  recordTopLevelCanonical(topLevelByLocal, key, canonical, topLevel)
+const uniqueNameFrom = (usedNames: Set<string>, preferred: string): string => {
+  const emitted = usedNames.has(preferred) ? freeSuffixNameOf(usedNames, preferred, 2) : preferred
+  usedNames.add(emitted)
+  return emitted
 }
+
+const resolvedSymbolKeyOf = (symbol: ResolvedSymbol): string =>
+  Match.value(symbol).pipe(
+    Match.when({ kind: 'local' }, (local) => `local:${localSymbolKey(local.file, local.name)}`),
+    Match.when({ kind: 'external' }, (external) => `external:${external.module}:${external.imported}`),
+    Match.when({ kind: 'namespace' }, (namespace) => `namespace:${namespace.file}`),
+    Match.exhaustive,
+  )
 
 const topLevelExportEntries = (graph: DeclarationGraph, declarationFile: string) =>
   sortedEntryExports(exportedNames(graph, declarationFile)).flatMap((exportName) =>
@@ -1861,32 +1949,77 @@ const topLevelExportEntries = (graph: DeclarationGraph, declarationFile: string)
       onSome: (symbol) => [{ exportName, symbol }],
     }))
 
+type NamespaceCanonicalState = {
+  readonly graph: DeclarationGraph
+  readonly nameByLocal: Map<string, string>
+  readonly namespaceEmitted: Map<string, string>
+  readonly usedNames: Set<string>
+}
+
+const recordNamespaceCanonical = (
+  state: NamespaceCanonicalState,
+  resolved: ResolvedSymbol,
+  member: string,
+): string => {
+  const key = resolvedSymbolKeyOf(resolved)
+  const existing = state.namespaceEmitted.get(key)
+  const localCanonical = Match.value(resolved).pipe(
+    Match.when({ kind: 'local' }, (local) => state.nameByLocal.get(localSymbolKey(local.file, local.name))),
+    Match.orElse(() => undefined),
+  )
+  const preferred = Option.fromNullishOr(existing).pipe(Option.orElse(() => Option.fromNullishOr(localCanonical)))
+  const emitted = Option.getOrElse(preferred, () => uniqueNameFrom(state.usedNames, member))
+  state.namespaceEmitted.set(key, emitted)
+  Match.value(resolved).pipe(
+    Match.when({ kind: 'local' }, (local) => setIfAbsent(state.nameByLocal, localSymbolKey(local.file, local.name), emitted)),
+    Match.orElse(() => undefined),
+  )
+  return emitted
+}
+
+const precomputeNamespaceCanonical = (
+  state: NamespaceCanonicalState,
+  namespace: NamespaceResolvedSymbol,
+  stack: Set<string>,
+): void => {
+  if (stack.has(namespace.file)) return
+  stack.add(namespace.file)
+  const members = sourceOrderedExportNames(state.graph, namespace.file).filter((member) => member !== 'default')
+  members.forEach((member) =>
+    Option.match(exportedSymbol(state.graph, namespace.file, member), {
+      onNone: () => undefined,
+      onSome: (resolved) => {
+        recordNamespaceCanonical(state, resolved, member)
+        Match.value(resolved).pipe(
+          Match.when({ kind: 'namespace' }, (nested) => precomputeNamespaceCanonical(state, nested, stack)),
+          Match.orElse(() => undefined),
+        )
+      },
+    }))
+  stack.delete(namespace.file)
+}
+
 const canonicalForEntry = (graph: DeclarationGraph, declarationFile: string): EntryCanonical => {
-  const topLevelByLocal = new Map<string, string>()
-  const nameByLocal = new Map<string, string>()
-  const record = recordLocalCanonical(topLevelByLocal, nameByLocal)
+  const state: NamespaceCanonicalState = {
+    graph,
+    nameByLocal: new Map(),
+    namespaceEmitted: new Map(),
+    usedNames: new Set(exportedNames(graph, declarationFile)),
+  }
   const topLevel = topLevelExportEntries(graph, declarationFile)
   topLevel.forEach(({ exportName, symbol }) =>
     Match.value(symbol).pipe(
-      Match.when({ kind: 'local' }, (local) => record(local, exportCanonicalName(exportName, local.name), true)),
+      Match.when({ kind: 'local' }, (local) =>
+        setIfAbsent(state.nameByLocal, localSymbolKey(local.file, local.name), exportCanonicalName(exportName, local.name))),
       Match.orElse(() => undefined),
     ))
+  const stack = new Set<string>()
   topLevel.forEach(({ symbol }) =>
     Match.value(symbol).pipe(
-      Match.when({ kind: 'namespace' }, (namespace) => {
-        exportedNames(graph, namespace.file).forEach((memberName) =>
-          Option.match(exportedSymbol(graph, namespace.file, memberName), {
-            onNone: () => undefined,
-            onSome: (member) =>
-              Match.value(member).pipe(
-                Match.when({ kind: 'local' }, (local) => record(local, exportCanonicalName(memberName, local.name), false)),
-                Match.orElse(() => undefined),
-              ),
-          }))
-      }),
+      Match.when({ kind: 'namespace' }, (namespace) => precomputeNamespaceCanonical(state, namespace, stack)),
       Match.orElse(() => undefined),
     ))
-  return { topLevelByLocal, nameByLocal }
+  return { nameByLocal: state.nameByLocal, namespaceEmitted: state.namespaceEmitted }
 }
 
 const canonicalNameForLocalName = (context: RenderContext, file: string, name: string): string | undefined =>
@@ -1997,24 +2130,6 @@ const localImportSymbolOf = (context: RenderContext, scope: FileScope, node: Oxc
 const canonicalNameOfSymbol = (context: RenderContext, symbol: { readonly file: string; readonly name: string }): string =>
   context.canonical.nameByLocal.get(localSymbolKey(symbol.file, symbol.name)) ?? symbol.name
 
-const inlineImportTypeArgumentsOf = (scope: FileScope, node: OxcNode): string =>
-  Option.match(Option.fromNullishOr(propOf(node, 'typeArguments')).pipe(Option.filter(isOxcNode)), {
-    onNone: () => '',
-    onSome: (typeArguments) => scope.text.slice(typeArguments.start, typeArguments.end),
-  })
-
-const inlineImportReplacement = (
-  context: RenderContext,
-  scope: FileScope,
-  node: OxcNode,
-): string | undefined => {
-  const symbol = localImportSymbolOf(context, scope, node)
-  return Option.match(Option.fromNullishOr(symbol).pipe(Option.filter((present) => present.kind === 'local')), {
-    onNone: () => undefined,
-    onSome: (local) => `${canonicalNameOfSymbol(context, local)}${inlineImportTypeArgumentsOf(scope, node)}`,
-  })
-}
-
 const declarationIdNodeTypes = new Set([
   'ClassDeclaration',
   'TSInterfaceDeclaration',
@@ -2053,12 +2168,19 @@ const memberKeyNodeTypes = new Set([
   'AccessorProperty',
 ])
 
-const bindingPatternNodeTypes = new Set(['ObjectPattern', 'ArrayPattern', 'Property'])
+const bindingPatternNodeTypes = new Set([
+  'ObjectPattern',
+  'ArrayPattern',
+  'Property',
+  'RestElement',
+  'AssignmentPattern',
+  'TSParameterProperty',
+])
 
 const SKIPPED_NODE_FIELDS = new Set(['type', 'start', 'end', 'parent', 'span'])
 
 const bindingPatternField = (field: string): boolean =>
-  ['properties', 'elements', 'value', 'argument', 'left'].includes(field)
+  ['properties', 'elements', 'value', 'argument', 'left', 'parameter'].includes(field)
 
 const bindingPatternChild = (node: OxcNode, field: string, binding: boolean): boolean =>
   [binding, bindingPatternNodeTypes.has(node.type), bindingPatternField(field)].every(Boolean)
@@ -2107,20 +2229,25 @@ type ReplacementState = {
   readonly context: RenderContext
   readonly scope: FileScope
   readonly identifiers: Map<OxcNode, string>
-  readonly nodes: Map<OxcNode, string>
+  readonly shadowedCounts: Map<string, number>
 }
 
 const identifierReplacementNameOf = (state: ReplacementState, node: OxcNode): string | undefined =>
-  Option.match(Option.fromNullishOr(stringPropertyOf(node, 'name')), {
-    onNone: () => undefined,
-    onSome: (name) =>
-      Option.getOrElse(
-        Option.fromNullishOr(canonicalNameForLocalName(state.context, state.scope.path, name)).pipe(
-          Option.filter(differsFromName(name)),
+  Option.match(
+    Option.fromNullishOr(stringPropertyOf(node, 'name')).pipe(
+      Option.filter((name) => !state.shadowedCounts.has(name)),
+    ),
+    {
+      onNone: () => undefined,
+      onSome: (name) =>
+        Option.getOrElse(
+          Option.fromNullishOr(canonicalNameForLocalName(state.context, state.scope.path, name)).pipe(
+            Option.filter(differsFromName(name)),
+          ),
+          () => undefined,
         ),
-        () => undefined,
-      ),
-  })
+    },
+  )
 
 const recordIdentifierReplacement = (state: ReplacementState, node: OxcNode): void =>
   Option.match(Option.fromNullishOr(identifierReplacementNameOf(state, node)), {
@@ -2130,37 +2257,15 @@ const recordIdentifierReplacement = (state: ReplacementState, node: OxcNode): vo
     },
   })
 
-const recordImportReplacement = (state: ReplacementState, node: OxcNode): void => {
-  Option.match(Option.fromNullishOr(inlineImportReplacement(state.context, state.scope, node)), {
-    onNone: () => undefined,
-    onSome: (replacement) => {
-      state.nodes.set(node, replacement)
-    },
-  })
-}
-
-const importTypeNodeOf = (value: Json | undefined): Option.Option<OxcNode> =>
-  Option.fromNullishOr(value).pipe(
-    Option.filter(isOxcNode),
-    Option.filter((node) => node.type === 'TSImportType'),
-  )
-
-const typeQueryReplacementOf = (state: ReplacementState, node: OxcNode): string | undefined =>
-  Option.match(importTypeNodeOf(propOf(node, 'exprName')), {
-    onNone: () => undefined,
-    onSome: (exprName) => inlineImportReplacement(state.context, state.scope, exprName),
-  })
-
-const recordTypeQueryReplacement = (state: ReplacementState, node: OxcNode): boolean => {
-  const replacement = typeQueryReplacementOf(state, node)
-  if (replacement === undefined) return false
-  state.nodes.set(node, replacement)
-  return true
+const visitImportTypeNode = (state: ReplacementState, node: OxcNode): void => {
+  const typeArguments = propOf(node, 'typeArguments')
+  if (isOxcNode(typeArguments)) visitNode(state, typeArguments, false)
 }
 
 const visitTypeQueryNode = (state: ReplacementState, node: OxcNode, binding: boolean): void => {
-  const replaced = recordTypeQueryReplacement(state, node)
-  if (!replaced) descendNode(state, node, binding)
+  const exprName = propOf(node, 'exprName')
+  if (isOxcNode(exprName)) visitNode(state, exprName, false)
+  else descendNode(state, node, binding)
 }
 
 const shouldRecordIdentifier = (node: OxcNode, binding: boolean): boolean =>
@@ -2176,13 +2281,60 @@ const visitQualifiedNameNode = (state: ReplacementState, node: OxcNode): void =>
   if (isOxcNode(left)) visitNode(state, left, false)
 }
 
-const visitNode = (state: ReplacementState, node: OxcNode, binding: boolean): void =>
+const typeParameterNameOfNode = (param: OxcNode): ReadonlyArray<string> =>
+  Option.fromNullishOr(propOf(param, 'name')).pipe(
+    Option.filter(isOxcNode),
+    Option.flatMap((name) => Option.fromNullishOr(stringPropertyOf(name, 'name'))),
+    Option.map((name) => [name]),
+    Option.getOrElse(() => []),
+  )
+
+const typeParametersNodeOf = (node: OxcNode): OxcNode | undefined => {
+  const typeParameters = propOf(node, 'typeParameters')
+  return isOxcNode(typeParameters) ? typeParameters : undefined
+}
+
+const typeParametersParamsOf = (typeParameters: OxcNode | undefined): Json | undefined =>
+  typeParameters === undefined ? undefined : propOf(typeParameters, 'params')
+
+const typeParameterNamesOf = (node: OxcNode): ReadonlyArray<string> => {
+  const params = typeParametersParamsOf(typeParametersNodeOf(node))
+  return isArrayValue(params)
+    ? params.filter(isOxcNode).flatMap(typeParameterNameOfNode).filter((name) => name !== '')
+    : []
+}
+
+const shadowedCountOf = (state: ReplacementState, name: string): number =>
+  Option.getOrElse(Option.fromNullishOr(state.shadowedCounts.get(name)), () => 0)
+
+const enterShadowed = (state: ReplacementState, names: ReadonlyArray<string>): void => {
+  names.forEach((name) => state.shadowedCounts.set(name, shadowedCountOf(state, name) + 1))
+}
+
+const decrementShadowed = (state: ReplacementState, name: string): void => {
+  const count = shadowedCountOf(state, name) - 1
+  if (count > 0) state.shadowedCounts.set(name, count)
+  else state.shadowedCounts.delete(name)
+}
+
+const leaveShadowed = (state: ReplacementState, names: ReadonlyArray<string>): void => {
+  names.forEach((name) => decrementShadowed(state, name))
+}
+
+const visitNodeInner = (state: ReplacementState, node: OxcNode, binding: boolean): void =>
   Match.value(node.type).pipe(
     Match.when('TSQualifiedName', () => visitQualifiedNameNode(state, node)),
-    Match.when('TSImportType', () => recordImportReplacement(state, node)),
+    Match.when('TSImportType', () => visitImportTypeNode(state, node)),
     Match.when('TSTypeQuery', () => visitTypeQueryNode(state, node, binding)),
     Match.orElse(() => visitGenericNode(state, node, binding)),
   )
+
+const visitNode = (state: ReplacementState, node: OxcNode, binding: boolean): void => {
+  const names = typeParameterNamesOf(node)
+  enterShadowed(state, names)
+  visitNodeInner(state, node, binding)
+  leaveShadowed(state, names)
+}
 
 const isArrayValue = (value: Json | object | undefined): value is ReadonlyArray<Json | object> => Array.isArray(value)
 
@@ -2213,10 +2365,10 @@ const computeReplacementsForFile = (context: RenderContext, scope: FileScope): N
     context,
     scope,
     identifiers: new Map(),
-    nodes: new Map(),
+    shadowedCounts: new Map(),
   }
   scope.program.body.forEach((statement) => visitValue(state, statement, false))
-  return { identifiers: state.identifiers, nodes: state.nodes }
+  return { identifiers: state.identifiers }
 }
 
 const replacementsForFile = (context: RenderContext, file: string): NodeReplacements =>
@@ -2280,10 +2432,14 @@ const collectExternalInlineImport = (scope: FileScope, span: SpanNode, imports: 
   })
 }
 
+const collectChildInlineImports = (scope: FileScope, span: SpanNode, imports: Array<ReportSourceImport>): void => {
+  if (!span.omitChildren) span.children.forEach((child) => collectInlineImportTypes(scope, child, imports))
+}
+
 const collectInlineImportTypes = (scope: FileScope, span: SpanNode, imports: Array<ReportSourceImport>): void => {
   if (isOmittedCollectSpan(span)) return
   collectExternalInlineImport(scope, span, imports)
-  span.children.forEach((child) => collectInlineImportTypes(scope, child, imports))
+  collectChildInlineImports(scope, span, imports)
 }
 
 const isRelativeModuleSpecifier = (specifier: string): boolean =>
@@ -2332,10 +2488,21 @@ const declaredNodeOf = (declaration: Declaration): OxcNode | undefined => {
   return isOxcNode(node) ? node : undefined
 }
 
+const firstDeclaratorStartOr = (value: number | undefined, fallback: number): number =>
+  value === undefined ? fallback : value
+
 const declarationSpanOf = (scope: FileScope, declaration: Declaration, node: OxcNode): SpanNode =>
-  declaration.declared.kind === 'variable'
-    ? buildVariableRootSpan(scope, node, declaration.declared.constant, declaration.statementStart)
-    : buildSpan(scope, node, { rangeStart: declaration.statementStart, docPosition: declaration.statementStart })
+  Match.value(declaration.declared).pipe(
+    Match.when({ kind: 'variable' }, (variable) =>
+      buildVariableRootSpan(
+        scope,
+        node,
+        variable.constant,
+        declaration.statementStart,
+        firstDeclaratorStartOr(variable.firstDeclaratorStart, node.start),
+      )),
+    Match.orElse(() => buildSpan(scope, node, { rangeStart: declaration.statementStart, docPosition: declaration.statementStart })),
+  )
 
 const rootNodeSpanOf = (scope: FileScope, declaration: Declaration): SpanNode | undefined => {
   const node = declaredNodeOf(declaration)
@@ -2402,7 +2569,7 @@ const renderIncludedRoot = (
     onNone: () => undefined,
     onSome: (id) => (id.type === 'Identifier' ? id : undefined),
   })
-  modifyTree(scope, span, parameterNames, rootRenameMapOf(options), replacementsForFile(context, file), renameTarget)
+  modifyTree(context, scope, span, parameterNames, rootRenameMapOf(options), replacementsForFile(context, file), renameTarget)
   const writer = newWriter()
   writerWrite(writer, synopsis)
   writeModifiedText(scope, span, { writer, separatorOverride: undefined })
@@ -2559,6 +2726,7 @@ type EntryBuild = {
   readonly blocks: Map<string, ReadonlyArray<ReportSourceBlock>>
   readonly importMap: Map<string, ReportSourceImport>
   readonly usedNames: Set<string>
+  readonly namespaceStack: Set<string>
 }
 
 const importKeyOf = (entry: ReportSourceImport): string =>
@@ -2661,15 +2829,9 @@ const renderExternalSymbol = (build: EntryBuild, name: string, resolved: Externa
   addImports(build, [externalImportOfSymbol(name, resolved)])
 }
 
-const freeSuffixNameOf = (usedNames: ReadonlySet<string>, preferred: string, suffix: number): string => {
-  const candidate = `${preferred}_${suffix}`
-  return usedNames.has(candidate) ? freeSuffixNameOf(usedNames, preferred, suffix + 1) : candidate
-}
-
-const uniqueEmitNameOf = (build: EntryBuild, preferred: string): string => {
-  const emitted = build.usedNames.has(preferred) ? freeSuffixNameOf(build.usedNames, preferred, 2) : preferred
-  build.usedNames.add(emitted)
-  return emitted
+const namespaceEmitNameOf = (build: EntryBuild, resolved: ResolvedSymbol, member: string): string => {
+  const precomputed = build.context.canonical.namespaceEmitted.get(resolvedSymbolKeyOf(resolved))
+  return precomputed ?? uniqueNameFrom(build.usedNames, member)
 }
 
 const renderLocalNamespaceMember = (
@@ -2691,11 +2853,29 @@ const renderNamespaceMember = (build: EntryBuild, emitted: string, resolvedMembe
       return true
     }),
     Match.when({ kind: 'namespace' }, (namespace) => {
+      if (build.namespaceStack.has(namespace.file)) return false
       renderNamespaceSymbol(build, emitted, namespace)
       return true
     }),
     Match.exhaustive,
   )
+
+const existingNamespaceClauseOf = (
+  build: EntryBuild,
+  emitted: string,
+  member: string,
+): NamespaceExportClause | undefined =>
+  build.blocks.has(emitted) ? { emitted, exported: member } : undefined
+
+const renderNamespaceClauseOf = (
+  build: EntryBuild,
+  emitted: string,
+  resolvedMember: ResolvedSymbol,
+  member: string,
+): NamespaceExportClause | undefined => {
+  build.usedNames.add(emitted)
+  return renderNamespaceMember(build, emitted, resolvedMember) ? { emitted, exported: member } : undefined
+}
 
 const addNamespaceMember = (
   build: EntryBuild,
@@ -2705,10 +2885,11 @@ const addNamespaceMember = (
   Option.match(exportedSymbol(build.context.graph, target, member), {
     onNone: () => undefined,
     onSome: (resolvedMember) => {
-      const emitted = uniqueEmitNameOf(build, member)
-      if (renderNamespaceMember(build, emitted, resolvedMember)) return { emitted, exported: member }
-      build.usedNames.delete(emitted)
-      return undefined
+      const emitted = namespaceEmitNameOf(build, resolvedMember, member)
+      return Option.getOrElse(
+        Option.fromNullishOr(existingNamespaceClauseOf(build, emitted, member)),
+        () => renderNamespaceClauseOf(build, emitted, resolvedMember, member),
+      )
     },
   })
 
@@ -2725,7 +2906,9 @@ const namespaceMemberClausesOf = (
 }
 
 const renderNamespaceSymbol = (build: EntryBuild, name: string, resolved: NamespaceResolvedSymbol): void => {
+  build.namespaceStack.add(resolved.file)
   const clauses = namespaceMemberClausesOf(build, resolved)
+  build.namespaceStack.delete(resolved.file)
   recordRenderedBlock(build, name, [{ name, text: namespaceImportBlock(name, clauses) }])
 }
 
@@ -2787,6 +2970,7 @@ const sourceEntryContents = (
     blocks: new Map(),
     importMap: new Map(),
     usedNames: new Set(entryExports),
+    namespaceStack: new Set(),
   }
   sortedEntryExports(entryExports).forEach((name) => processEntryExport(build, name))
   addForgottenExportsWhenEnabled(build, entryExports)

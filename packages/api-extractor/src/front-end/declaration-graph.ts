@@ -280,7 +280,13 @@ export const closeDeclarations = <E, R>(request: ClosureRequest<E, R>): Effect.E
   )
 
 export type Declared =
-  | { readonly kind: 'variable'; readonly constant: boolean; readonly node: VariableDeclarator; readonly name: string }
+  | {
+      readonly kind: 'variable'
+      readonly constant: boolean
+      readonly node: VariableDeclarator
+      readonly name: string
+      readonly firstDeclaratorStart?: number
+    }
   | { readonly kind: 'function'; readonly node: FunctionNode; readonly name: string }
   | { readonly kind: 'class'; readonly node: Class; readonly name: string }
   | { readonly kind: 'interface'; readonly node: TSInterfaceDeclaration; readonly name: string }
@@ -317,9 +323,22 @@ const declaredItems = (declared: ReadonlyArray<Declared>): ClassifiedDeclaration
 
 const refusedDeclaration = (construct: string): ClassifiedDeclaration => ({ kind: 'refused', construct })
 
+const constantOfVariable = (node: VariableDeclaration): boolean => node.kind === 'const'
+
+const firstDeclaratorStartOf = (node: VariableDeclaration, declarator: VariableDeclarator): number => {
+  const first = node.declarations[0]
+  return first === undefined ? declarator.start : first.start
+}
+
 const declaredVariableOf = (node: VariableDeclaration) => (declarator: VariableDeclarator): Option.Option<Declared> =>
   declarator.id.type === 'Identifier'
-    ? Option.some({ kind: 'variable', constant: node.kind === 'const', node: declarator, name: declarator.id.name })
+    ? Option.some({
+        kind: 'variable',
+        constant: constantOfVariable(node),
+        node: declarator,
+        name: declarator.id.name,
+        firstDeclaratorStart: firstDeclaratorStartOf(node, declarator),
+      })
     : Option.none()
 
 const classifiedVariable = (node: VariableDeclaration): ClassifiedDeclaration => {
