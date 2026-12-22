@@ -491,6 +491,7 @@ type SpanNode = {
   sortKey?: string
   readonly attachedDocs: ReadonlyArray<Comment>
   docPosition: number
+  readonly suppressSynopsis?: boolean
   apiInfo?: ApiInfo
   initialSkip?: boolean
   inlineExport?: boolean
@@ -514,7 +515,12 @@ type ApiInfo = {
   readonly preapproved: boolean
 }
 
-type SpanOptions = { readonly node?: OxcNode; readonly attachedDocs?: ReadonlyArray<Comment>; readonly docPosition?: number }
+type SpanOptions = {
+  readonly node?: OxcNode
+  readonly attachedDocs?: ReadonlyArray<Comment>
+  readonly docPosition?: number
+  readonly suppressSynopsis?: boolean
+}
 
 const nodeOptionOf = (node: OxcNode | undefined): { readonly node?: OxcNode } =>
   node === undefined ? {} : { node }
@@ -540,8 +546,9 @@ const createSpan = (
   omitChildren: false,
   omitSeparatorAfter: false,
   sortChildren: false,
-  attachedDocs: docsOf(options),
-  docPosition: docPositionOf(options, start),
+   attachedDocs: docsOf(options),
+   docPosition: docPositionOf(options, start),
+   suppressSynopsis: options.suppressSynopsis === true,
 })
 
 const compareSpanOrder = (left: SpanNode, right: SpanNode): number => left.start - right.start || right.end - left.end
@@ -650,7 +657,12 @@ const directChildren = (node: OxcNode): ReadonlyArray<OxcNode> => {
   return [...unique.values()].sort(compareNodeOrder)
 }
 
-type ChildSpec = { readonly node: OxcNode; readonly rangeStart: number; readonly docPosition: number }
+type ChildSpec = {
+  readonly node: OxcNode
+  readonly rangeStart: number
+  readonly docPosition: number
+  readonly suppressSynopsis?: boolean
+}
 
 const namespaceSegmentsOf = (id: Json | object | undefined): ReadonlyArray<OxcNode> =>
   Match.value(id).pipe(
@@ -712,8 +724,8 @@ const dottedNamespaceChildSpecs = (node: OxcNode): ReadonlyArray<ChildSpec> => {
     Match.orElse((segment) => {
       const nested = dottedModuleNode(segments, 1, propOf(node, 'body'))
       return [
-        { node: segment, rangeStart: segment.start, docPosition: segment.start },
-        { node: nested, rangeStart: nested.start, docPosition: nested.start },
+        { node: segment, rangeStart: segment.start, docPosition: segment.start, suppressSynopsis: true },
+        { node: nested, rangeStart: nested.start, docPosition: nested.start, suppressSynopsis: true },
       ]
     }),
   )
@@ -846,7 +858,11 @@ const docsForNode = (scope: FileScope, node: OxcNode, docPosition: number): Read
 const preservesExports = (node: OxcNode): boolean =>
   node.type === 'ExportNamedDeclaration' && propOf(node, 'declaration') === null
 
-const buildSpan = (scope: FileScope, node: OxcNode, options: { readonly rangeStart: number; readonly docPosition: number }): SpanNode => {
+const buildSpan = (
+  scope: FileScope,
+  node: OxcNode,
+  options: { readonly rangeStart: number; readonly docPosition: number; readonly suppressSynopsis?: boolean },
+): SpanNode => {
   const docs = docsForNode(scope, node, options.docPosition)
   const rangeStart = earlierStart(firstStartOf(docs), options.rangeStart)
   const childAndTokenSpans = buildSpanChildren(scope, node, rangeStart)
@@ -855,6 +871,7 @@ const buildSpan = (scope: FileScope, node: OxcNode, options: { readonly rangeSta
     node,
     attachedDocs: docs,
     docPosition: options.docPosition,
+    suppressSynopsis: options.suppressSynopsis === true,
   })
   if (preservesExports(node)) span.preserveExports = true
   return span
@@ -918,7 +935,7 @@ const bindingNameOf = (id: OxcNode): string => {
   return idName ?? ''
 }
 
-const BINDING_PATTERN_TYPES = new Set(['Identifier', 'ObjectBindingPattern', 'ArrayBindingPattern'])
+const BINDING_PATTERN_TYPES = new Set(['Identifier', 'ObjectPattern', 'ArrayPattern'])
 
 const isBindingPattern = (value: Json | undefined): value is OxcNode =>
   isOxcNode(value) && BINDING_PATTERN_TYPES.has(value.type)
@@ -983,18 +1000,15 @@ const memberKeyOf = (scope: FileScope, node: OxcNode): string => {
   return `${isStatic ? 'static' : 'instance'}:${name}`
 }
 
-const privatePrefixEnd = (node: OxcNode, key: Json | undefined): number =>
-  isOxcNode(key) ? key.start : node.end
-
 const keyIsPrivateIdentifier = (key: Json | undefined): boolean =>
   isOxcNode(key) && key.type === 'PrivateIdentifier'
 
-const isPrivateNode = (scope: FileScope, node: OxcNode): boolean => {
-  const key = propOf(node, 'key')
-  const name = apiNameOf(scope, node)
-  const textual = /\bprivate\b/.test(scope.text.slice(node.start, privatePrefixEnd(node, key)))
-  return [propOf(node, 'accessibility') === 'private', keyIsPrivateIdentifier(key), name.startsWith('#'), textual].some(Boolean)
-}
+const isPrivateNode = (scope: FileScope, node: OxcNode): boolean =>
+  [
+    propOf(node, 'accessibility') === 'private',
+    keyIsPrivateIdentifier(propOf(node, 'key')),
+    apiNameOf(scope, node).startsWith('#'),
+  ].some(Boolean)
 
 const isGetterOf = (node: OxcNode): boolean => propOf(node, 'kind') === 'get'
 
@@ -1199,7 +1213,8 @@ const assignSynopsisWhenTyped = (
   synopsis: string,
   insideTypeLiteral: boolean,
 ): void => {
-  if (!insideTypeLiteral) assignMemberSynopsis(scope, child, node, synopsis)
+  if ([insideTypeLiteral, child.suppressSynopsis === true].some(Boolean)) return
+  assignMemberSynopsis(scope, child, node, synopsis)
 }
 
 const markPreapproved = (child: SpanNode, preapproved: boolean): void => {
@@ -1242,6 +1257,9 @@ const isNestedModule = (span: SpanNode, node: OxcNode): boolean =>
 const shouldAnnotateChild = (memberContainer: boolean, nestedModule: boolean, isApi: boolean): boolean =>
   [isMemberOrNested(memberContainer, nestedModule), isApi].every(Boolean)
 
+const preapprovedFor = (tag: ReleaseTag, comment: CommentMetaAt | undefined): boolean =>
+  [tag === 'internal', preapprovedCommentOf(comment)].every(Boolean)
+
 const annotateApiChild = (
   context: RenderContext,
   scope: FileScope,
@@ -1265,7 +1283,7 @@ const annotateApiChild = (
   const included = includedMemberOf(tag.effective, context.variant, privateMember)
   const tagParts = tagPartsOf(comment, tag.effective, tag.sameAsParent, context.tagsToReport)
   const synopsis = synopsisOf({ path, warnings: context.warnings, tagParts, documented, ancillary })
-  const preapproved = preapprovedCommentOf(comment)
+  const preapproved = preapprovedFor(tag.effective, comment)
   const info: ApiInfo = {
     name,
     path,
@@ -1417,6 +1435,14 @@ const applyTextReplacement = (span: SpanNode, replacement: string): boolean => {
   return true
 }
 
+const applyWholeNodeReplacement = (span: SpanNode, replacement: string): boolean => {
+  span.prefixMod = replacement
+  span.suffixMod = ''
+  span.omitChildren = true
+  span.omitSeparatorAfter = false
+  return true
+}
+
 const applyNodeReplacement = (span: SpanNode, replacements: ReadonlyMap<OxcNode, string>): boolean =>
   Option.match(
     Option.fromNullishOr(span.node).pipe(
@@ -1424,21 +1450,38 @@ const applyNodeReplacement = (span: SpanNode, replacements: ReadonlyMap<OxcNode,
     ),
     {
       onNone: () => false,
-      onSome: (replacement) => applyTextReplacement(span, replacement),
+      onSome: (replacement) => applyWholeNodeReplacement(span, replacement),
     },
   )
+
+const renameForTarget = (
+  node: OxcNode,
+  renameTarget: OxcNode | undefined,
+  renames: ReadonlyMap<string, string>,
+): string | undefined =>
+  Option.match(Option.fromNullishOr(renameTarget).pipe(Option.filter((target) => target === node)), {
+    onNone: () => undefined,
+    onSome: () =>
+      Option.getOrElse(
+        Option.fromNullishOr(stringPropertyOf(node, 'name')).pipe(
+          Option.flatMap((name) => Option.fromNullishOr(renames.get(name))),
+        ),
+        () => undefined,
+      ),
+  })
 
 const applyRenameModification = (
   span: SpanNode,
   renames: ReadonlyMap<string, string>,
   replacements: ReadonlyMap<OxcNode, string>,
+  renameTarget: OxcNode | undefined,
 ): boolean =>
   Option.match(
     Option.fromNullishOr(span.node).pipe(
       Option.filter((node) => node.type === 'Identifier'),
       Option.flatMap((node) =>
         Option.fromNullishOr(replacements.get(node)).pipe(
-          Option.orElse(() => Option.fromNullishOr(renames.get(stringPropertyOf(node, 'name') ?? ''))),
+          Option.orElse(() => Option.fromNullishOr(renameForTarget(node, renameTarget, renames))),
         ),
       ),
     ),
@@ -1471,6 +1514,7 @@ const applyParameterModification = (
   parameterNames: ReadonlyMap<object, string>,
   renames: ReadonlyMap<string, string>,
   replacements: NodeReplacements,
+  renameTarget: OxcNode | undefined,
 ): boolean =>
   Option.match(parameterNodeOf(span, parameterNames), {
     onNone: () => false,
@@ -1481,7 +1525,7 @@ const applyParameterModification = (
       span.omitChildren = false
       span.omitSeparatorAfter = false
       span.children.forEach((child) => {
-        if (child === annotationSpan) modifyTree(scope, child, parameterNames, renames, replacements)
+        if (child === annotationSpan) modifyTree(scope, child, parameterNames, renames, replacements, renameTarget)
         else skipAll(child)
       })
       return true
@@ -1559,23 +1603,35 @@ const applyExportAndSynopsisModifications = (scope: FileScope, span: SpanNode): 
   applyVariableSynopsisModification(scope, span)
 }
 
+const modifyAfterPreapproved = (
+  scope: FileScope,
+  span: SpanNode,
+  parameterNames: ReadonlyMap<object, string>,
+  renames: ReadonlyMap<string, string>,
+  replacements: NodeReplacements,
+  renameTarget: OxcNode | undefined,
+): void => {
+  if (applyPreapprovedModification(span)) return
+  span.children.forEach((child) => modifyTree(scope, child, parameterNames, renames, replacements, renameTarget))
+}
+
 const modifyNonSkippedTree = (
   scope: FileScope,
   span: SpanNode,
   parameterNames: ReadonlyMap<object, string>,
   renames: ReadonlyMap<string, string>,
   replacements: NodeReplacements,
+  renameTarget: OxcNode | undefined,
 ): void => {
   const handled = [
     () => applyNodeReplacement(span, replacements.nodes),
     () => applyInlineImportModification(scope, span),
-    () => applyRenameModification(span, renames, replacements.identifiers),
-    () => applyParameterModification(scope, span, parameterNames, renames, replacements),
-    () => applyPreapprovedModification(span),
+    () => applyRenameModification(span, renames, replacements.identifiers, renameTarget),
+    () => applyParameterModification(scope, span, parameterNames, renames, replacements, renameTarget),
   ].some((handler) => handler())
   if (handled) return
   applyExportAndSynopsisModifications(scope, span)
-  span.children.forEach((child) => modifyTree(scope, child, parameterNames, renames, replacements))
+  modifyAfterPreapproved(scope, span, parameterNames, renames, replacements, renameTarget)
 }
 
 const modifyTree = (
@@ -1584,8 +1640,9 @@ const modifyTree = (
   parameterNames: ReadonlyMap<object, string>,
   renames: ReadonlyMap<string, string>,
   replacements: NodeReplacements,
+  renameTarget: OxcNode | undefined,
 ): void => {
-  if (!skipNodeIfNeeded(span)) modifyNonSkippedTree(scope, span, parameterNames, renames, replacements)
+  if (!skipNodeIfNeeded(span)) modifyNonSkippedTree(scope, span, parameterNames, renames, replacements, renameTarget)
 }
 
 const implicitPrefixText = (scope: FileScope, span: SpanNode): string => {
@@ -1975,6 +2032,7 @@ const functionLikeNodeTypes = new Set([
   'ArrowFunctionExpression',
   'TSDeclareFunction',
   'TSFunctionType',
+  'TSConstructorType',
   'TSCallSignatureDeclaration',
   'TSConstructSignatureDeclaration',
   'TSMethodSignature',
@@ -1989,9 +2047,13 @@ const memberKeyNodeTypes = new Set([
   'PropertySignature',
   'Property',
   'TSEnumMember',
+  'TSAbstractMethodDefinition',
+  'TSAbstractPropertyDefinition',
+  'TSAbstractAccessorProperty',
+  'AccessorProperty',
 ])
 
-const bindingPatternNodeTypes = new Set(['ObjectPattern', 'ArrayPattern'])
+const bindingPatternNodeTypes = new Set(['ObjectPattern', 'ArrayPattern', 'Property'])
 
 const SKIPPED_NODE_FIELDS = new Set(['type', 'start', 'end', 'parent', 'span'])
 
@@ -2009,6 +2071,9 @@ const isEnumMemberIdField = (node: OxcNode, field: string): boolean =>
 
 const isFunctionParameterField = (node: OxcNode, field: string): boolean =>
   field === 'params' && functionLikeNodeTypes.has(node.type)
+
+const isTypeParameterNameField = (node: OxcNode, field: string): boolean =>
+  field === 'name' && node.type === 'TSTypeParameter'
 
 const isUncomputed = (node: OxcNode): boolean => node['computed'] !== true
 
@@ -2029,6 +2094,7 @@ const childBindingOf = (node: OxcNode, field: string, binding: boolean): boolean
     isDeclarationIdField(node, field),
     isEnumMemberIdField(node, field),
     isFunctionParameterField(node, field),
+    isTypeParameterNameField(node, field),
     isUncomputedKeyField(node, field),
     isUncomputedPropertyField(node, field),
     bindingPatternChild(node, field, binding),
@@ -2105,9 +2171,14 @@ const visitGenericNode = (state: ReplacementState, node: OxcNode, binding: boole
   descendNode(state, node, binding)
 }
 
+const visitQualifiedNameNode = (state: ReplacementState, node: OxcNode): void => {
+  const left = propOf(node, 'left')
+  if (isOxcNode(left)) visitNode(state, left, false)
+}
+
 const visitNode = (state: ReplacementState, node: OxcNode, binding: boolean): void =>
   Match.value(node.type).pipe(
-    Match.when('TSQualifiedName', () => undefined),
+    Match.when('TSQualifiedName', () => visitQualifiedNameNode(state, node)),
     Match.when('TSImportType', () => recordImportReplacement(state, node)),
     Match.when('TSTypeQuery', () => visitTypeQueryNode(state, node, binding)),
     Match.orElse(() => visitGenericNode(state, node, binding)),
@@ -2327,7 +2398,11 @@ const renderIncludedRoot = (
   applyRootExportFlags(span, options.suppressExport)
   const parameterNames = new Map<object, string>()
   collectParameterNames(node, parameterNames)
-  modifyTree(scope, span, parameterNames, rootRenameMapOf(options), replacementsForFile(context, file))
+  const renameTarget = Option.match(Option.fromNullishOr(propOf(node, 'id')).pipe(Option.filter(isOxcNode)), {
+    onNone: () => undefined,
+    onSome: (id) => (id.type === 'Identifier' ? id : undefined),
+  })
+  modifyTree(scope, span, parameterNames, rootRenameMapOf(options), replacementsForFile(context, file), renameTarget)
   const writer = newWriter()
   writerWrite(writer, synopsis)
   writeModifiedText(scope, span, { writer, separatorOverride: undefined })
@@ -2421,11 +2496,31 @@ const statementExportNamesOf = (statement: Statement, positions: DeclaredNamePos
   return node === undefined ? [] : oxcStatementExportNamesOf(node, positions)
 }
 
+const FUNCTION_DECLARATION_TYPES = new Set(['FunctionDeclaration', 'TSDeclareFunction'])
+
+const isFunctionDeclarationNode = (value: Json | object | undefined): boolean =>
+  isOxcNode(value) && FUNCTION_DECLARATION_TYPES.has(value.type)
+
+const oxcFunctionExportNamesOf = (node: OxcNode, positions: DeclaredNamePositions): ReadonlyArray<string> =>
+  Match.value(node.type).pipe(
+    Match.when('FunctionDeclaration', () => declaredNamesAt(positions, node.start)),
+    Match.when('TSDeclareFunction', () => declaredNamesAt(positions, node.start)),
+    Match.when('ExportNamedDeclaration', () =>
+      isFunctionDeclarationNode(propOf(node, 'declaration')) ? declaredNamesAt(positions, node.start) : []),
+    Match.orElse(() => []),
+  )
+
+const statementFunctionExportNamesOf = (statement: Statement, positions: DeclaredNamePositions): ReadonlyArray<string> => {
+  const node = statementNodeOf(statement)
+  return node === undefined ? [] : oxcFunctionExportNamesOf(node, positions)
+}
+
 const sourceOrderedExportNames = (graph: DeclarationGraph, file: string): ReadonlyArray<string> => {
   const scope = Option.getOrThrow(scopeOf(graph, file))
   const positions = declaredPositionsOf(scope)
   const names = scope.program.body.flatMap((statement) => statementExportNamesOf(statement, positions))
-  const ordered = Arr.dedupe(names)
+  const functionNames = scope.program.body.flatMap((statement) => statementFunctionExportNamesOf(statement, positions))
+  const ordered = Arr.dedupe([...functionNames, ...names])
   const known = new Set(ordered)
   const remaining = exportedNames(graph, file)
     .filter((name) => !known.has(name))
@@ -2434,8 +2529,15 @@ const sourceOrderedExportNames = (graph: DeclarationGraph, file: string): Readon
   return [...ordered, ...remaining]
 }
 
-const namespaceImportBlock = (name: string, members: ReadonlyArray<string>): string => {
-  const lines = members.map((member, index) => `        ${member}${index === members.length - 1 ? '' : ','}`)
+type NamespaceExportClause = { readonly emitted: string; readonly exported: string }
+
+const safeExportedName = (name: string): string => (safeUnquotedMemberName(name) ? name : jsonText(name))
+
+const namespaceClauseText = (clause: NamespaceExportClause): string =>
+  clause.emitted === clause.exported ? clause.emitted : `${clause.emitted} as ${safeExportedName(clause.exported)}`
+
+const namespaceImportBlock = (name: string, clauses: ReadonlyArray<NamespaceExportClause>): string => {
+  const lines = clauses.map((clause, index) => `        ${namespaceClauseText(clause)}${index === clauses.length - 1 ? '' : ','}`)
   return [
     `declare namespace ${name} {`,
     '    export {',
@@ -2456,6 +2558,7 @@ type EntryBuild = {
   readonly declarationFile: string
   readonly blocks: Map<string, ReadonlyArray<ReportSourceBlock>>
   readonly importMap: Map<string, ReportSourceImport>
+  readonly usedNames: Set<string>
 }
 
 const importKeyOf = (entry: ReportSourceImport): string =>
@@ -2534,6 +2637,7 @@ const renderDefaultLocal = (build: EntryBuild, name: string, resolved: LocalReso
     exportName: localName,
     suppressExport: true,
   })
+  if (rendered.length === 0) return
   rendered.forEach((result) => addImports(build, result.imports))
   const text = rendered.map((result) => result.text).join('\n')
   recordRenderedBlock(build, name, [{ name, text: `${text}\nexport default ${localName};` }])
@@ -2557,42 +2661,72 @@ const renderExternalSymbol = (build: EntryBuild, name: string, resolved: Externa
   addImports(build, [externalImportOfSymbol(name, resolved)])
 }
 
-const recordNamespaceMember = (
+const freeSuffixNameOf = (usedNames: ReadonlySet<string>, preferred: string, suffix: number): string => {
+  const candidate = `${preferred}_${suffix}`
+  return usedNames.has(candidate) ? freeSuffixNameOf(usedNames, preferred, suffix + 1) : candidate
+}
+
+const uniqueEmitNameOf = (build: EntryBuild, preferred: string): string => {
+  const emitted = build.usedNames.has(preferred) ? freeSuffixNameOf(build.usedNames, preferred, 2) : preferred
+  build.usedNames.add(emitted)
+  return emitted
+}
+
+const renderLocalNamespaceMember = (
   build: EntryBuild,
-  member: string,
-  rendered: ReadonlyArray<ReportSourceBlock>,
+  emitted: string,
+  resolvedMember: LocalResolvedSymbol,
 ): boolean => {
+  const rendered = renderLocal(build, emitted, resolvedMember, true)
   if (rendered.length === 0) return false
-  build.blocks.set(member, rendered)
+  recordRenderedBlock(build, emitted, rendered)
   return true
 }
 
-const addNamespaceLocalMember = (
-  build: EntryBuild,
-  member: string,
-  resolvedMember: ResolvedSymbol,
-): boolean =>
-  resolvedMember.kind !== 'local'
-    ? false
-    : recordNamespaceMember(build, member, renderLocal(build, member, resolvedMember, true))
+const renderNamespaceMember = (build: EntryBuild, emitted: string, resolvedMember: ResolvedSymbol): boolean =>
+  Match.value(resolvedMember).pipe(
+    Match.when({ kind: 'local' }, (local) => renderLocalNamespaceMember(build, emitted, local)),
+    Match.when({ kind: 'external' }, (external) => {
+      renderExternalSymbol(build, emitted, external)
+      return true
+    }),
+    Match.when({ kind: 'namespace' }, (namespace) => {
+      renderNamespaceSymbol(build, emitted, namespace)
+      return true
+    }),
+    Match.exhaustive,
+  )
 
-const addNamespaceMember = (build: EntryBuild, target: string, member: string): boolean => {
-  if (build.blocks.has(member)) return false
-  return Option.match(exportedSymbol(build.context.graph, target, member), {
-    onNone: () => false,
-    onSome: (resolvedMember) => addNamespaceLocalMember(build, member, resolvedMember),
+const addNamespaceMember = (
+  build: EntryBuild,
+  target: string,
+  member: string,
+): NamespaceExportClause | undefined =>
+  Option.match(exportedSymbol(build.context.graph, target, member), {
+    onNone: () => undefined,
+    onSome: (resolvedMember) => {
+      const emitted = uniqueEmitNameOf(build, member)
+      if (renderNamespaceMember(build, emitted, resolvedMember)) return { emitted, exported: member }
+      build.usedNames.delete(emitted)
+      return undefined
+    },
+  })
+
+const namespaceMemberClausesOf = (
+  build: EntryBuild,
+  resolved: NamespaceResolvedSymbol,
+): ReadonlyArray<NamespaceExportClause> => {
+  const target = resolved.file
+  const memberNames = sourceOrderedExportNames(build.context.graph, target).filter((member) => member !== 'default')
+  return memberNames.flatMap((member) => {
+    const clause = addNamespaceMember(build, target, member)
+    return clause === undefined ? [] : [clause]
   })
 }
 
-const namespaceMemberNamesOf = (build: EntryBuild, resolved: NamespaceResolvedSymbol): ReadonlyArray<string> => {
-  const target = resolved.file
-  const memberNames = sourceOrderedExportNames(build.context.graph, target).filter((member) => member !== 'default')
-  return memberNames.filter((member) => addNamespaceMember(build, target, member))
-}
-
 const renderNamespaceSymbol = (build: EntryBuild, name: string, resolved: NamespaceResolvedSymbol): void => {
-  const visibleMembers = namespaceMemberNamesOf(build, resolved)
-  recordRenderedBlock(build, name, [{ name, text: namespaceImportBlock(name, visibleMembers) }])
+  const clauses = namespaceMemberClausesOf(build, resolved)
+  recordRenderedBlock(build, name, [{ name, text: namespaceImportBlock(name, clauses) }])
 }
 
 const renderResolvedSymbol = (build: EntryBuild, name: string, resolved: ResolvedSymbol): void =>
@@ -2646,13 +2780,14 @@ const sourceEntryContents = (
   context: RenderContext,
   declarationFile: string,
 ): { readonly blocks: ReadonlyMap<string, ReadonlyArray<ReportSourceBlock>>; readonly imports: ReadonlyArray<ReportSourceImport> } => {
+  const entryExports = exportedNames(context.graph, declarationFile)
   const build: EntryBuild = {
     context,
     declarationFile,
     blocks: new Map(),
     importMap: new Map(),
+    usedNames: new Set(entryExports),
   }
-  const entryExports = exportedNames(context.graph, declarationFile)
   sortedEntryExports(entryExports).forEach((name) => processEntryExport(build, name))
   addForgottenExportsWhenEnabled(build, entryExports)
   return { blocks: build.blocks, imports: [...build.importMap.values()] }
