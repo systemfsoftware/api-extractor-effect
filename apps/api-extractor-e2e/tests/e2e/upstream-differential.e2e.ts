@@ -426,6 +426,19 @@ export declare function g<T>(x: T): T;
 export declare function f({ value }: { value?: number }, ...valueRest: number[]): void;
 `
 
+const PREAPPROVED_DECLARATION = `/** @internal @preapproved */
+export declare class InternalBox {}
+
+/** @internal @preapproved */
+export declare namespace PreapprovedNs {
+  /** @internal */
+  let x: string;
+}
+
+/** @public @preapproved */
+export declare class PublicNotPreapproved {}
+`
+
 const edgeRollupFactsOf = (rollup: string) => ({
   typeT: rollup.includes('type T = string'),
   functionF: rollup.includes('function f('),
@@ -729,6 +742,23 @@ Feature('Extracting the API surface of a package')
           ])),
         When('the extractor writes the report, doc model and metadata')('outputs', (scope) => outputsOf(scope.root)),
         Then('the renamed namespace members, cross-references, deduplicated symbols and variables match the reference report')((scope, expect) =>
+          expect({
+            upstreamSucceeded: scope.outputs.upstreamSucceeded,
+            reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
+          }).toEqual({
+            upstreamSucceeded: true,
+            reportMatches: true,
+          })),
+      ),
+    )
+
+    scenario(
+      'preapproved declarations follow the reference release-tag and type rules',
+      Gherkin.Do.pipe(
+        Given('a package with supported and unsupported @preapproved declarations')('root', () =>
+          fixture('upstream-preapproved-', PREAPPROVED_DECLARATION)),
+        When('the extractor writes the report, doc model and metadata')('outputs', (scope) => outputsOf(scope.root)),
+        Then('the preapproved declarations and their namespace members match the reference report')((scope, expect) =>
           expect({
             upstreamSucceeded: scope.outputs.upstreamSucceeded,
             reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
