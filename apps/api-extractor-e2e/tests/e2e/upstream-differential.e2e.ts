@@ -193,6 +193,16 @@ const upstreamExtract = (root: string, localBuild: boolean, messageCallback: (me
     }),
   )
 
+const upstreamExtractOrDie = (
+  root: string,
+  messageCallback: (message: { readonly messageId: string; readonly logLevel: string }) => void = () => undefined,
+) =>
+  Effect.filterOrElse(
+    upstreamExtract(root, true, messageCallback),
+    (result) => result.succeeded,
+    () => Effect.die(new Error('the reference extractor failed')),
+  )
+
 const oursFiles = (root: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
@@ -313,7 +323,7 @@ const variantReportFactsOf = (root: string) =>
       yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.public.api.md')),
       new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')),
     )
-    yield* upstreamExtract(root, true)
+    yield* upstreamExtractOrDie(root)
     const upstream = facts(
       yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.public.api.md')),
       new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')),
@@ -340,7 +350,7 @@ const rollupFactsOf = (root: string) =>
     const { read } = yield* oursFiles(root)
     yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const ours = yield* read('fixture-public.d.ts')
-    yield* upstreamExtract(root, true)
+    yield* upstreamExtractOrDie(root)
     const upstream = yield* read('fixture-public.d.ts')
     const facts = (rollup: string) => ({
       keptA: rollup.includes('keptA'),
@@ -518,7 +528,7 @@ const trimmedRollupFactsOf = (root: string) =>
     const oursTexts = yield* readAll()
     yield* rollupsCompile(root)
     const ours = facts(oursTexts)
-    yield* upstreamExtract(root, true)
+    yield* upstreamExtractOrDie(root)
     const upstreamTexts = yield* readAll()
     yield* rollupsCompile(root)
     const upstream = facts(upstreamTexts)
@@ -609,7 +619,7 @@ const messageIdsOf = (root: string) =>
     const ours = yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const oursReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
     const upstreamIds: string[] = []
-    yield* upstreamExtract(root, true, (message) => void upstreamIds.push(message.messageId))
+    yield* upstreamExtractOrDie(root, (message) => void upstreamIds.push(message.messageId))
     const upstreamReport = yield* fileSystem.readFileString(path.join(root, 'out', 'fixture.api.md'))
     return {
       ours: idsOf([...stderrMessageIdsOf(ours.stderr), ...reportWarningIdsOf(oursReport)]),
@@ -664,7 +674,7 @@ const modelFactsOf = (root: string) =>
     const path = yield* Path.Path
     yield* cliMustSucceed({ args: ['run', '--local'], cwd: root })
     const ours = factsOf(new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')))
-    yield* upstreamExtract(root, true)
+    yield* upstreamExtractOrDie(root)
     const upstream = factsOf(new ApiModel().loadPackage(path.join(root, 'out', 'fixture.api.json')))
     return { ours, upstream }
   })
