@@ -325,14 +325,6 @@ const enumsIn = (declarations: ReadonlyArray<Declaration>): ReadonlyArray<TSEnum
       )),
   )
 
-const namespacesIn = (declarations: ReadonlyArray<Declaration>): ReadonlyArray<TSModuleDeclaration> =>
-  Arr.getSomes(
-    declarations.map((declaration) =>
-      Match.value(declaration.declared).pipe(
-        Match.when({ kind: 'namespace' }, (declared) => Option.some(declared.node)),
-        Match.orElse(() => Option.none()),
-      )),
-  )
 
 const typeAliasItem = (context: TypeContext, node: TSTypeAliasDeclaration, name: string, meta: ItemMeta): Effect.Effect<TypeAliasItem, UnsupportedDeclaration> =>
   Effect.gen(function* () {
@@ -538,21 +530,72 @@ const enumItemOf = (
       ),
   })
 
-const namespaceItemOf = (
+type NamespaceEntry = {
+  readonly node: TSModuleDeclaration
+  readonly path: ReadonlyArray<string>
+}
+
+const namespaceEntriesIn = (declarations: ReadonlyArray<Declaration>): ReadonlyArray<NamespaceEntry> =>
+  Arr.getSomes(
+    declarations.map((declaration) =>
+      Match.value(declaration.declared).pipe(
+        Match.when({ kind: 'namespace' }, (declared) =>
+          Option.some({ node: declared.node, path: declared.namespacePath ?? [declared.name] }),
+        ),
+        Match.orElse(() => Option.none()),
+      ),
+    ),
+  )
+
+const namespaceItemFrom = (
   context: TypeContext,
-  nodes: ReadonlyArray<TSModuleDeclaration>,
+  entries: ReadonlyArray<NamespaceEntry>,
   name: string,
   meta: ItemMeta,
-): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> =>
-  Arr.match(nodes, {
-    onEmpty: () => Effect.succeedNone,
-    onNonEmpty: (present) =>
-      Effect.asSome(
-        Effect.map(namespaceBodyItems(context, present.map((node) => node.body ?? null)), (items): ApiItem =>
-          Object.assign({}, meta, { kind: 'namespace' as const, name, items }),
-        ),
-      ),
+): Effect.Effect<ApiItem, UnsupportedDeclaration> =>
+  Effect.gen(function* () {
+    const directBodies = entries.filter((entry) => entry.path.length === 1).map((entry) => entry.node.body ?? null)
+    const nestedGroups = Arr.reduce(
+      entries.filter((entry) => entry.path.length > 1),
+      HashMap.empty<string, ReadonlyArray<NamespaceEntry>>(),
+      (groups, entry) => {
+        const segment = entry.path[1]
+        if (segment === undefined) return groups
+        const stripped: NamespaceEntry = { node: entry.node, path: entry.path.slice(1) }
+        const previous = HashMap.get(groups, segment)
+        const next = Option.match(previous, {
+          onNone: () => [stripped],
+          onSome: (group) => [...group, stripped],
+        })
+        return HashMap.set(groups, segment, next)
+      },
+    )
+    const byNestedGroupName: Order.Order<readonly [string, ReadonlyArray<NamespaceEntry>]> = Order.mapInput(
+      Order.String,
+      ([groupName]) => groupName,
+    )
+    const directItems = yield* namespaceBodyItems(context, directBodies)
+    const nestedItems: ReadonlyArray<ApiItem> = yield* Effect.forEach(
+      Arr.sort(HashMap.toEntries(nestedGroups), byNestedGroupName),
+      (pair): Effect.Effect<ApiItem, UnsupportedDeclaration> => {
+        const [nestedName, nestedEntries] = pair
+        return namespaceItemFrom(context, nestedEntries, nestedName, { releaseTag: meta.releaseTag })
+      },
+    )
+    const byItemName: Order.Order<ApiItem> = Order.mapInput(Order.String, (item) => item.name)
+    const items = Arr.sort([...directItems, ...nestedItems], byItemName)
+    return Object.assign({}, meta, { kind: 'namespace' as const, name, items })
   })
+
+const namespaceItemOf = (
+  context: TypeContext,
+  declarations: ReadonlyArray<Declaration>,
+  name: string,
+  meta: ItemMeta,
+): Effect.Effect<Option.Option<ApiItem>, UnsupportedDeclaration> => {
+  const entries = namespaceEntriesIn(declarations)
+  return entries.length === 0 ? Effect.succeedNone : Effect.asSome(namespaceItemFrom(context, entries, name, meta))
+}
 
 const byGroupName: Order.Order<readonly [string, ReadonlyArray<Declaration>]> = Order.mapInput(Order.String, ([name]) => name)
 
@@ -588,10 +631,18 @@ const statementDeclarations = (
   statement: Directive | Statement,
 ): Effect.Effect<ReadonlyArray<Declaration>, UnsupportedDeclaration> =>
   Match.value(statement).pipe(
-    Match.when({ type: 'ExportNamedDeclaration' }, (declaration) =>
-      Option.match(Option.fromNullishOr(declaration.declaration), {
+    Match.when({ type: 'ExportNamedDeclaration' }, (exported) =>
+      Option.match(Option.fromNullishOr(exported.declaration), {
         onNone: () => Effect.succeed<ReadonlyArray<Declaration>>([]),
-        onSome: (inner) => statementDeclarations(context, inner),
+        onSome: (inner) =>
+          Match.value(inner).pipe(
+            Match.when({ type: 'TSImportEqualsDeclaration' }, () => refuse(context.file, '`import =`')),
+            Match.orElse((node) =>
+              Effect.map(declaredOf(node, context.file), (declared) =>
+                declared.map((item) => declaredEntry(item, exported.start)),
+              ),
+            ),
+          ),
       })),
     Match.when({ type: 'TSImportEqualsDeclaration' }, () => refuse(context.file, '`import =`')),
     Match.orElse((node) => Effect.map(declaredOf(node, context.file), (declared) => declared.map((item) => declaredEntry(item, node.start)))),
@@ -614,7 +665,7 @@ const itemsOfDeclarations = (context: TypeContext, declarations: ReadonlyArray<D
       typeAliasItemOf(context, typeAliasesIn(declarations), name, metaAmong(context, declarations, 'typeAlias')),
       variableItemOf(context, variablesIn(declarations), name, metaAmong(context, declarations, 'variable')),
       enumItemOf(context, enumsIn(declarations), name, metaAmong(context, declarations, 'enum')),
-      namespaceItemOf(context, namespacesIn(declarations), name, metaAmong(context, declarations, 'namespace')),
+      namespaceItemOf(context, declarations, name, metaAmong(context, declarations, 'namespace')),
     ]),
     Arr.getSomes,
   )

@@ -16,6 +16,7 @@ import {
   type TSInterfaceDeclaration,
   type TSModuleBlock,
   type TSModuleDeclaration,
+  type TSQualifiedName,
   type TSTypeAliasDeclaration,
   type VariableDeclaration,
   type VariableDeclarator,
@@ -279,13 +280,19 @@ export const closeDeclarations = <E, R>(request: ClosureRequest<E, R>): Effect.E
   )
 
 export type Declared =
-  | { readonly kind: 'variable'; readonly constant: boolean; readonly node: VariableDeclarator; readonly name: string }
+  | {
+      readonly kind: 'variable'
+      readonly constant: boolean
+      readonly node: VariableDeclarator
+      readonly name: string
+      readonly firstDeclaratorStart?: number
+    }
   | { readonly kind: 'function'; readonly node: FunctionNode; readonly name: string }
   | { readonly kind: 'class'; readonly node: Class; readonly name: string }
   | { readonly kind: 'interface'; readonly node: TSInterfaceDeclaration; readonly name: string }
   | { readonly kind: 'typeAlias'; readonly node: TSTypeAliasDeclaration; readonly name: string }
   | { readonly kind: 'enum'; readonly node: TSEnumDeclaration; readonly name: string }
-  | { readonly kind: 'namespace'; readonly node: TSModuleDeclaration; readonly name: string }
+  | { readonly kind: 'namespace'; readonly node: TSModuleDeclaration; readonly name: string; readonly namespacePath?: ReadonlyArray<string> }
 
 export type Declaration = {
   readonly declared: Declared
@@ -316,9 +323,22 @@ const declaredItems = (declared: ReadonlyArray<Declared>): ClassifiedDeclaration
 
 const refusedDeclaration = (construct: string): ClassifiedDeclaration => ({ kind: 'refused', construct })
 
+const constantOfVariable = (node: VariableDeclaration): boolean => node.kind === 'const'
+
+const firstDeclaratorStartOf = (node: VariableDeclaration, declarator: VariableDeclarator): number => {
+  const first = node.declarations[0]
+  return first === undefined ? declarator.start : first.start
+}
+
 const declaredVariableOf = (node: VariableDeclaration) => (declarator: VariableDeclarator): Option.Option<Declared> =>
   declarator.id.type === 'Identifier'
-    ? Option.some({ kind: 'variable', constant: node.kind === 'const', node: declarator, name: declarator.id.name })
+    ? Option.some({
+        kind: 'variable',
+        constant: constantOfVariable(node),
+        node: declarator,
+        name: declarator.id.name,
+        firstDeclaratorStart: firstDeclaratorStartOf(node, declarator),
+      })
     : Option.none()
 
 const classifiedVariable = (node: VariableDeclaration): ClassifiedDeclaration => {
@@ -326,11 +346,36 @@ const classifiedVariable = (node: VariableDeclaration): ClassifiedDeclaration =>
   return declared.length === node.declarations.length ? declaredItems(declared) : refusedDeclaration('a destructuring variable declaration')
 }
 
+type NamespaceId = TSModuleDeclaration['id'] | TSQualifiedName['left'] | TSQualifiedName['right']
+
+const joinNamespacePaths = (
+  left: ReadonlyArray<string> | undefined,
+  right: ReadonlyArray<string> | undefined,
+): ReadonlyArray<string> | undefined =>
+  Option.match(Option.all([Option.fromNullishOr(left), Option.fromNullishOr(right)]), {
+    onNone: () => undefined,
+    onSome: ([leftPath, rightPath]) => [...leftPath, ...rightPath],
+  })
+
+const namespacePathOf = (id: NamespaceId): ReadonlyArray<string> | undefined =>
+  Match.value(id).pipe(
+    Match.when({ type: 'Identifier' }, (identifier) => [identifier.name]),
+    Match.when({ type: 'TSQualifiedName' }, (qualified) =>
+      joinNamespacePaths(namespacePathOf(qualified.left), namespacePathOf(qualified.right))),
+    Match.orElse(() => undefined),
+  )
+
+const namespaceDeclarationOf = (module: TSModuleDeclaration, path: ReadonlyArray<string> | undefined): ClassifiedDeclaration =>
+  Match.value(path).pipe(
+    Match.when(undefined, () => refusedDeclaration('a dotted namespace declaration')),
+    Match.when((present) => present[0] === undefined, () => refusedDeclaration('a dotted namespace declaration')),
+    Match.orElse((present) => declaredItems([{ kind: 'namespace', node: module, name: present[0] ?? '', namespacePath: present }])),
+  )
+
 const classifiedNamespace = (module: TSModuleDeclaration): ClassifiedDeclaration =>
   Match.value(module.id).pipe(
-    Match.when({ type: 'Identifier' }, (id) => declaredItems([{ kind: 'namespace', node: module, name: id.name }])),
-    Match.when({ type: 'Literal' }, (id) => refusedDeclaration(`\`declare module "${id.value}"\``)),
-    Match.orElse(() => refusedDeclaration('a dotted namespace declaration')),
+    Match.when({ type: 'Literal' }, () => declaredItems([])),
+    Match.orElse((id) => namespaceDeclarationOf(module, namespacePathOf(id))),
   )
 
 const classifyDeclaration = (node: DeclarableNode): ClassifiedDeclaration =>
@@ -342,7 +387,7 @@ const classifyDeclaration = (node: DeclarableNode): ClassifiedDeclaration =>
     Match.when({ type: 'TSInterfaceDeclaration' }, (iface: TSInterfaceDeclaration) => declaredItems([{ kind: 'interface', node: iface, name: iface.id.name }])),
     Match.when({ type: 'TSTypeAliasDeclaration' }, (alias: TSTypeAliasDeclaration) => declaredItems([{ kind: 'typeAlias', node: alias, name: alias.id.name }])),
     Match.when({ type: 'TSEnumDeclaration' }, (enumeration: TSEnumDeclaration) => declaredItems([{ kind: 'enum', node: enumeration, name: enumeration.id.name }])),
-    Match.when({ type: 'TSModuleDeclaration', global: true }, () => refusedDeclaration('`declare global`')),
+    Match.when({ type: 'TSModuleDeclaration', global: true }, () => declaredItems([])),
     Match.when({ type: 'TSModuleDeclaration', global: false }, (module: TSModuleDeclaration) => classifiedNamespace(module)),
     Match.orElse(() => declaredItems([])),
   )
@@ -386,6 +431,8 @@ export const namespaceSpacesOf = (bodies: ReadonlyArray<TSModuleBlock | null>): 
 export type ImportBinding = {
   readonly specifier: string
   readonly imported: string
+  readonly kind?: 'named' | 'default' | 'namespace'
+  readonly typeOnly?: boolean
 }
 
 export type ExportBinding =
@@ -458,9 +505,29 @@ const importedNameOf = (specifier: ImportDeclarationSpecifier): string =>
     }),
   )
 
+const importKindOf = (specifier: ImportDeclarationSpecifier): 'named' | 'default' | 'namespace' =>
+  Match.value(specifier.type).pipe(
+    Match.when('ImportDefaultSpecifier', (): 'default' => 'default'),
+    Match.when('ImportNamespaceSpecifier', (): 'namespace' => 'namespace'),
+    Match.orElse((): 'named' => 'named'),
+  )
+
+const specifierTypeOnlyOf = (specifier: ImportDeclarationSpecifier): boolean =>
+  'importKind' in specifier && specifier.importKind === 'type'
+
+const importTypeOnlyOf = (statement: ImportDeclaration, specifier: ImportDeclarationSpecifier): boolean =>
+  statement.importKind === 'type' || specifierTypeOnlyOf(specifier)
+
+const importBindingOf = (statement: ImportDeclaration) => (specifier: ImportDeclarationSpecifier): ImportBinding => ({
+  specifier: statement.source.value,
+  imported: importedNameOf(specifier),
+  kind: importKindOf(specifier),
+  typeOnly: importTypeOnlyOf(statement, specifier),
+})
+
 const importParts = (statement: ImportDeclaration): ScopeParts => ({
   ...EMPTY_PARTS,
-  imports: statement.specifiers.map((specifier) => [specifier.local.name, { specifier: statement.source.value, imported: importedNameOf(specifier) }] as const),
+  imports: statement.specifiers.map((specifier) => [specifier.local.name, importBindingOf(statement)(specifier)] as const),
 })
 
 const exportBindingOf = (statement: ExportNamedDeclaration, local: string): ExportBinding =>

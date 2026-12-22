@@ -1,4 +1,5 @@
-import { Array as Arr, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from 'effect'
+import { TSDocTagDefinition } from '@microsoft/tsdoc'
+import { Array as Arr, Effect, FileSystem, Layer, Match, Option, Path, Predicate, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { CompilerOverride, PackageSource, SourceEntryPoint } from '../front-end/declarations.schema.js'
 import { type ManifestRejected, NoSourceEntry } from '../front-end/front-end-error.schema.js'
@@ -218,6 +219,46 @@ const reportEnabledRead = (section: ReportSection): boolean | undefined => secti
 const reportForgottenRead = (section: ReportSection): boolean | undefined => section.includeForgottenExports
 
 const reportVariantsRead = (section: ReportSection): ReadonlyArray<ReportVariantKind> | undefined => section.reportVariants
+
+const RELEASE_TAG_NAMES: ReadonlySet<string> = new Set(['@public', '@alpha', '@beta', '@internal'])
+
+const releaseTagNameErrorOf = (tag: string): ReadonlyArray<string> =>
+  RELEASE_TAG_NAMES.has(tag)
+    ? [`${tag}: Release tags are always included in API reports and must not be specified`]
+    : []
+
+const isErrorValue = (value: unknown): value is Error => value instanceof Error
+
+const tagNameErrorOf = (tag: string): ReadonlyArray<string> => {
+  try {
+    TSDocTagDefinition.validateTSDocTagName(tag)
+    return []
+  } catch (error) {
+    const message = Match.value(error).pipe(
+      Match.when(isErrorValue, (cause) => cause.message),
+      Match.orElse(() => 'Invalid tag name'),
+    )
+    return [`${tag}: ${message}`]
+  }
+}
+
+const tagErrorsOf = (tag: string): ReadonlyArray<string> => [...releaseTagNameErrorOf(tag), ...tagNameErrorOf(tag)]
+
+const tagsToReportErrors = (tags: Readonly<Record<string, boolean>>): ReadonlyArray<string> =>
+  Object.keys(tags).flatMap(tagErrorsOf)
+
+const validateReportTags = (configFile: string, file: ApiExtractorFile): Effect.Effect<void, ConfigRejected> => {
+  const tags = Option.flatMap(Option.fromNullishOr(file.apiReport), (present) => Option.fromNullishOr(present.tagsToReport))
+  return Option.match(tags, {
+    onNone: () => Effect.void,
+    onSome: (present) => {
+      const errors = tagsToReportErrors(present)
+      if (errors.length === 0) return Effect.void
+      const message = [`"tagsToReport" contained one or more invalid tags:`, ...errors.map((error) => `\t- ${error}`)].join('\n')
+      return Effect.fail(rejected(configFile, message))
+    },
+  })
+}
 
 const reportTagsOf = (section: Option.Option<ReportSection>): ReadonlyArray<string> =>
   Option.match(Option.flatMap(section, (present) => Option.fromNullishOr(present.tagsToReport)), {
@@ -577,6 +618,7 @@ const loadOrDefaults = (path: Path.Path) => (configFile: string, configured: boo
 const loadFile = (path: Path.Path) => (json: JsonObject, configFile: string, configFolder: string): Effect.Effect<ExtractionSpec, LoadError, Platform> =>
   Effect.gen(function* () {
     const file = yield* decodeConfig(configFile, json)
+    yield* validateReportTags(configFile, file)
     const projectFolder = yield* projectFolderOf(path)(projectFolderSettingOf(file), configFile, configFolder)
     const packageFolder = yield* packageFolderOf(path)(projectFolder)
     const { name, version, manifest } = yield* manifestOf(packageFolder)

@@ -7,12 +7,23 @@ export type ReportVariant = 'alpha' | 'beta' | 'complete' | 'public'
 
 export type ReportWarning = { readonly item: string; readonly text: string; readonly unassociated?: boolean; readonly location?: string }
 
+export type SourceReportImport = {
+  readonly local: string
+  readonly imported: string
+  readonly module: string
+  readonly kind: 'named' | 'default' | 'namespace'
+  readonly typeOnly: boolean
+}
+
 export type ApiReportRequest = {
   readonly model: ApiModel
   readonly variant: ReportVariant
   readonly tagsToReport?: { readonly [tag: string]: boolean }
   readonly includeForgottenExports?: boolean
   readonly warnings?: ReadonlyArray<ReportWarning>
+  readonly sourceBlocks?: ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<{ readonly name: string; readonly text: string }>>>
+  readonly sourceImports?: ReadonlyArray<SourceReportImport>
+  readonly packageDocumentation?: boolean
 }
 
 const PUBLIC_RANK = 3
@@ -338,55 +349,119 @@ const localLinesOf = (alias: { readonly name: string; readonly typeParameters: R
   `declare type ${alias.name}${typeParametersOf(alias.typeParameters)} = ${typeText(alias.type)};`,
 ]
 
+const sourceBlocksOfEntry = (request: ApiReportRequest, entry: EntryPoint) => request.sourceBlocks?.get(entry.path)
+
+const forgottenLinesShown = (request: ApiReportRequest, entry: EntryPoint): boolean =>
+  request.includeForgottenExports === true && sourceBlocksOfEntry(request, entry) === undefined
+
 const forgottenLinesOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<string> =>
-  request.includeForgottenExports === true ? entry.locals.flatMap((alias) => [...localLinesOf(alias), '']) : []
+  forgottenLinesShown(request, entry) ? entry.locals.flatMap((alias) => [...localLinesOf(alias), '']) : []
 
 const warningBlockOf = (request: ApiReportRequest) => (qualifiedName: string): ReadonlyArray<string> => {
   const warnings = warningLinesFor(request)(qualifiedName)
   return warnings.length === 0 ? [] : [...warnings, '//']
 }
 
-const itemLinesBlockOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> => {
+const functionItemLinesOf = (request: ApiReportRequest) => (item: Extract<ApiItem, { readonly kind: 'function' }>): ReadonlyArray<string> => {
   const warnings = warningBlockOf(request)(item.name)
-  if (item.kind === 'function') {
-    return item.signatures.flatMap((signature, index) => [
-      ...(index === 0 ? warnings : []),
-      ...tagFooterOf(request, item),
-      `export function ${signatureOf(signature, item.name)};`,
-      '',
-    ])
-  }
-  return [...warnings, ...tagFooterOf(request, item), ...itemLinesOf(request)(item.name)(item), '']
+  return item.signatures.flatMap((signature, index) => [
+    ...(index === 0 ? warnings : []),
+    ...tagFooterOf(request, item),
+    `export function ${signatureOf(signature, item.name)};`,
+    '',
+  ])
 }
+
+const itemLinesBlockOf = (request: ApiReportRequest) => (item: ApiItem): ReadonlyArray<string> =>
+  item.kind === 'function'
+    ? functionItemLinesOf(request)(item)
+    : [...warningBlockOf(request)(item.name), ...tagFooterOf(request, item), ...itemLinesOf(request)(item.name)(item), '']
 
 const PACKAGE_DOCUMENTATION_FOOTER = '// (No @packageDocumentation comment for this package)'
 
 type ReportEntry =
   | { readonly kind: 'item'; readonly name: string; readonly item: ApiItem }
   | { readonly kind: 'reExport'; readonly name: string; readonly reExport: NonNullable<EntryPoint['reExports']>[number] }
+  | { readonly kind: 'source'; readonly name: string }
 
 const reExportClauseOf = (reExport: NonNullable<EntryPoint['reExports']>[number]): string =>
   reExport.imported === reExport.name ? reExport.name : `${reExport.imported} as ${reExport.name}`
 
-const reportEntryLinesOf = (request: ApiReportRequest) => (entry: ReportEntry): ReadonlyArray<string> =>
+const sourceBlocksForEntry = (request: ApiReportRequest, entryPath: string) => request.sourceBlocks?.get(entryPath)
+
+const sourceBlocksForExtraEntry = (request: ApiReportRequest, entry: EntryPoint) => request.sourceBlocks?.get(entry.path)
+
+const sourceBlockOf = (request: ApiReportRequest, entryPath: string, name: string) => sourceBlocksForEntry(request, entryPath)?.get(name)
+
+const reportEntryFallbackOf = (request: ApiReportRequest) => (entry: ReportEntry): ReadonlyArray<string> =>
   Match.value(entry).pipe(
     Match.when({ kind: 'item' }, (present) => itemLinesBlockOf(request)(present.item)),
     Match.when({ kind: 'reExport' }, (present) => [`export { ${reExportClauseOf(present.reExport)} };`, '']),
+    Match.when({ kind: 'source' }, () => []),
     Match.exhaustive,
   )
 
-const bodyOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<string> => [
-  ...sortByName<ReportEntry>([
-    ...entry.items.filter(visibleUnder(request)).map((item): ReportEntry => ({ kind: 'item', name: item.name, item })),
-    ...(entry.reExports ?? []).map((reExport): ReportEntry => ({ kind: 'reExport', name: reExport.name, reExport })),
-  ]).flatMap(reportEntryLinesOf(request)),
-  ...forgottenLinesOf(request)(entry),
-  PACKAGE_DOCUMENTATION_FOOTER,
-  '',
+const sourceExtraEntriesOf = (request: ApiReportRequest) => (entry: EntryPoint, existing: ReadonlySet<string>): ReadonlyArray<ReportEntry> => {
+  const blocks = sourceBlocksForExtraEntry(request, entry)
+  return blocks === undefined
+    ? []
+    : [...blocks.keys()].filter((name) => !existing.has(name)).map((name): ReportEntry => ({ kind: 'source', name }))
+}
+
+const packageDocumentationLinesOf = (request: ApiReportRequest): ReadonlyArray<string> =>
+  request.packageDocumentation === true ? [] : [PACKAGE_DOCUMENTATION_FOOTER, '']
+
+const entryReExportsOf = (entry: EntryPoint) => entry.reExports ?? []
+
+const entryReportEntriesOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<ReportEntry> => [
+  ...entry.items.filter(visibleUnder(request)).map((item): ReportEntry => ({ kind: 'item', name: item.name, item })),
+  ...entryReExportsOf(entry).map((reExport): ReportEntry => ({ kind: 'reExport', name: reExport.name, reExport })),
 ]
 
+const sourceLinesOf = (
+  emittedSourceNames: Set<string>,
+) => (reportEntry: ReportEntry, source: ReadonlyArray<{ readonly text: string }>): ReadonlyArray<string> =>
+  emittedSourceNames.has(reportEntry.name) ? [] : emitSourceLines(emittedSourceNames)(reportEntry.name, source)
 
-type ExternalImport = { readonly local: string; readonly imported: string; readonly module: string }
+const sourceEntryLinesOf = (
+  request: ApiReportRequest,
+  entryPath: string,
+  emittedSourceNames: Set<string>,
+) => (reportEntry: ReportEntry): ReadonlyArray<string> =>
+  Option.match(Option.fromNullishOr(sourceBlockOf(request, entryPath, reportEntry.name)), {
+    onNone: () => reportEntryFallbackOf(request)(reportEntry),
+    onSome: (source) => sourceLinesOf(emittedSourceNames)(reportEntry, source),
+  })
+
+const emitSourceLines = (
+  emittedSourceNames: Set<string>,
+) => (name: string, source: ReadonlyArray<{ readonly text: string }>): ReadonlyArray<string> => {
+  emittedSourceNames.add(name)
+  return source.flatMap((block) => [block.text, ''])
+}
+
+const bodyOf = (request: ApiReportRequest) => (entry: EntryPoint): ReadonlyArray<string> => {
+  const entries = entryReportEntriesOf(request)(entry)
+  const existing = new Set(entries.map((item) => item.name))
+  const emittedSourceNames = new Set<string>()
+  const lines = sortByName<ReportEntry>([...entries, ...sourceExtraEntriesOf(request)(entry, existing)]).flatMap(
+    sourceEntryLinesOf(request, entry.path, emittedSourceNames),
+  )
+  return [
+    ...lines,
+    ...forgottenLinesOf(request)(entry),
+    ...packageDocumentationLinesOf(request),
+  ]
+}
+
+
+type ExternalImport = {
+  readonly local: string
+  readonly imported: string
+  readonly module: string
+  readonly kind?: 'named' | 'default' | 'namespace'
+  readonly typeOnly?: boolean
+}
 
 const localBindingOf = (name: string): string => name.split('.')[0] ?? name
 
@@ -479,15 +554,27 @@ const entryImportsOf = (request: ApiReportRequest) => (entry: EntryPoint): Reado
 const namedImportClauseOf = (reference: ExternalImport): string =>
   reference.imported === reference.local ? `{ ${reference.imported} }` : `{ ${reference.imported} as ${reference.local} }`
 
-const importClauseOf = (reference: ExternalImport): string =>
+const undefinedKindImportClauseOf = (reference: ExternalImport): string =>
   reference.imported === '*' ? `* as ${reference.local}` : namedImportClauseOf(reference)
+
+const importClauseOf = (reference: ExternalImport): string =>
+  Match.value(reference.kind).pipe(
+    Match.when('namespace', () => `* as ${reference.local}`),
+    Match.when('default', () => reference.local),
+    Match.when(undefined, () => undefinedKindImportClauseOf(reference)),
+    Match.orElse(() => namedImportClauseOf(reference)),
+  )
+
+const importReferencesOf = (request: ApiReportRequest): ReadonlyArray<ExternalImport> =>
+  request.sourceImports === undefined
+    ? request.model.entryPoints.flatMap(entryImportsOf(request))
+    : request.sourceImports
 
 const importsOf = (request: ApiReportRequest): ReadonlyArray<string> =>
   Arr.sort(
     Array.from(
       new Map(
-        request.model.entryPoints
-          .flatMap(entryImportsOf(request))
+        importReferencesOf(request)
           .map((reference) => [`${reference.module}\u0000${reference.local}\u0000${reference.imported}`, reference] as const),
       ).values(),
     ),
@@ -496,7 +583,7 @@ const importsOf = (request: ApiReportRequest): ReadonlyArray<string> =>
       Order.mapInput(Order.String, (reference: ExternalImport) => reference.module),
       Order.mapInput(Order.String, (reference: ExternalImport) => reference.imported),
     ]),
-  ).map((reference) => `import ${importClauseOf(reference)} from '${reference.module}';`)
+  ).map((reference) => `${reference.typeOnly === true ? 'import type' : 'import'} ${importClauseOf(reference)} from '${reference.module}';`)
 
 const headerOf = (request: ApiReportRequest): ReadonlyArray<string> => [
   `## ${CAPITALIZED[request.variant]}API Report File for "${request.model.package.name}"`,

@@ -1,7 +1,6 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
   "extends": "./base.json",
-  "projectFolder": "<lookup>",
   "mainEntryPointFilePath": "<projectFolder>/lib/mod.d.ts",
   "bundledPackages": [],
   "newlineKind": "lf",
@@ -20,7 +19,7 @@
     "reportTempFolder": "<projectFolder>/temp/",
     "includeForgottenExports": false,
     "tagsToReport": {
-      "@beta": true
+      "@example": true
     }
   },
   "docModel": {

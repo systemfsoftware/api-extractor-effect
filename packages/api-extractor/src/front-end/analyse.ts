@@ -5,7 +5,7 @@ import type { AnalysisMessage, CompilerMessage, CompilerMessageId } from './anal
 import { modelOfGraph } from './build-model.js'
 import { CompilerEmitter, type CompilerEmitterId, IsolatedEmitter, type IsolatedEmitterId } from './declaration-emitter.service.js'
 import type { DeclarationParserId } from './declaration-parser.service.js'
-import { declarationGraph } from './declaration-graph.js'
+import { declarationGraph, type DeclarationGraph } from './declaration-graph.js'
 import type { DeclarationTypeProbeId } from './declaration-type-probe.js'
 import type { Declarations, Diagnostic, PackageSource, Reported } from './declarations.schema.js'
 import type { CompilerRejected, CompilerUnavailable, NotIsolated, UnsupportedDeclaration } from './front-end-error.schema.js'
@@ -19,6 +19,7 @@ export type Analysis = {
   readonly model: ApiModel
   readonly messages: ReadonlyArray<AnalysisMessage>
   readonly declarations: Declarations
+  readonly graph: DeclarationGraph
 }
 
 type Routed = { readonly route: Route; readonly declarations: Declarations }
@@ -101,10 +102,13 @@ const routed = (source: PackageSource): Effect.Effect<Routed, CompilerRejected |
 
 export type AnalyseOptions = {
   readonly apiReport: boolean
+  readonly apiReportVariantCount?: number
   readonly dtsRollup?: boolean
+  readonly dtsRollupOutputCount?: number
   readonly mainEntryPointFilePath: string
   readonly tsdocConfiguration?: TSDocConfiguration
   readonly enumMemberOrder?: 'by-name' | 'preserve'
+  readonly includeForgottenExports?: boolean
 }
 
 const DEFAULT_ANALYSE_OPTIONS: AnalyseOptions = { apiReport: false, dtsRollup: false, mainEntryPointFilePath: '' }
@@ -119,8 +123,14 @@ export const analyseWith =
     const analysis: Analysis = {
       route,
       model: yield* modelOfGraph({ graph, producer: declarations.producer, package: declarations.package, tsdocConfiguration: options.tsdocConfiguration, enumMemberOrder: options.enumMemberOrder }),
-      messages: [...compilerMessagesOf(diagnostics), ...(yield* messagesOfGraphWith({ ...options, probeSource: source })(graph))],
+      messages: [
+        ...compilerMessagesOf(diagnostics),
+        ...(yield* messagesOfGraphWith({ ...options, probeSource: source })(graph)).filter(
+          (message) => !(options.includeForgottenExports === true && message.messageId === 'ae-forgotten-export'),
+        ),
+      ],
       declarations,
+      graph,
     }
     return analysis
   })

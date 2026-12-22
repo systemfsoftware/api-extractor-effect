@@ -62,28 +62,6 @@ Feature('Refusing declaration text the model cannot hold')
     )
 
     scenario(
-      'a global augmentation is refused naming the file and the construct',
-      Gherkin.Do.pipe(
-        Given('a declaration file augmenting the global scope')('declarations', () =>
-          Effect.succeed(declarations([['index.d.ts', 'declare global {\n  interface Window { extra: string }\n}\nexport declare type T = string\n']]))),
-        When('the model is built')('refusal', (scope) => Effect.flip(FrontEnd.buildModel(scope.declarations))),
-        Then('the refusal names the file and the global augmentation')((scope, expect) =>
-          expect(scope.refusal).toMatchObject({ _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: '`declare global`' })),
-      ),
-    )
-
-    scenario(
-      'a module augmentation is refused naming the file and the named module',
-      Gherkin.Do.pipe(
-        Given('a declaration file augmenting another module')('declarations', () =>
-          Effect.succeed(declarations([['index.d.ts', 'declare module "other" {\n  interface Thing { extra: string }\n}\nexport declare type T = string\n']]))),
-        When('the model is built')('refusal', (scope) => Effect.flip(FrontEnd.buildModel(scope.declarations))),
-        Then('the refusal names the file and the module')((scope, expect) =>
-          expect(scope.refusal).toMatchObject({ _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: '`declare module "other"`' })),
-      ),
-    )
-
-    scenario(
       'an export list naming a name with no declaration is refused naming the file and the export',
       Gherkin.Do.pipe(
         Given('an entry declaring `present` and exporting `{ present, Missing }`')('declarations', () =>
@@ -119,7 +97,7 @@ Feature('Refusing declaration text the model cannot hold')
     )
 
     scenario(
-      'an untyped constant, a non-literal initialiser, an import by assignment, an exported namespace name, an expression default export, a destructuring constant, a destructuring parameter, a dotted namespace declaration, an unparseable declaration body and a bare import type are each refused naming the file and the construct',
+      'an untyped constant, a non-literal initialiser, an import by assignment, an exported namespace name, an expression default export, a destructuring constant, an unparseable declaration body and a bare import type are each refused naming the file and the construct',
       Gherkin.Do.pipe(
         Given('a file declaring `declare const x;`')('noType', () =>
           Effect.succeed(declarations([['index.d.ts', 'declare const x;\n']]))),
@@ -133,10 +111,6 @@ Feature('Refusing declaration text the model cannot hold')
           Effect.succeed(declarations([['index.d.ts', 'export default 1 + 1\n']]))),
         Given('a file exporting a destructuring constant with `export declare const { a }: { a: string }`')('destructured', () =>
           Effect.succeed(declarations([['index.d.ts', 'export declare const { a }: { a: string }\n']]))),
-        Given('a file declaring a function with a destructuring parameter `{ a }: { a: string }`')('destructuringParam', () =>
-          Effect.succeed(declarations([['index.d.ts', 'export declare function f({ a }: { a: string }): void\n']]))),
-        Given('a file declaring a dotted namespace `A.B`')('dottedNamespace', () =>
-          Effect.succeed(declarations([['index.d.ts', 'export declare namespace A.B { const x: number }\n']]))),
         Given('a file whose declaration body is malformed `export declare const = ;`')('unparseable', () =>
           Effect.succeed(declarations([['index.d.ts', 'export declare const = ;\n']]))),
         Given("a file whose constant type is the bare `typeof import('./x.js')`")('bareImportType', () =>
@@ -154,8 +128,6 @@ Feature('Refusing declaration text the model cannot hold')
             namespaceName: Effect.flip(FrontEnd.buildModel(scope.namespaceName)),
             defaultExpression: Effect.flip(FrontEnd.buildModel(scope.defaultExpression)),
             destructured: Effect.flip(FrontEnd.buildModel(scope.destructured)),
-            destructuringParam: Effect.flip(FrontEnd.buildModel(scope.destructuringParam)),
-            dottedNamespace: Effect.flip(FrontEnd.buildModel(scope.dottedNamespace)),
             unparseable: Effect.flip(FrontEnd.buildModel(scope.unparseable)),
             bareImportType: Effect.flip(FrontEnd.buildModel(scope.bareImportType)),
           })),
@@ -167,8 +139,6 @@ Feature('Refusing declaration text the model cannot hold')
             namespaceName: { _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: '`export as namespace`' },
             defaultExpression: { _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: '`export default` of an expression' },
             destructured: { _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: 'a destructuring variable declaration' },
-            destructuringParam: { _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: 'a destructuring parameter' },
-            dottedNamespace: { _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: 'a dotted namespace declaration' },
             unparseable: { _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: expect.stringMatching(/^unparseable declaration text/) },
             bareImportType: { _tag: 'UnsupportedDeclaration', file: 'index.d.ts', construct: 'a bare import type' },
           })),

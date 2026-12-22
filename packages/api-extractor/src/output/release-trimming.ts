@@ -1,6 +1,6 @@
 import { Array as Arr, Match, Option, Predicate, Schema } from 'effect'
 import type { ApiItem, ApiModel } from '../model/api-model.schema.js'
-import type { Comment, Statement } from 'oxc-parser'
+import type { Comment, Statement, TSQualifiedName } from 'oxc-parser'
 
 export type RollupVariantName = 'alpha' | 'beta' | 'public'
 
@@ -25,6 +25,7 @@ export type TrimmingRequest = {
   readonly comments: ReadonlyArray<Comment>
   readonly tags: TagTree | ReadonlyMap<string, TrimTag>
   readonly variant: RollupVariantName
+  readonly omitTrimmingComments?: boolean
 }
 
 export type TrimmingResult = {
@@ -73,8 +74,20 @@ type TSModuleDeclarationLike = Extract<Statement, { readonly type: 'TSModuleDecl
 const identifierFieldName = (node: { readonly type: string; readonly name?: string }): Option.Option<string> =>
   node.type === 'Identifier' ? Option.fromNullishOr(node.name) : Option.none()
 
+type NamespaceId = TSModuleDeclarationLike['id'] | TSQualifiedName | TSQualifiedName['left'] | TSQualifiedName['right']
+
+const namespaceNameOf = (id: NamespaceId | undefined): ReadonlyArray<string> =>
+  Match.value(id).pipe(
+    Match.when({ type: 'Identifier' }, (identifier) => [identifier.name]),
+    Match.when({ type: 'TSQualifiedName' }, (qualified) => [
+      ...namespaceNameOf(qualified.left),
+      ...namespaceNameOf(qualified.right),
+    ]),
+    Match.orElse(() => []),
+  )
+
 const moduleNameOf = (declaration: TSModuleDeclarationLike | null): ReadonlyArray<string> =>
-  declaration === null ? [] : Option.toArray(identifierFieldName(declaration.id))
+  declaration === null ? [] : namespaceNameOf(declaration.id)
 
 const NAMED_READERS: ReadonlyArray<(statement: Statement) => ReadonlyArray<string>> = [
   (statement) => (statement.type === 'ClassDeclaration' ? idNameOf(statement.id) : []),
@@ -169,11 +182,14 @@ const statementExportedNames = (statement: Statement): ReadonlyArray<string> => 
 const commentsBefore = (request: TrimmingRequest) => (start: number): Option.Option<Comment> =>
   Arr.last(request.comments.filter((comment) => comment.end <= start && /^\s*$/.test(request.text.slice(comment.end, start))))
 
-const annotatedSliceOf = (request: TrimmingRequest) => (statement: Statement): string =>
+const leadingCommentTextOf = (request: TrimmingRequest) => (statement: Statement): string =>
   Option.getOrElse(
-    Option.map(commentsBefore(request)(statement.start), (comment) => `${request.text.slice(comment.start, comment.end)}\n${sliceOf(request.text)(statement)}`),
-    () => sliceOf(request.text)(statement),
+    Option.map(commentsBefore(request)(statement.start), (comment) => `${request.text.slice(comment.start, comment.end)}\n`),
+    () => '',
   )
+
+const annotatedSliceOf = (request: TrimmingRequest) => (statement: Statement): string =>
+  `${leadingCommentTextOf(request)(statement)}${sliceOf(request.text)(statement)}`
 
 const isJsonObject = Schema.is(Schema.JsonObject)
 
@@ -380,7 +396,7 @@ const moduleBracesText = (request: TrimmingRequest) => (path: ReadonlyArray<stri
     onNone: () => [annotatedSliceOf(request)(statement)],
     onSome: (braces) => {
       const body = scopeTextOf(request)([...path, ...moduleNameOf(module)], moduleBlockContent(module), declarations)
-      return [`${request.text.slice(statement.start, braces.open)}{\n${body}\n}`]
+      return [`${leadingCommentTextOf(request)(statement)}${request.text.slice(statement.start, braces.open)}{\n${body}\n}`]
     },
   })
 
@@ -417,11 +433,13 @@ const incompatibleWithin = (request: TrimmingRequest) => (path: ReadonlyArray<st
   statements.flatMap((statement) => (statementExportedNames(statement).length === 0 ? [] : incompatibleOfStatement(request)(path)(statement)))
 
 const excludedCommentsOf = (request: TrimmingRequest, retained: RetainedScope): ReadonlyArray<string> =>
-  Arr.dedupe(
-    request.statements
-      .flatMap(allDeclaredNamesOf)
-      .filter((name) => !retained.keptNames.has(name) && !visibleTag(request.variant)(tagAt(request.tags, [], name))),
-  ).map((name) => `/* Excluded from this release type: ${name} */`)
+  request.omitTrimmingComments === true
+    ? []
+    : Arr.dedupe(
+        request.statements
+          .flatMap(allDeclaredNamesOf)
+          .filter((name) => !retained.keptNames.has(name) && !visibleTag(request.variant)(tagAt(request.tags, [], name))),
+      ).map((name) => `/* Excluded from this release type: ${name} */`)
 
 export const trimBundle = (request: TrimmingRequest): TrimmingResult => {
   const retained = retainedInScope(request)([], request.statements, new Map())
