@@ -382,6 +382,28 @@ const EDGE_OTHER_DECLARATION = `export interface Thing {
 }
 `
 
+const NAMESPACE_COLLISION_DECLARATION = `export * as First from './first.js'
+export * as Second from './second.js'
+`
+
+const NAMESPACE_COLLISION_FIRST = `/** @public */
+export interface Shared {
+  a: string;
+}
+
+/** @public */
+export declare function work(x: number): string;
+`
+
+const NAMESPACE_COLLISION_SECOND = `/** @public */
+export interface Shared {
+  b: number;
+}
+
+/** @public */
+export declare function work(y: string): number;
+`
+
 const edgeRollupFactsOf = (rollup: string) => ({
   typeT: rollup.includes('type T = string'),
   functionF: rollup.includes('function f('),
@@ -671,6 +693,30 @@ Feature('Extracting the API surface of a package')
               deepBetaAbsent: true,
               augmentationAbsent: true,
             },
+          })),
+      ),
+    )
+
+    scenario(
+      'namespace re-exports with colliding member names match the reference outputs',
+      Gherkin.Do.pipe(
+        Given('two namespace re-exports sharing an interface name and a function name')('root', () =>
+          declarationsFixture('upstream-namespace-collision-', NAMESPACE_COLLISION_DECLARATION, [
+            ['first.d.ts', NAMESPACE_COLLISION_FIRST],
+            ['second.d.ts', NAMESPACE_COLLISION_SECOND],
+          ])),
+        When('the extractor writes the report, doc model and metadata')('outputs', (scope) => outputsOf(scope.root)),
+        Then('the renamed namespace members and their declarations match the reference')((scope, expect) =>
+          expect({
+            upstreamSucceeded: scope.outputs.upstreamSucceeded,
+            reportMatches: scope.outputs.oursReport === scope.outputs.upstreamReport,
+            docModel: scope.outputs.oursModel,
+            tsdocMetadata: scope.outputs.oursMetadata,
+          }).toEqual({
+            upstreamSucceeded: true,
+            reportMatches: true,
+            docModel: scope.outputs.upstreamModel,
+            tsdocMetadata: scope.outputs.upstreamMetadata,
           })),
       ),
     )
