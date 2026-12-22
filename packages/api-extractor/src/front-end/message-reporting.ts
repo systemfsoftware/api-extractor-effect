@@ -1,4 +1,4 @@
-import { Match, Option } from 'effect'
+import { Match, Option, Order } from 'effect'
 import type { AnalysisMessage, ExtractorMessage } from '../front-end/analysis-message.schema.js'
 import type { MessageReportingRule, MessageReportingTable } from '../input/api-extractor-file.schema.js'
 import type { MessageSettings } from '../input/extraction-input.service.js'
@@ -43,9 +43,7 @@ export const reportedMessages = (routing: MessageRouting) => (messages: Readonly
 
 const sourceFileOf = (message: AnalysisMessage): string => message.sourceFile ?? ''
 const lineOf = (message: AnalysisMessage): number => message.line ?? 0
-const compareText = (left: string, right: string): number => (left === right ? 0 : directionOf(left, right))
-
-const directionOf = (left: string, right: string): number => (left < right ? -1 : 1)
+const compareText = (left: string, right: string): number => Order.String(left, right)
 
 const firstNonZero = (values: ReadonlyArray<number>): number => values.find((value) => value !== 0) ?? 0
 

@@ -1,5 +1,9 @@
+// Derived from microsoft/rushstack: apps/api-extractor/src/generators/ApiModelGenerator.ts,
+// apps/api-extractor/src/generators/ExcerptBuilder.ts and
+// apps/api-extractor/src/generators/DeclarationReferenceGenerator.ts at commit
+// fa0eae45d388bf7cbe139007edbbec420b1cab7f.
 import type { TSDocConfiguration } from '@microsoft/tsdoc'
-import { HashMap, Match, Option, Predicate, Schema } from 'effect'
+import { HashMap, Match, Option, Order, Predicate, Schema } from 'effect'
 import { jsonText, type Json } from '../canonical-json.schema.js'
 import type { ReleaseTag } from '../model/doc-comment.schema.js'
 import {
@@ -1661,11 +1665,31 @@ const hasReadonlyTag = (scale: FileScope, position: number): boolean => {
   return text !== undefined && /@readonly(?![\w-])/.test(text)
 }
 
+const primaryCollationKeyOf = (char: string): string => {
+  const [group, code] = collationWeightOf(char)
+  return String.fromCharCode(0x100 + group, code)
+}
+
+const collationKeyOf = (text: string): string => {
+  const chars = Array.from(text)
+  const primary = chars.map(primaryCollationKeyOf).join('')
+  const tertiary = chars.map((char) => String.fromCharCode(caseCollationWeightOf(char))).join('')
+  return `${primary}\u0000${tertiary}`
+}
+
 const collationWeightOf = (char: string): readonly [number, number] => {
   const lowered = char.toLowerCase()
   return Option.getOrElse(Option.fromNullishOr(letterCollationWeightOf(lowered)), () =>
-    Option.getOrElse(Option.fromNullishOr(digitCollationWeightOf(char)), () => [0, char.charCodeAt(0)]))
+    Option.getOrElse(Option.fromNullishOr(digitCollationWeightOf(char)), () =>
+      Option.getOrElse(Option.fromNullishOr(identifierSymbolWeightOf(char)), () => [0, 2 + char.charCodeAt(0)])))
 }
+
+const IDENTIFIER_SYMBOL_WEIGHTS = new Map<string, readonly [number, number]>([
+  ['_', [0, 0]],
+  ['$', [0, 1]],
+])
+
+const identifierSymbolWeightOf = (char: string): readonly [number, number] | undefined => IDENTIFIER_SYMBOL_WEIGHTS.get(char)
 
 const isAsciiLower = (char: string): boolean => char >= 'a' && char <= 'z'
 
@@ -1682,43 +1706,7 @@ const caseWeightForChar = (char: string): number => (char === char.toLowerCase()
 const caseCollationWeightOf = (char: string): number =>
   collationWeightOf(char)[0] !== 2 ? 0 : caseWeightForChar(char)
 
-const primaryCollationDiff = (leftChar: string, rightChar: string): number => {
-  const leftWeight = collationWeightOf(leftChar)
-  const rightWeight = collationWeightOf(rightChar)
-  const classDiff = leftWeight[0] - rightWeight[0]
-  return classDiff !== 0 ? classDiff : leftWeight[1] - rightWeight[1]
-}
-
-const tertiaryCollationDiff = (leftChar: string, rightChar: string): number =>
-  caseCollationWeightOf(leftChar) - caseCollationWeightOf(rightChar)
-
-const charAtOrEmpty = (chars: ReadonlyArray<string>, index: number): string =>
-  Option.getOrElse(Option.fromNullishOr(chars[index]), () => '')
-
-const firstMismatchDiff = (
-  leftChars: ReadonlyArray<string>,
-  rightChars: ReadonlyArray<string>,
-  diffOf: (leftChar: string, rightChar: string) => number,
-): number | undefined => {
-  const index = leftChars.findIndex((char, position) => diffOf(char, charAtOrEmpty(rightChars, position)) !== 0)
-  return index === -1
-    ? undefined
-    : diffOf(charAtOrEmpty(leftChars, index), charAtOrEmpty(rightChars, index))
-}
-
-const collationFallback = (leftChars: ReadonlyArray<string>, rightChars: ReadonlyArray<string>): number => {
-  const lengthDiff = leftChars.length - rightChars.length
-  return lengthDiff !== 0
-    ? lengthDiff
-    : Option.getOrElse(Option.fromNullishOr(firstMismatchDiff(leftChars, rightChars, tertiaryCollationDiff)), () => 0)
-}
-
-const compareCollated = (left: string, right: string): number => {
-  const leftChars = Array.from(left)
-  const rightChars = Array.from(right)
-  return Option.getOrElse(Option.fromNullishOr(firstMismatchDiff(leftChars, rightChars, primaryCollationDiff)), () =>
-    collationFallback(leftChars, rightChars))
-}
+const compareCollated = (left: string, right: string): number => Order.String(collationKeyOf(left), collationKeyOf(right))
 
 const itemSortKey = (name: string, kind: string): string => `${name}|${kind}`
 

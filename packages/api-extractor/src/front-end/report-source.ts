@@ -1,5 +1,7 @@
+// Derived from microsoft/rushstack: apps/api-extractor/src/generators/ApiReportGenerator.ts
+// at commit fa0eae45d388bf7cbe139007edbbec420b1cab7f.
 import { type TSDocConfiguration } from '@microsoft/tsdoc'
-import { Array as Arr, HashMap, Match, Option, Predicate, Schema } from 'effect'
+import { Array as Arr, HashMap, Match, Option, Order, Predicate, Schema } from 'effect'
 import type { Comment, Statement } from 'oxc-parser'
 import { jsonText, type Json } from '../canonical-json.schema.js'
 import type { ReleaseTag } from '../model/doc-comment.schema.js'
@@ -1626,9 +1628,7 @@ const adjustWriterIndent = (writer: IndentedWriter, prefix: string): void =>
 
 const sortKeyOfChild = (child: SpanNode): string => child.sortKey ?? ''
 
-const compareDirection = (left: string, right: string): number => (left < right ? -1 : 1)
-
-const compareKeyText = (left: string, right: string): number => (left === right ? 0 : compareDirection(left, right))
+const compareKeyText = (left: string, right: string): number => Order.String(left, right)
 
 const compareChildrenBySortKey = (left: SpanNode, right: SpanNode): number =>
   compareKeyText(sortKeyOfChild(left), sortKeyOfChild(right))
@@ -2430,7 +2430,7 @@ const sourceOrderedExportNames = (graph: DeclarationGraph, file: string): Readon
   const remaining = exportedNames(graph, file)
     .filter((name) => !known.has(name))
     .slice()
-    .sort()
+    .sort(Order.String)
   return [...ordered, ...remaining]
 }
 

@@ -1,3 +1,5 @@
+// Derived from microsoft/rushstack: apps/api-extractor/src/generators/DtsEmitHelpers.ts
+// at commit fa0eae45d388bf7cbe139007edbbec420b1cab7f.
 import { Match, Option, Schema } from 'effect'
 
 const objectOf = (value: object): Option.Option<Schema.JsonObject> =>

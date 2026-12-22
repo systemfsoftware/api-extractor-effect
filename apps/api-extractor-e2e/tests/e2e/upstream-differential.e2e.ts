@@ -47,12 +47,14 @@ export declare class Box {
 export declare interface Members {
   zeta: string;
   _private: number;
+  $dollar: boolean;
   Alpha: boolean;
 }
 
 export declare class Ordered {
   zeta(): void;
   _private: number;
+  $dollar(): boolean;
   Alpha: string;
 }
 `
