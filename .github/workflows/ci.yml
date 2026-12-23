@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, beta]
   # The reusable release workflow dispatches this file on the release PR branch.
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ jobs:
   # A pull request runs the affected lint, typecheck and build, then attw; a Mergify queue draft and main run the
   # whole workspace and its tests. One job, so the runner and Nix setup are paid once.
   checks:
-    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@0ab2e4d450b922dfa9ed132c83870383ca33efa5
+    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@f441c5cbf5757f87c2b54ab6c0f39c7471d9ad14
     with:
       commitlint: false
       changeset: true
