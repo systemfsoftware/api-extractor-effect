@@ -39,11 +39,11 @@
     "@systemfsoftware/rolldown-plugin-dts": "0.30.3",
     "oxc-parser": "catalog:",
     "oxc-transform": "catalog:",
-    "rolldown": "1.4.0"
+    "rolldown": "1.5.1"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "catalog:",
-    "@microsoft/api-extractor-model": "7.33.17",
+    "@microsoft/api-extractor-model": "7.33.19",
     "@systemfsoftware/effect-gherkin-spec": "^8.4.0",
     "@systemfsoftware/effect-schema-law": "^6.3.0",
     "@systemfsoftware/effect-schema-vite": "^4.0.1",
