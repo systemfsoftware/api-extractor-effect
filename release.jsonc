@@ -5,9 +5,9 @@
   // nothing is published to an npm registry.
   "base": "main",
   "branch": "changeset-release/main",
-  "versioning": {
-    "strategy": "changesets",
-  },
+  // pnpm plans and writes versions, keeping changelogs in the repository
+  // (`versioning.changelog.storage` in pnpm-workspace.yaml). A push to `beta` releases prereleases.
+  "versioning": {},
   // A pull request whose head moves a publishable package's turbo `build` hash
   // away from the base ships an intent naming that package.
   "gate": { "strategy": "turbo", "task": "build" },
