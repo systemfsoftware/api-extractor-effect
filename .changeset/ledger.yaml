@@ -1,0 +1,7 @@
+"@systemfsoftware/api-extractor@0.2.3":
+  dir: packages/api-extractor
+  intents:
+    - effect-4-2
+    - pnpm-versioning
+    - remaining-upstream-parity
+    - upstream-message-parity
