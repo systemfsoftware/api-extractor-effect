@@ -22,7 +22,7 @@ permissions:
 jobs:
   mutation:
     if: github.ref == 'refs/heads/main'
-    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-mutation.yml@0ab2e4d450b922dfa9ed132c83870383ca33efa5
+    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-mutation.yml@47d0a70304958561d17f8d74bd026ecc866be65a
     permissions:
       contents: read
       checks: write
