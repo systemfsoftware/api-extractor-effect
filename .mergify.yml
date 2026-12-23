@@ -29,8 +29,6 @@ queue_rules:
     merge_conditions:
       - check-success = checks / check
 
-  # The `beta sync` pull request has to land as a merge commit, so `main` stays an ancestor of `beta`; a squash or
-  # rebase makes the next sync conflict.
   - name: beta-sync
     merge_method: merge
     batch_size: 1
