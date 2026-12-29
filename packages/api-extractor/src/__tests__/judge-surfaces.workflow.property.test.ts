@@ -32,6 +32,9 @@ describe('judgeSurfaces', (it) => {
     {
       of: [CompareSurfaces],
       subject: judgeSurfaces,
+      cover: {
+        succeeded: [(command) => Result.isSuccess(judgeSurfaces(command)), 0.05],
+      },
     },
     (judge, [command]) => {
       const outcome = judge(command)
