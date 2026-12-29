@@ -125,6 +125,9 @@ describe('Resolved analysis messages around forgotten-export exemptions', () => 
       Effect.provide(FrontEnd.declarationParserLayer),
     )
     const reported = messages.filter((message) => message.messageId === 'ae-forgotten-export')
-    yield* expect(reported.length === 0).toBe(row.empty)
+    yield* expect(reported.length).toSatisfy(
+      (length) => (length === 0) === row.empty,
+      'the forgotten-export report matches the row expectation',
+    )
   })
 })
