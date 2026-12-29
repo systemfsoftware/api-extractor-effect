@@ -1,5 +1,6 @@
 import { Differential } from '@systemfsoftware/differential-spec'
 import { Effect } from 'effect'
+import { Digest } from 'effect/crypto'
 import * as fc from 'fast-check'
 import { outputDifferencesOf } from './__fixtures__/compare.js'
 import { comparisonMismatchesOf } from './__fixtures__/known-differences.js'
@@ -8,6 +9,7 @@ import type { OutputName } from './__fixtures__/prepared.js'
 
 const HOST_BOUND = { timeout: 10_000, reason: 'reads prepared extractor output files from disk' }
 const RUN_BUDGET = 1
+const DIGEST_LAYER = Digest.layerWebCrypto
 
 const compareOutput = (packageName: string, output: OutputName, label: string): void => {
   Differential.compare({
@@ -15,7 +17,8 @@ const compareOutput = (packageName: string, output: OutputName, label: string): 
     reference: (_name: string) => Effect.succeed(0),
     candidate: (name: string) =>
       outputDifferencesOf({ packageName: name, output }).pipe(
-        Effect.map((differences) => comparisonMismatchesOf({ packageName: name, output, differences })),
+        Effect.flatMap((differences) => comparisonMismatchesOf({ packageName: name, output, differences })),
+        Effect.provide(DIGEST_LAYER),
         Effect.map((mismatches) => {
           for (const line of mismatches) process.stdout.write(`${line}\n`)
           return mismatches.length

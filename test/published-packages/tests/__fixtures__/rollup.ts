@@ -342,15 +342,26 @@ const collectExports = (
           ? statement.moduleSpecifier.text
           : undefined
       const clause = statement.exportClause
-      if (clause === undefined) continue
+      if (clause === undefined) {
+        if (moduleName !== undefined) {
+          collected.push({
+            name: `* from ${moduleName}`,
+            localName: `* from ${moduleName}`,
+            flavor: statement.isTypeOnly ? 'type' : 'both',
+            node: undefined,
+            text: moduleName,
+          })
+        }
+        continue
+      }
       if (ts.isNamespaceExport(clause)) {
         if (moduleName !== undefined) {
           collected.push({
             name: clause.name.text,
             localName: clause.name.text,
-            flavor: 'both',
+            flavor: statement.isTypeOnly ? 'type' : 'both',
             node: undefined,
-            text: `${moduleName}#*`,
+            text: statement.isTypeOnly ? `type ${moduleName}#*` : `${moduleName}#*`,
           })
         }
         continue
