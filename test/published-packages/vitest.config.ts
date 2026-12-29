@@ -4,7 +4,8 @@ export default defineConfig({
   ...sharedConfig,
   test: {
     ...sharedConfig.test,
-    include: ['tests/**/*.integration.test.ts'],
+    include: ['tests/**/*.differential.test.ts'],
+    passWithNoTests: false,
     globalSetup: ['./tests/__fixtures__/global-setup.ts'],
   },
 })
