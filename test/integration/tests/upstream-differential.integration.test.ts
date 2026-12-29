@@ -3,8 +3,6 @@ import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
 import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { symlinkSync } from 'node:fs'
-import { join } from 'node:path'
 import { cliMustSucceed, runCli } from './__fixtures__/cli.js'
 import { compiledDeclarations, tscDiagnostics } from './__fixtures__/tsc.js'
 import { jsonText } from './__fixtures__/json-text.js'
@@ -150,8 +148,6 @@ const declarationsFixture = (
     return root
   })
 
-const EFFECT_MODULES = new URL('../node_modules', import.meta.url).pathname
-
 const EFFECT_SOURCE = `import { Schema } from 'effect'
 
 /** @public */
@@ -179,18 +175,21 @@ const effectFixture = (prefix: string) =>
     )
     yield* fileSystem.writeFileString(path.join(root, 'src', 'mod.ts'), EFFECT_SOURCE)
     yield* fileSystem.writeFileString(path.join(root, 'api-extractor.json'), jsonText(configFor(root)))
-    yield* Effect.sync(() => symlinkSync(EFFECT_MODULES, path.join(root, 'node_modules'), 'dir'))
+    const effectModules = yield* path.fromFileUrl(new URL('../node_modules', import.meta.url))
+    yield* fileSystem.symlink(effectModules, path.join(root, 'node_modules'))
     yield* compiledDeclarations(path.join(root, 'tsconfig.json'))
     return root
   })
 
 const upstreamExtract = (root: string, localBuild: boolean, messageCallback: (message: { readonly messageId: string; readonly logLevel: string }) => void = () => undefined) =>
-  Effect.sync(() =>
-    Extractor.invoke(ExtractorConfig.loadFileAndPrepare(join(root, 'api-extractor.json')), {
-      localBuild,
-      showVerboseMessages: false,
-      messageCallback,
-    }),
+  Effect.flatMap(Path.Path, (path) =>
+    Effect.sync(() =>
+      Extractor.invoke(ExtractorConfig.loadFileAndPrepare(path.join(root, 'api-extractor.json')), {
+        localBuild,
+        showVerboseMessages: false,
+        messageCallback,
+      }),
+    ),
   )
 
 const upstreamExtractOrDie = (

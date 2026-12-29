@@ -1,13 +1,7 @@
 import { Extractor, ExtractorConfig, type ExtractorMessage } from '@microsoft/api-extractor'
 import { type FrontEnd } from '@systemfsoftware/api-extractor'
-import { Order } from 'effect'
-import { fileURLToPath } from 'node:url'
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { Effect, FileSystem, Order, Path } from 'effect'
 import { jsonText } from './json-text.js'
-
-const packageRoot = fileURLToPath(new URL('../../', import.meta.url))
 
 export const COUNT_ONLY_MESSAGE_IDS: ReadonlyArray<string> = [
   'ae-different-release-tags',
@@ -69,29 +63,35 @@ const sortedPairs = (pairs: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray
     .map(([messageId, symbol, entryPoint, text]) => [messageId ?? '', symbol ?? '', entryPoint ?? '', text ?? ''] as const)
     .sort((left, right) => Order.String(left.join('\u0000'), right.join('\u0000')))
 
-const writtenFiles = (root: string, declarations: FrontEnd.Declarations): void => {
-  for (const file of declarations.files) {
-    const target = join(root, file.path)
-    mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, file.text)
-  }
-}
+const writtenFiles = (
+  fileSystem: FileSystem.FileSystem,
+  path: Path.Path,
+  root: string,
+  declarations: FrontEnd.Declarations,
+) =>
+  Effect.forEach(declarations.files, (file) => {
+    const target = path.join(root, file.path)
+    return Effect.andThen(
+      fileSystem.makeDirectory(path.dirname(target), { recursive: true }),
+      fileSystem.writeFileString(target, file.text),
+    )
+  })
 
-const runExtractor = (root: string, entry: string, apiReport: boolean, dtsRollup: boolean): ReadonlyArray<ReadonlyArray<string>> => {
+const runExtractor = (path: Path.Path, root: string, entry: string, apiReport: boolean, dtsRollup: boolean): ReadonlyArray<ReadonlyArray<string>> => {
   const messages: Array<ExtractorMessage> = []
   const config = ExtractorConfig.prepare({
     configObject: {
       projectFolder: root,
-      mainEntryPointFilePath: join(root, entry),
-      compiler: { tsconfigFilePath: join(root, 'tsconfig.json') },
+      mainEntryPointFilePath: path.join(root, entry),
+      compiler: { tsconfigFilePath: path.join(root, 'tsconfig.json') },
       apiReport: apiReport
-        ? { enabled: true, reportFileName: 'report.api.md', reportFolder: join(root, 'out'), reportTempFolder: join(root, 'temp') }
+        ? { enabled: true, reportFileName: 'report.api.md', reportFolder: path.join(root, 'out'), reportTempFolder: path.join(root, 'temp') }
         : { enabled: false },
       docModel: { enabled: false },
-      dtsRollup: dtsRollup ? { enabled: true, untrimmedFilePath: join(root, 'out', 'fixture.d.ts') } : { enabled: false },
+      dtsRollup: dtsRollup ? { enabled: true, untrimmedFilePath: path.join(root, 'out', 'fixture.d.ts') } : { enabled: false },
     },
-    configObjectFullPath: join(root, 'api-extractor.json'),
-    packageJsonFullPath: join(root, 'package.json'),
+    configObjectFullPath: path.join(root, 'api-extractor.json'),
+    packageJsonFullPath: path.join(root, 'package.json'),
   })
   Extractor.invoke(config, {
     messageCallback: (message: ExtractorMessage) => void messages.push(message),
@@ -102,21 +102,25 @@ const runExtractor = (root: string, entry: string, apiReport: boolean, dtsRollup
   return messages.flatMap(subjectOf)
 }
 
-export const upstreamPairs = (request: { readonly declarations: FrontEnd.Declarations; readonly apiReport: boolean; readonly dtsRollup: boolean }): ReadonlyArray<UpstreamRow> => {
-  const { declarations, apiReport, dtsRollup } = request
-  const root = mkdtempSync(join(tmpdir(), 'upstream-messages-'))
-  try {
-    symlinkSync(join(packageRoot, 'node_modules'), join(root, 'node_modules'), 'dir')
-    mkdirSync(join(root, 'out'), { recursive: true })
-    if (apiReport) mkdirSync(join(root, 'temp'), { recursive: true })
-    writeFileSync(join(root, 'package.json'), jsonText({ name: declarations.package.name, version: declarations.package.version }))
-    writeFileSync(join(root, 'tsconfig.json'), jsonText(TSCONFIG))
-    writtenFiles(root, declarations)
-    return sortedPairs(runExtractor(root, declarations.entryPoints[0]?.declarationFile ?? 'index.d.ts', apiReport, dtsRollup))
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-}
+export const upstreamPairs = (request: { readonly declarations: FrontEnd.Declarations; readonly apiReport: boolean; readonly dtsRollup: boolean }) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { declarations, apiReport, dtsRollup } = request
+      const fileSystem = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const packageRoot = yield* path.fromFileUrl(new URL('../../', import.meta.url))
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'upstream-messages-' })
+      yield* fileSystem.symlink(path.join(packageRoot, 'node_modules'), path.join(root, 'node_modules'))
+      yield* fileSystem.makeDirectory(path.join(root, 'out'), { recursive: true })
+      if (apiReport) yield* fileSystem.makeDirectory(path.join(root, 'temp'), { recursive: true })
+      yield* fileSystem.writeFileString(path.join(root, 'package.json'), jsonText({ name: declarations.package.name, version: declarations.package.version }))
+      yield* fileSystem.writeFileString(path.join(root, 'tsconfig.json'), jsonText(TSCONFIG))
+      yield* writtenFiles(fileSystem, path, root, declarations)
+      return yield* Effect.sync(() =>
+        sortedPairs(runExtractor(path, root, declarations.entryPoints[0]?.declarationFile ?? 'index.d.ts', apiReport, dtsRollup)),
+      )
+    }),
+  )
 
 export type DeclarationRequest = {
   readonly entry: string

@@ -41,11 +41,11 @@ const asRows = (declarations: FrontEnd.Declarations, messages: ReadonlyArray<Fro
   ] as const)
 
 const bothSides = (declarations: FrontEnd.Declarations, apiReport = false, dtsRollup = true) =>
-  Effect.map(FrontEnd.resolveMessagesWith({ apiReport, dtsRollup })(declarations), (messages) => ({
-    declarations,
-    messages,
-    upstream: upstreamPairs({ declarations, apiReport, dtsRollup }),
-  }))
+  Effect.gen(function* () {
+    const messages = yield* FrontEnd.resolveMessagesWith({ apiReport, dtsRollup })(declarations)
+    const upstream = yield* upstreamPairs({ declarations, apiReport, dtsRollup })
+    return { declarations, messages, upstream }
+  })
 
 const forgottenAt = (messages: ReadonlyArray<FrontEnd.AnalysisMessage>): ReadonlyArray<FrontEnd.AnalysisMessage> =>
   messages.filter((message) => message.messageId === 'ae-forgotten-export')

@@ -1,15 +1,14 @@
 import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Path, Stream } from 'effect'
-import type { PlatformError } from 'effect/PlatformError'
+import type { BadArgument, PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { fileURLToPath } from 'node:url'
 import { type CliRequest, type CliResult, runCli } from './__fixtures__/cli.js'
 import { jsonText } from './__fixtures__/json-text.js'
 
 const Feature = makeFeature({ it })
 
-const upstreamCli = fileURLToPath(new URL('../node_modules/.bin/api-extractor', import.meta.url))
+const upstreamCliUrl = new URL('../node_modules/.bin/api-extractor', import.meta.url)
 
 const SOURCE = `/** @public */
 export declare function greet(name: string): string;
@@ -44,9 +43,14 @@ const normalized = (text: string, root: string): string =>
     .replace(/\r\n/g, '\n')
     .trim()
 
-const runUpstream = ({ args, cwd }: CliRequest): Effect.Effect<CliResult, PlatformError, ChildProcessSpawner.ChildProcessSpawner> =>
+const runUpstream = ({
+  args,
+  cwd,
+}: CliRequest): Effect.Effect<CliResult, BadArgument | PlatformError, ChildProcessSpawner.ChildProcessSpawner | Path.Path> =>
   Effect.scoped(
     Effect.gen(function* () {
+      const path = yield* Path.Path
+      const upstreamCli = yield* path.fromFileUrl(upstreamCliUrl)
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const handle = yield* spawner.spawn(ChildProcess.make(upstreamCli, args, { cwd }))
       const stdout = yield* Stream.decodeText(handle.stdout).pipe(Stream.mkString)
