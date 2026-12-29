@@ -36,6 +36,21 @@ export const findingsOf: {
     })
     .sort((left, right) => Order.String(left.rule_id, right.rule_id)))
 
+/** One finding per rule, ordered by rule id, each with its distinct locations in code-unit order. */
+export const orderedFindings = (findings: Findings): Findings =>
+  Object.values(Arr.groupBy(findings, (finding) => finding.rule_id))
+    .map((group): Finding => {
+      const first = group[0]
+      return {
+        rule_id: first.rule_id,
+        reason_code: first.reason_code,
+        bump: group.reduce<Bump>((highest, finding) => maxBump(highest, finding.bump), first.bump),
+        next_action: first.next_action,
+        locations: Arr.dedupe(group.flatMap((finding) => finding.locations)).sort(Order.String),
+      }
+    })
+    .sort((left, right) => Order.String(left.rule_id, right.rule_id))
+
 /** The highest bump among the findings; `none` when there are none. */
 export const bumpOf = (findings: Findings): Bump =>
   findings.reduce<Bump>((bump, finding) => maxBump(bump, finding.bump), 'none')
