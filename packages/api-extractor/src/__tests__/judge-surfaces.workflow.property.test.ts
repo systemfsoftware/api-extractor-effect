@@ -33,7 +33,7 @@ describe('judgeSurfaces', (it) => {
       of: [CompareSurfaces],
       subject: judgeSurfaces,
       cover: {
-        succeeded: [(command) => Result.isSuccess(judgeSurfaces(command)), 0.05],
+        singleRule: [(command) => command.corpus.rules.length === 1, 0.05],
       },
     },
     (judge, [command]) => {
