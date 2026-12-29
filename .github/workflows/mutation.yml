@@ -31,4 +31,5 @@ jobs:
       mode: ${{ inputs.mode || 'full' }}
       packages: '["packages/api-extractor"]'
       stryker: github:systemfsoftware/stryker-js-effect/7995840c42d4b1703a08a0ebd835eff558844ed9#stryker
-      timeout-minutes: 120
+      runs-on: '["ubuntu-latest"]'
+      timeout-minutes: 350
