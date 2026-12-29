@@ -20,7 +20,7 @@ catalog:
   "@systemfsoftware/tsdown-config": ^0.2.5
   "@systemfsoftware/vitest": ^4.7.0
   "@systemfsoftware/vitest-config": ^0.3.2
-  "@types/node": ^26.6.11
+  "@types/node": ^26.6.12
   effect: 4.2.1
   oxlint: ~1.93.0
   oxlint-tsgolint: 7.0.2007
