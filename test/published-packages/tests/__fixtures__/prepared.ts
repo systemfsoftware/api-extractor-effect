@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 
 export const PREPARED_ROOT = fileURLToPath(new URL('../../node_modules/.cache/published-packages', import.meta.url))
 
+export const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url)).replace(/\/$/, '')
+
 export const TOOL_NAMES = ['ours', 'microsoft'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 

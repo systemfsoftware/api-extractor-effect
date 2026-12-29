@@ -1,6 +1,7 @@
 import { Effect, Order, Schema } from 'effect'
 import { stripVTControlCharacters } from 'node:util'
 import type { DifferenceSide } from './differences.js'
+import { REPOSITORY_ROOT } from './prepared.js'
 
 export const MessageEntry = Schema.Struct({
   messageId: Schema.String,
@@ -21,16 +22,21 @@ export const decodeMessages = (text: string): Effect.Effect<ReadonlyArray<Messag
   Schema.decodeEffect(MessagesJson)(text)
 
 const MESSAGE_LINE = /^(?:Warning|Error): (?:(.+?) - )?\((ae-[\w-]+|tsdoc-[\w-]+|TS\d+)\) (.*)$/
+const PNPM_PATH = /node_modules\/\.pnpm\/[^/]+\/node_modules\//g
+const REPOSITORY_PREFIX = `${REPOSITORY_ROOT}/`
+
+const normalizeMessageText = (value: string): string =>
+  value.split(REPOSITORY_PREFIX).join('').replace(PNPM_PATH, '')
 
 export const messagesFromStderr = (stderr: string): ReadonlyArray<MessageEntry> => {
   const entries: Array<MessageEntry> = []
   for (const rawLine of stderr.split(/\r?\n/)) {
     const match = MESSAGE_LINE.exec(stripVTControlCharacters(rawLine))
     if (match !== null) {
-      const declaration = match[1] ?? ''
+      const declaration = normalizeMessageText(match[1] ?? '')
       const messageId = match[2]
-      const text = match[3]
-      if (messageId !== undefined && text !== undefined) {
+      const text = normalizeMessageText(match[3] ?? '')
+      if (messageId !== undefined && match[3] !== undefined) {
         entries.push({ messageId, declaration, text })
       }
     }

@@ -156,9 +156,10 @@ const canonicalNamespaceTextOf = (path: NamespacePath): string =>
 
 const isNamePosition = (node: ts.Identifier): boolean => {
   const parent = node.parent
-  if (parent === undefined) return false
+  if (parent === undefined) return true
   if (ts.isPropertyAccessExpression(parent) && parent.name === node) return true
   if (ts.isQualifiedName(parent) && parent.right === node) return true
+  if (ts.isExportSpecifier(parent) && (parent.propertyName === node || parent.name === node)) return true
   if (ts.isPropertySignature(parent) && parent.name === node) return true
   if (ts.isPropertyDeclaration(parent) && parent.name === node) return true
   if (ts.isMethodSignature(parent) && parent.name === node) return true
@@ -211,6 +212,9 @@ const makeVisitor = (
       const path = namespacePathOfExpression(node, imports)
       if (path !== undefined) return ts.factory.createIdentifier(canonicalNamespaceTextOf(path))
       return ts.visitEachChild(node, visit, context)
+    }
+    if (ts.isExportSpecifier(node)) {
+      return ts.factory.updateExportSpecifier(node, node.isTypeOnly, undefined, node.name)
     }
     if (ts.isIdentifier(node)) {
       if (isNamePosition(node)) return node
