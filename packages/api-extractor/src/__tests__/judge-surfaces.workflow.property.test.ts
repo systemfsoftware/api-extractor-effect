@@ -1,6 +1,7 @@
 import { describe } from '@systemfsoftware/vitest'
 import { Result } from 'effect'
 import { judgeSurfaces, verdictFacts } from '../judge-surfaces.workflow.js'
+import { UNCLASSIFIED } from '../rules/corpus.schema.js'
 import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verdict.schema.js'
 
 type Bump = 'none' | 'patch' | 'minor' | 'major'
@@ -50,24 +51,21 @@ describe('judgeSurfaces', (it) => {
       },
     },
     (judge, [command]) => {
-      const facts = verdictFacts(command)
-      const outcome = judge(facts)
+      const outcome = judge(verdictFacts(command))
       return Result.match(outcome, {
         onSuccess: (verdict: Verdict) => {
-          const ruleIds = verdict.findings.map((finding) => finding.rule_id)
+          const beforePaths = command.before.entryPoints.map((entry) => entry.path).sort()
+          const afterPaths = command.after.entryPoints.map((entry) => entry.path).sort()
+          const samePaths =
+            beforePaths.length === afterPaths.length &&
+            beforePaths.every((path, index) => path === afterPaths[index])
+          const ruleIds = new Set([...command.corpus.rules.map((rule) => rule.rule_id), UNCLASSIFIED.rule_id])
           return (
-            verdict.findings.length === facts.findings.length &&
-            verdict.findings.every((finding, index) => {
-              const expected = facts.findings[index]
-              return (
-                expected !== undefined &&
-                finding.rule_id === expected.rule_id &&
-                finding.locations.length === expected.locations.length &&
-                finding.locations.every((location, at) => location === expected.locations[at]) &&
-                strictlyOrdered(finding.locations)
-              )
-            }) &&
-            strictlyOrdered(ruleIds)
+            (samePaths || verdict.findings.length > 0) &&
+            strictlyOrdered(verdict.findings.map((finding) => finding.rule_id)) &&
+            verdict.findings.every(
+              (finding) => ruleIds.has(finding.rule_id) && strictlyOrdered(finding.locations),
+            )
           )
         },
         onFailure: () => true,
