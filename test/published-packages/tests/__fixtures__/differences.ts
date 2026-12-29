@@ -28,4 +28,7 @@ export const formatRemoveKnownDifference = (difference: {
   readonly package: string
   readonly output: OutputName
   readonly piece: string
-}): string => `${difference.package} · ${difference.output} · ${singleLineOf(difference.piece)} · remove this entry`
+  readonly digest: string
+  readonly cause: string
+}): string =>
+  `${difference.package} · ${difference.output} · ${singleLineOf(difference.piece)} · remove this entry · digest: ${difference.digest} · cause: ${difference.cause}`
