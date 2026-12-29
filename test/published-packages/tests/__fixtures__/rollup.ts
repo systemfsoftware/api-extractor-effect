@@ -21,6 +21,7 @@ type DeclarationPart = {
 
 type CollectedExport = {
   readonly name: string
+  readonly localName: string
   readonly flavor: Flavor
   readonly node: ts.Statement | undefined
   readonly text: string | undefined
@@ -224,15 +225,74 @@ const makeVisitor = (
   return visit
 }
 
-const withoutExportModifiers = <Node extends ts.Statement>(node: Node): Node => {
-  if (!ts.canHaveModifiers(node)) return node
-  const modifiers = ts.getModifiers(node)
-  if (modifiers === undefined) return node
-  const kept = modifiers.filter(
+const declarationModifiersOf = (node: ts.Statement): ReadonlyArray<ts.ModifierLike> =>
+  modifiersOf(node).filter(
     (modifier) =>
-      modifier.kind !== ts.SyntaxKind.ExportKeyword && modifier.kind !== ts.SyntaxKind.DefaultKeyword,
+      modifier.kind !== ts.SyntaxKind.ExportKeyword &&
+      modifier.kind !== ts.SyntaxKind.DefaultKeyword &&
+      modifier.kind !== ts.SyntaxKind.DeclareKeyword,
   )
-  return ts.factory.replaceModifiers(node, kept)
+
+const renamedVariableStatement = (
+  statement: ts.VariableStatement,
+  localName: string,
+  exportedName: string,
+): ts.VariableStatement =>
+  ts.factory.updateVariableStatement(
+    statement,
+    declarationModifiersOf(statement),
+    ts.factory.updateVariableDeclarationList(
+      statement.declarationList,
+      statement.declarationList.declarations.map((declaration) =>
+        ts.isIdentifier(declaration.name) && declaration.name.text === localName
+          ? ts.factory.updateVariableDeclaration(
+              declaration,
+              ts.factory.createIdentifier(exportedName),
+              declaration.exclamationToken,
+              declaration.type,
+              declaration.initializer,
+            )
+          : declaration,
+      ),
+    ),
+  )
+
+const renamedDeclaration = (node: ts.Statement, localName: string, exportedName: string): ts.Statement => {
+  if (ts.isVariableStatement(node)) {
+    return renamedVariableStatement(node, localName, exportedName === 'default' || exportedName === 'export=' ? localName : exportedName)
+  }
+  const modifiers = declarationModifiersOf(node)
+  const targetName = exportedName === 'default' || exportedName === 'export=' ? localName : exportedName
+  const name = ts.factory.createIdentifier(targetName)
+  if (ts.isClassDeclaration(node)) {
+    return ts.factory.updateClassDeclaration(node, modifiers, name, node.typeParameters, node.heritageClauses, node.members)
+  }
+  if (ts.isInterfaceDeclaration(node)) {
+    return ts.factory.updateInterfaceDeclaration(node, modifiers, name, node.typeParameters, node.heritageClauses, node.members)
+  }
+  if (ts.isTypeAliasDeclaration(node)) {
+    return ts.factory.updateTypeAliasDeclaration(node, modifiers, name, node.typeParameters, node.type)
+  }
+  if (ts.isFunctionDeclaration(node)) {
+    return ts.factory.updateFunctionDeclaration(
+      node,
+      modifiers,
+      node.asteriskToken,
+      name,
+      node.typeParameters,
+      node.parameters,
+      node.type,
+      node.body,
+    )
+  }
+  if (ts.isEnumDeclaration(node)) {
+    return ts.factory.updateEnumDeclaration(node, modifiers, name, node.members)
+  }
+  if (ts.isModuleDeclaration(node)) {
+    const moduleName = ts.isStringLiteral(node.name) ? ts.factory.createStringLiteral(targetName) : name
+    return ts.factory.updateModuleDeclaration(node, modifiers, moduleName, node.body)
+  }
+  return node
 }
 
 const printCanonical = (
@@ -264,6 +324,7 @@ const collectExports = (
     for (const part of declarationPartsOf(statement)) {
       collected.push({
         name: isDefault ? 'default' : part.name,
+        localName: part.name,
         flavor: part.flavor,
         node: part.node,
         text: undefined,
@@ -280,7 +341,13 @@ const collectExports = (
       if (clause === undefined) continue
       if (ts.isNamespaceExport(clause)) {
         if (moduleName !== undefined) {
-          collected.push({ name: clause.name.text, flavor: 'both', node: undefined, text: `${moduleName}#*` })
+          collected.push({
+            name: clause.name.text,
+            localName: clause.name.text,
+            flavor: 'both',
+            node: undefined,
+            text: `${moduleName}#*`,
+          })
         }
         continue
       }
@@ -291,6 +358,7 @@ const collectExports = (
         if (moduleName !== undefined) {
           collected.push({
             name: exportedName,
+            localName,
             flavor: typeOnly ? 'type' : 'both',
             node: undefined,
             text: `${moduleName}#${localName}`,
@@ -300,16 +368,23 @@ const collectExports = (
         const localParts = locals.get(localName)
         if (localParts !== undefined) {
           for (const part of localParts) {
-            collected.push({ name: exportedName, flavor: part.flavor, node: part.node, text: undefined })
+            collected.push({
+              name: exportedName,
+              localName: part.name,
+              flavor: part.flavor,
+              node: part.node,
+              text: undefined,
+            })
           }
           continue
         }
         const binding = imports.get(localName)
         if (binding?.kind === 'namespace') {
-          collected.push({ name: exportedName, flavor: 'both', node: undefined, text: `${binding.module}#*` })
+          collected.push({ name: exportedName, localName, flavor: 'both', node: undefined, text: `${binding.module}#*` })
         } else if (binding?.kind === 'named') {
           collected.push({
             name: exportedName,
+            localName,
             flavor: typeOnly || binding.typeOnly ? 'type' : 'both',
             node: undefined,
             text: binding.canonical,
@@ -317,6 +392,7 @@ const collectExports = (
         } else {
           collected.push({
             name: exportedName,
+            localName,
             flavor: typeOnly ? 'type' : 'both',
             node: undefined,
             text: localName,
@@ -331,22 +407,41 @@ const collectExports = (
         const localParts = locals.get(expression.text)
         if (localParts !== undefined) {
           for (const part of localParts) {
-            collected.push({ name, flavor: part.flavor, node: part.node, text: undefined })
+            collected.push({
+              name,
+              localName: part.name,
+              flavor: part.flavor,
+              node: part.node,
+              text: undefined,
+            })
           }
           continue
         }
         const binding = imports.get(expression.text)
         if (binding?.kind === 'named') {
-          collected.push({ name, flavor: binding.typeOnly ? 'type' : 'both', node: undefined, text: binding.canonical })
+          collected.push({
+            name,
+            localName: expression.text,
+            flavor: binding.typeOnly ? 'type' : 'both',
+            node: undefined,
+            text: binding.canonical,
+          })
           continue
         }
         if (binding?.kind === 'namespace') {
-          collected.push({ name, flavor: 'both', node: undefined, text: `${binding.module}#*` })
+          collected.push({
+            name,
+            localName: expression.text,
+            flavor: 'both',
+            node: undefined,
+            text: `${binding.module}#*`,
+          })
           continue
         }
       }
       collected.push({
         name,
+        localName: name,
         flavor: 'both',
         node: undefined,
         text: printCanonical(expression, statement.getSourceFile(), imports, ts.EmitHint.Expression),
@@ -359,7 +454,7 @@ const collectExports = (
       entry.node === undefined
         ? entry.text ?? ''
         : printCanonical(
-            withoutExportModifiers(entry.node),
+            renamedDeclaration(entry.node, entry.localName, entry.name),
             entry.node.getSourceFile(),
             imports,
             ts.EmitHint.Unspecified,
