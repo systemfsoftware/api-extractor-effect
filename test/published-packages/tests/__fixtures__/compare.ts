@@ -142,184 +142,64 @@ const decodeUtf8 = (bytes: Uint8Array): string => decoder.decode(bytes)
 const sameBytes = (ours: Uint8Array, microsoft: Uint8Array): boolean =>
   ours.length === microsoft.length && ours.every((byte, index) => byte === microsoft[index])
 
-const lineAt = (lines: ReadonlyArray<string>, index: number): string => lines[index] ?? '<missing>'
+const MAX_REPORTED_LINES = 20
 
-type LineEdit = {
-  readonly kind: 'equal' | 'delete' | 'insert'
-  readonly text: string
+const commonPrefixLength = (oursLines: ReadonlyArray<string>, microsoftLines: ReadonlyArray<string>): number => {
+  let index = 0
+  while (index < oursLines.length && index < microsoftLines.length && oursLines[index] === microsoftLines[index]) {
+    index += 1
+  }
+  return index
 }
 
-type OpenLineBlock = {
-  readonly oursStart: number
-  readonly microsoftStart: number
-  readonly ours: ReadonlyArray<string>
-  readonly microsoft: ReadonlyArray<string>
-}
-
-type DiffWalk = {
-  readonly blocks: ReadonlyArray<string>
-  readonly current: OpenLineBlock | undefined
-  readonly oursLine: number
-  readonly microsoftLine: number
-}
-
-const sameLineAt = (
+const commonSuffixLength = (
   oursLines: ReadonlyArray<string>,
   microsoftLines: ReadonlyArray<string>,
-  oursIndex: number,
-  microsoftIndex: number,
-): boolean =>
-  oursIndex < oursLines.length &&
-  microsoftIndex < microsoftLines.length &&
-  oursLines[oursIndex] === microsoftLines[microsoftIndex]
-
-const preferDown = (v: Int32Array, offset: number, d: number, k: number): boolean =>
-  k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
-
-const nextX = (v: Int32Array, offset: number, d: number, k: number): number =>
-  preferDown(v, offset, d, k) ? v[offset + k + 1] : v[offset + k - 1] + 1
-
-const choosePrevK = (v: Int32Array, offset: number, d: number, k: number): number =>
-  preferDown(v, offset, d, k) ? k + 1 : k - 1
-
-const pushEqualRun = (
-  edits: LineEdit[],
-  oursLines: ReadonlyArray<string>,
-  fromX: number,
-  fromY: number,
-  stopX: number,
-  stopY: number,
-): { readonly x: number; readonly y: number } => {
-  let x = fromX
-  let y = fromY
-  while (x > stopX && y > stopY) {
-    x -= 1
-    y -= 1
-    edits.push({ kind: 'equal', text: lineAt(oursLines, x) })
+  prefixLength: number,
+): number => {
+  let count = 0
+  while (
+    count < oursLines.length - prefixLength &&
+    count < microsoftLines.length - prefixLength &&
+    oursLines[oursLines.length - 1 - count] === microsoftLines[microsoftLines.length - 1 - count]
+  ) {
+    count += 1
   }
-  return { x, y }
+  return count
 }
 
-const emptyTraceSnapshot = new Int32Array(0)
+const rangeTextOf = (startIndex: number, count: number): string =>
+  count === 0 ? 'none' : `${startIndex + 1}-${startIndex + count}`
 
-const traceAt = (trace: ReadonlyArray<Int32Array>, d: number): Int32Array => trace[d] ?? emptyTraceSnapshot
-
-const editsFromTrace = (
-  trace: ReadonlyArray<Int32Array>,
-  oursLines: ReadonlyArray<string>,
-  microsoftLines: ReadonlyArray<string>,
-  offset: number,
-): ReadonlyArray<LineEdit> => {
-  const edits: LineEdit[] = []
-  let x = oursLines.length
-  let y = microsoftLines.length
-  for (let d = trace.length - 1; d > 0; d -= 1) {
-    const v = traceAt(trace, d)
-    const k = x - y
-    const prevK = choosePrevK(v, offset, d, k)
-    const prevX = v[offset + prevK]
-    const prevY = prevX - prevK
-    const diagonal = pushEqualRun(edits, oursLines, x, y, prevX, prevY)
-    x = diagonal.x
-    y = diagonal.y
-    if (x === prevX) {
-      y -= 1
-      edits.push({ kind: 'insert', text: lineAt(microsoftLines, y) })
-    } else {
-      x -= 1
-      edits.push({ kind: 'delete', text: lineAt(oursLines, x) })
-    }
-  }
-  pushEqualRun(edits, oursLines, x, y, 0, 0)
-  return edits.reverse()
+const linesReportOf = (
+  label: string,
+  lines: ReadonlyArray<string>,
+  startIndex: number,
+): ReadonlyArray<string> => {
+  if (lines.length === 0) return [`${label}: none`]
+  const shown = Math.min(lines.length, MAX_REPORTED_LINES)
+  const numbered = lines
+    .slice(0, MAX_REPORTED_LINES)
+    .map((line, offset) => `${startIndex + offset + 1}: ${line}`)
+  return [
+    `${label} lines ${rangeTextOf(startIndex, lines.length)} (showing ${shown} of ${lines.length})`,
+    ...numbered,
+  ]
 }
 
-const myersEdits = (
-  oursLines: ReadonlyArray<string>,
-  microsoftLines: ReadonlyArray<string>,
-): ReadonlyArray<LineEdit> => {
-  const max = oursLines.length + microsoftLines.length
-  const offset = max + 1
-  const v = new Int32Array(2 * max + 3)
-  const trace: Array<Int32Array> = []
-  for (let d = 0; d <= max; d += 1) {
-    trace.push(v.slice())
-    for (let k = -d; k <= d; k += 2) {
-      let x = nextX(v, offset, d, k)
-      let y = x - k
-      while (sameLineAt(oursLines, microsoftLines, x, y)) {
-        x += 1
-        y += 1
-      }
-      v[offset + k] = x
-      if (x >= oursLines.length && y >= microsoftLines.length) {
-        return editsFromTrace(trace, oursLines, microsoftLines, offset)
-      }
-    }
-  }
-  return []
+const changedRegionEntryOf = (oursText: string, microsoftText: string): string | undefined => {
+  const oursLines = oursText.split('\n')
+  const microsoftLines = microsoftText.split('\n')
+  const prefixLength = commonPrefixLength(oursLines, microsoftLines)
+  const suffixLength = commonSuffixLength(oursLines, microsoftLines, prefixLength)
+  const oursChanged = oursLines.slice(prefixLength, oursLines.length - suffixLength)
+  const microsoftChanged = microsoftLines.slice(prefixLength, microsoftLines.length - suffixLength)
+  if (oursChanged.length === 0 && microsoftChanged.length === 0) return undefined
+  return [
+    ...linesReportOf('Ours changed', oursChanged, prefixLength),
+    ...linesReportOf('Microsoft changed', microsoftChanged, prefixLength),
+  ].join('\n')
 }
-
-const openBlockAt = (oursLine: number, microsoftLine: number): OpenLineBlock => ({
-  oursStart: oursLine,
-  microsoftStart: microsoftLine,
-  ours: [],
-  microsoft: [],
-})
-
-const blockTextOf = (block: OpenLineBlock): string => {
-  const heading = `Changed block at ours line ${block.oursStart + 1}, microsoft line ${block.microsoftStart + 1}`
-  const oursLines = block.ours.map((line, index) => `- ours ${block.oursStart + index + 1}: ${line}`)
-  const microsoftLines = block.microsoft.map((line, index) => `+ microsoft ${block.microsoftStart + index + 1}: ${line}`)
-  return [heading, ...oursLines, ...microsoftLines].join('\n')
-}
-
-const closeBlock = (walk: DiffWalk): DiffWalk =>
-  walk.current === undefined
-    ? walk
-    : { ...walk, blocks: [...walk.blocks, blockTextOf(walk.current)], current: undefined }
-
-const openCurrent = (walk: DiffWalk): OpenLineBlock =>
-  walk.current ?? openBlockAt(walk.oursLine, walk.microsoftLine)
-
-const appendOursLine = (walk: DiffWalk, edit: LineEdit): DiffWalk => {
-  const current = openCurrent(walk)
-  return {
-    ...walk,
-    current: { ...current, ours: [...current.ours, edit.text] },
-    oursLine: walk.oursLine + 1,
-  }
-}
-
-const appendMicrosoftLine = (walk: DiffWalk, edit: LineEdit): DiffWalk => {
-  const current = openCurrent(walk)
-  return {
-    ...walk,
-    current: { ...current, microsoft: [...current.microsoft, edit.text] },
-    microsoftLine: walk.microsoftLine + 1,
-  }
-}
-
-const applyLineEdit = (walk: DiffWalk, edit: LineEdit): DiffWalk => {
-  if (edit.kind === 'equal') {
-    return {
-      ...closeBlock(walk),
-      oursLine: walk.oursLine + 1,
-      microsoftLine: walk.microsoftLine + 1,
-    }
-  }
-  if (edit.kind === 'delete') return appendOursLine(walk, edit)
-  return appendMicrosoftLine(walk, edit)
-}
-
-const blocksFromEdits = (edits: ReadonlyArray<LineEdit>): ReadonlyArray<string> => {
-  const initial: DiffWalk = { blocks: [], current: undefined, oursLine: 0, microsoftLine: 0 }
-  const closed = closeBlock(edits.reduce(applyLineEdit, initial))
-  return closed.blocks
-}
-
-const lineBlocksOf = (oursText: string, microsoftText: string): ReadonlyArray<string> =>
-  blocksFromEdits(myersEdits(oursText.split('\n'), microsoftText.split('\n')))
 
 const byteHexOf = (value: number | undefined): string =>
   value === undefined ? '<missing>' : `0x${value.toString(16).padStart(2, '0')}`
@@ -336,8 +216,8 @@ export const differenceOfBytes: {
   (ours: Uint8Array, microsoft: Uint8Array): ReadonlyArray<string>
 } = Function.dual(2, (ours: Uint8Array, microsoft: Uint8Array): ReadonlyArray<string> => {
   if (sameBytes(ours, microsoft)) return []
-  const blocks = lineBlocksOf(decodeUtf8(ours), decodeUtf8(microsoft))
-  return blocks.length > 0 ? blocks : [byteBlockOf(ours, microsoft)]
+  const block = changedRegionEntryOf(decodeUtf8(ours), decodeUtf8(microsoft))
+  return block === undefined ? [byteBlockOf(ours, microsoft)] : [block]
 })
 
 type MessageCount = {
