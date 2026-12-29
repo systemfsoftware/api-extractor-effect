@@ -33,36 +33,36 @@ const otherVersion: Schema.Json = {
 }
 
 describe('The serialised model is a canonical, versioned form of the surface', () => {
-  it('Should_VerifyEveryGeneratedModelReadsBackFromItsCanonicalBytesToTheSameBytes_When_Serialised', function* ({ expect }) {
-    const s_models = yield* (sample)
-    const s_rounds = yield* (Effect.forEach(s_models.map((model) => ApiModel.serialise(model)), roundOf))
-    yield* (expect(s_rounds.filter((round) => round.again !== round.bytes)).toEqual([]))
+  it('Should_RoundTripEveryGeneratedModelThroughItsCanonicalBytes_When_Serialised', function* ({ expect }) {
+    const models = yield* sample
+    const rounds = yield* Effect.forEach(models.map((model) => ApiModel.serialise(model)), roundOf)
+    yield* expect(rounds.filter((round) => round.again !== round.bytes)).toEqual([])
   })
 
-  it('Should_VerifyEveryGeneratedModelSerialisesTheSameWhateverOrderItsExportsArriveIn_When_Serialised', function* ({ expect }) {
-    const s_models = yield* (sample)
-    const s_pairs = yield* (Effect.sync(() => s_models.map((model) => bytePairs(model, reversed(model)))))
-    yield* (expect(s_pairs.filter((pair) => pair.left !== pair.right)).toEqual([]))
+  it('Should_SerialiseEveryGeneratedModelIdenticallyRegardlessOfExportOrder_When_Serialised', function* ({ expect }) {
+    const models = yield* sample
+    const pairs = models.map((model) => bytePairs(model, reversed(model)))
+    yield* expect(pairs.filter((pair) => pair.left !== pair.right)).toEqual([])
   })
 
-  it('Should_VerifyTwoExportsStoredInOppositeOrderSerialiseToTheSameBytes_When_Serialised', function* ({ expect }) {
-    const s_models = yield* (Effect.sync(() => ({ left: rootedWith(empty, [first, second]), right: rootedWith(empty, [second, first]) })))
-    const s_bytes = yield* (Effect.sync(() => bytePairs(s_models.left, s_models.right)))
-    yield* (expect(s_bytes.left).toBe(s_bytes.right))
+  it('Should_SerialiseTwoExportsStoredInOppositeOrderToTheSameBytes_When_Serialised', function* ({ expect }) {
+    const models = { left: rootedWith(empty, [first, second]), right: rootedWith(empty, [second, first]) }
+    const bytes = bytePairs(models.left, models.right)
+    yield* expect(bytes.left).toBe(bytes.right)
   })
 
-  it('Should_VerifyAValueAndATypeSharingANameSerialiseTheSameInEitherOrder_When_Serialised', function* ({ expect }) {
-    const s_models = yield* (Effect.sync(() => ({ left: rootedWith(empty, [value, type]), right: rootedWith(empty, [type, value]) })))
-    const s_bytes = yield* (Effect.sync(() => bytePairs(s_models.left, s_models.right)))
-    yield* (expect(s_bytes.left).toBe(s_bytes.right))
+  it('Should_SerialiseAValueAndATypeWithTheSameNameInEitherOrderToTheSameBytes_When_Serialised', function* ({ expect }) {
+    const models = { left: rootedWith(empty, [value, type]), right: rootedWith(empty, [type, value]) }
+    const bytes = bytePairs(models.left, models.right)
+    yield* expect(bytes.left).toBe(bytes.right)
   })
 
-  it('Should_VerifyAModelDeclaringAnOlderSchemaVersionIsRefused_When_Serialised', function* ({ expect }) {
-    const s_encoded = yield* (Effect.succeed(otherVersion))
-    const s_refusal = yield* (Effect.flip(Effect.try({ try: () => ApiModel.decode(s_encoded), catch: String })))
-    yield* (expect(s_refusal).toSatisfy(
-            (message: string) => message.includes('schemaVersion'),
-            'the refusal names schemaVersion',
-          ))
+  it('Should_RefuseAModelDeclaringAnOlderSchemaVersion_When_Serialised', function* ({ expect }) {
+    const encoded = otherVersion
+    const refusal = yield* Effect.flip(Effect.try({ try: () => ApiModel.decode(encoded), catch: String }))
+    yield* expect(refusal).toSatisfy(
+      (message: string) => message.includes('schemaVersion'),
+      'the refusal names schemaVersion',
+    )
   })
 })

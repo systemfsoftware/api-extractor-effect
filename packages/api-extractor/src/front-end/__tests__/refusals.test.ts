@@ -128,15 +128,15 @@ const patternCases: ReadonlyArray<RefusalCase<RegExp>> = [
 
 describe('Refusing declaration text the model cannot hold', () => {
   it.each(exactCases)('$name', function* (row, { expect }) {
-    const s_refusal = yield* Effect.flip(builtOf(declarations(row.files)))
-    yield* expect(s_refusal).toMatchObject({ file: row.file, construct: row.construct })
+    const refusal = yield* Effect.flip(builtOf(declarations(row.files)))
+    yield* expect(refusal).toMatchObject({ file: row.file, construct: row.construct })
   })
 
   it.each(patternCases)('$name', function* (row, { expect }) {
-    const s_refusal = yield* Effect.flip(builtOf(declarations(row.files)))
+    const refusal = yield* Effect.flip(builtOf(declarations(row.files)))
     yield* expect({
-      file: s_refusal.file,
-      constructMatches: row.construct.test(s_refusal.construct),
+      file: refusal.file,
+      constructMatches: row.construct.test(refusal.construct),
     }).toEqual({
       file: row.file,
       constructMatches: true,

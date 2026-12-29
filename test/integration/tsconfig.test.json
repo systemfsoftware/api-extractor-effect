@@ -5,6 +5,9 @@
     "@systemfsoftware/tsconfig/effect/entrypoint"
   ],
   "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "emitDeclarationOnly": false,
     "noEmit": true,
     "tsBuildInfoFile": "node_modules/.cache/tsconfig.test.tsbuildinfo",
     "customConditions": [

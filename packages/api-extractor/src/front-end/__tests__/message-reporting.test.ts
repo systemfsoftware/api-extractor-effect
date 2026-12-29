@@ -1,5 +1,4 @@
 import { FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect } from 'effect'
 import { describe, it } from '@systemfsoftware/vitest'
 
 type LogLevel = 'error' | 'warning' | 'none'
@@ -124,9 +123,8 @@ const routeCase = (draw: Draw): RouteCheck => {
 }
 
 describe('Message reporting routes each message by category and configured rule', () => {
-  it('Should_VerifyEveryGeneratedCategoryRuleAndOverrideRoutesMatchesTheOracle_When_Routed', function* ({ expect }) {
-    const s_cases = yield* (Effect.succeed(CASES))
-    const s_routed = yield* (Effect.succeed(s_cases.map(routeCase)))
-    yield* (expect(s_routed.filter((entry) => !entry.ok)).toEqual([]))
+  it('Should_RouteEachMessageByCategoryAndOverride_When_ReportingRulesVary', function* ({ expect }) {
+    const routed = CASES.map(routeCase)
+    yield* expect(routed.filter((entry) => !entry.ok)).toEqual([])
   })
 })

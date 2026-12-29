@@ -1,5 +1,4 @@
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
-import { Effect } from 'effect'
 import { describe, it } from '@systemfsoftware/vitest'
 
 
@@ -150,10 +149,10 @@ const reportOf = (variant: FrontEnd.ReportVariant, extra: { readonly includeForg
   FrontEnd.formatApiReport({ model: modelOf(), variant, ...extra })
 
 describe('Formatting the API report', () => {
-  it('Should_VerifyTheCompleteReportFollowsTheAPIExtractorLayout_When_Formatted', function* ({ expect }) {
-    const s_model = yield* (Effect.succeed(modelOf()))
-    const s_report = yield* (Effect.sync(() => FrontEnd.formatApiReport({ model: s_model, variant: 'complete' })))
-    yield* (expect(s_report).toBe(
+  it('Should_FollowTheAPIExtractorLayout_When_FormattingACompleteReport', function* ({ expect }) {
+    const model = modelOf()
+    const report = FrontEnd.formatApiReport({ model, variant: 'complete' })
+    yield* expect(report).toBe(
             [
               '## API Report File for "fixture"',
               '',
@@ -178,61 +177,56 @@ describe('Formatting the API report', () => {
               '```',
               '',
             ].join('\n'),
-          ))
+          )
   })
 
-  it('Should_VerifyThePublicVariantOmitsABetaExport_When_Formatted', function* ({ expect }) {
-    yield* (Effect.succeed(modelOf()))
-    const s_report = yield* (Effect.sync(() => reportOf('public')))
-    yield* (expect({
-            header: s_report.split('\n')[0],
-            beta: s_report.includes('export declare function beta'),
-            classKept: s_report.includes('export class Foo'),
-          }).toEqual({ header: '## Public API Report File for "fixture"', beta: false, classKept: true }))
+  it('Should_OmitABetaExport_When_FormattingThePublicReport', function* ({ expect }) {
+    const report = reportOf('public')
+    yield* expect({
+            header: report.split('\n')[0],
+            beta: report.includes('export declare function beta'),
+            classKept: report.includes('export class Foo'),
+          }).toEqual({ header: '## Public API Report File for "fixture"', beta: false, classKept: true })
   })
 
-  it('Should_VerifyIncludeForgottenExportsAddsTheDeclarationTheEntryKeepsAsALocal_When_Formatted', function* ({ expect }) {
-    yield* (Effect.succeed(modelOf()))
-    const s_report = yield* (Effect.sync(() => reportOf('complete', { includeForgottenExports: true })))
-    yield* (expect({ present: s_report.includes('declare type Hidden = string;') }).toEqual({ present: true }))
+  it('Should_AddTheLocalDeclarationKeptByTheEntry_When_IncludeForgottenExportsIsSet', function* ({ expect }) {
+    const report = reportOf('complete', { includeForgottenExports: true })
+    yield* expect({ present: report.includes('declare type Hidden = string;') }).toEqual({ present: true })
   })
 
-  it('Should_VerifyAWarningRoutedToAMemberAppearsInsideItsContainer_When_Formatted', function* ({ expect }) {
-    yield* (Effect.succeed(modelOf()))
-    const s_report = yield* (Effect.sync(() => reportOf('complete', { warnings: [{ item: 'Foo.m', text: 'The method is deprecated.' }] })))
-    yield* (expect({
-            warningPresent: s_report.includes('    // Warning: The method is deprecated.'),
-            warningBeforeMethod: s_report.indexOf('// Warning: The method is deprecated.') < s_report.indexOf('m(): void;'),
-          }).toEqual({ warningPresent: true, warningBeforeMethod: true }))
+  it('Should_PlaceAMemberWarningInsideItsContainer_When_FormattingTheReport', function* ({ expect }) {
+    const report = reportOf('complete', { warnings: [{ item: 'Foo.m', text: 'The method is deprecated.' }] })
+    yield* expect({
+            warningPresent: report.includes('    // Warning: The method is deprecated.'),
+            warningBeforeMethod: report.indexOf('// Warning: The method is deprecated.') < report.indexOf('m(): void;'),
+          }).toEqual({ warningPresent: true, warningBeforeMethod: true })
   })
 
-  it('Should_VerifyAMemberWarningMatchesOnlyTheQualifiedMemberNotATopLevelItemWithTheSameBareName_When_Formatted', function* ({ expect }) {
-    const s_model = yield* (Effect.succeed(warningCollisionModelOf()))
-    const s_report = yield* (Effect.sync(() => FrontEnd.formatApiReport({ model: s_model, variant: 'complete', warnings: [{ item: 'Store.get', text: 'The member is deprecated.' }] })))
-    yield* (expect({
-            warningCount: s_report.split('// Warning: The member is deprecated.').length - 1,
-            indented: s_report.includes('    // Warning: The member is deprecated.'),
-            topLevel: s_report.includes('\n// Warning: The member is deprecated.'),
-          }).toEqual({ warningCount: 1, indented: true, topLevel: false }))
+  it('Should_MatchOnlyTheQualifiedMemberWarning_When_TopLevelItemSharesItsMemberName', function* ({ expect }) {
+    const model = warningCollisionModelOf()
+    const report = FrontEnd.formatApiReport({ model, variant: 'complete', warnings: [{ item: 'Store.get', text: 'The member is deprecated.' }] })
+    yield* expect({
+            warningCount: report.split('// Warning: The member is deprecated.').length - 1,
+            indented: report.includes('    // Warning: The member is deprecated.'),
+            topLevel: report.includes('\n// Warning: The member is deprecated.'),
+          }).toEqual({ warningCount: 1, indented: true, topLevel: false })
   })
 
-  it('Should_VerifyClassAndInterfaceMembersAreSortedByNameIgnoringALeadingUnderscore_When_Formatted', function* ({ expect }) {
-    yield* (Effect.void)
-    const s_report = yield* (Effect.sync(membersReportOf))
-    const positions = ['Alpha', '_private', 'zeta'].map((name) => s_report.indexOf(`    ${name}:`))
-    const counts = ['Alpha', '_private', 'zeta'].map((name) => s_report.split(`    ${name}:`).length - 1)
+  it('Should_SortMembersByNameIgnoringALeadingUnderscore_When_FormattingClassesAndInterfaces', function* ({ expect }) {
+    const report = membersReportOf()
+    const positions = ['Alpha', '_private', 'zeta'].map((name) => report.indexOf(`    ${name}:`))
+    const counts = ['Alpha', '_private', 'zeta'].map((name) => report.split(`    ${name}:`).length - 1)
     yield* expect({ positions, counts }).toEqual({
       positions: [...positions].sort((left, right) => left - right),
       counts: [2, 2, 2],
     })
   })
 
-  it('Should_VerifyAWarningRoutedToTheReportAppearsAboveItsDeclaration_When_Formatted', function* ({ expect }) {
-    yield* (Effect.succeed(modelOf()))
-    const s_report = yield* (Effect.sync(() => reportOf('complete', { warnings: [{ item: 'x', text: 'The value is deprecated.' }] })))
-    yield* (expect({
-            warningBeforeTag: s_report.indexOf('// Warning: The value is deprecated.') < s_report.indexOf('// @public\n', s_report.indexOf('// Warning:')),
-            warningPresent: s_report.includes('// Warning: The value is deprecated.'),
-          }).toEqual({ warningBeforeTag: true, warningPresent: true }))
+  it('Should_PlaceAReportWarningAboveItsDeclaration_When_FormattingTheReport', function* ({ expect }) {
+    const report = reportOf('complete', { warnings: [{ item: 'x', text: 'The value is deprecated.' }] })
+    yield* expect({
+            warningBeforeTag: report.indexOf('// Warning: The value is deprecated.') < report.indexOf('// @public\n', report.indexOf('// Warning:')),
+            warningPresent: report.includes('// Warning: The value is deprecated.'),
+          }).toEqual({ warningBeforeTag: true, warningPresent: true })
   })
 })

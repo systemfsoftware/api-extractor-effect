@@ -241,7 +241,8 @@ const isolatedFixture = Effect.gen(function* () {
 
 const analysedThrough = <E, Id>(emitter: Effect.Effect<FrontEnd.DeclarationEmitter<E>, never, Id>, source: FrontEnd.PackageSource) =>
   Effect.gen(function* () {
-    const declarations = yield* (yield* emitter).emit(source)
+    const instance = yield* emitter
+    const declarations = yield* instance.emit(source)
     const model = yield* FrontEnd.buildModel({ ...declarations, producer: 'one producer' })
     return {
       bytes: ApiModel.serialise(model),

@@ -92,30 +92,29 @@ const entryNamesOf = (pkg: ApiItem): ReadonlyArray<string> => {
 }
 
 describe('Formatting the doc model and tsdoc metadata', () => {
-  it('Should_VerifyTheApiJsonDeserializesInTheModelLibraryAndListsTheEntryPointItems_When_Formatted', function* ({ expect }) {
-    const s_model = yield* (Effect.succeed(modelOf()))
-    const s_decoded = yield* (deserializeEffectOf(FrontEnd.formatDocModel({ model: s_model })))
-    yield* (expect({ kind: s_decoded.kind, names: entryNamesOf(s_decoded) }).toEqual({
+  it('Should_DeserialiseTheApiJsonAndListEntryPointItems_When_FormattingTheDocModel', function* ({ expect }) {
+    const model = modelOf()
+    const decoded = yield* deserializeEffectOf(FrontEnd.formatDocModel({ model }))
+    yield* expect({ kind: decoded.kind, names: entryNamesOf(decoded) }).toEqual({
             kind: 'Package',
             names: ['internalValue', 'Nested', 'Widget'],
-          }))
+          })
   })
 
-  it('Should_VerifyReleaseTagsToTrimDropsAnInternalItem_When_Formatted', function* ({ expect }) {
-    const s_model = yield* (Effect.succeed(modelOf()))
-    const s_json = yield* (Effect.sync(() => FrontEnd.formatDocModel({ model: s_model, releaseTagsToTrim: ['@internal'] })))
-    yield* (expect({
-            internal: s_json.includes('internalValue'),
-            widget: s_json.includes('Widget'),
-          }).toEqual({ internal: false, widget: true }))
+  it('Should_DropAnInternalItem_When_ReleaseTagsToTrimContainsInternal', function* ({ expect }) {
+    const model = modelOf()
+    const json = FrontEnd.formatDocModel({ model, releaseTagsToTrim: ['@internal'] })
+    yield* expect({
+            internal: json.includes('internalValue'),
+            widget: json.includes('Widget'),
+          }).toEqual({ internal: false, widget: true })
   })
 
-  it('Should_VerifyTheTsdocMetadataNamesTheToolPackageAndItsVersion_When_Formatted', function* ({ expect }) {
-    yield* (Effect.void)
-    const s_metadata = yield* (Effect.sync(() => FrontEnd.formatTsdocMetadata()))
-    yield* (expect({
-            hasTsdocVersion: s_metadata.includes('0.12'),
-            hasToolPackage: s_metadata.includes('@systemfsoftware/api-extractor'),
-          }).toEqual({ hasTsdocVersion: true, hasToolPackage: true }))
+  it('Should_NameTheToolPackageAndVersion_When_FormattingTsdocMetadata', function* ({ expect }) {
+    const metadata = FrontEnd.formatTsdocMetadata()
+    yield* expect({
+            hasTsdocVersion: metadata.includes('0.12'),
+            hasToolPackage: metadata.includes('@systemfsoftware/api-extractor'),
+          }).toEqual({ hasTsdocVersion: true, hasToolPackage: true })
   })
 })
