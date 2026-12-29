@@ -1,7 +1,7 @@
 import { describe } from '@systemfsoftware/vitest'
 import { Result } from 'effect'
-import { judgeSurfaces } from '../judge-surfaces.workflow.js'
-import { CompareSurfaces } from '../verdict.schema.js'
+import { judgeSurfaces, verdictFacts } from '../judge-surfaces.workflow.js'
+import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verdict.schema.js'
 
 type Bump = 'none' | 'patch' | 'minor' | 'major'
 
@@ -26,14 +26,14 @@ describe('judgeSurfaces', (it) => {
       of: [CompareSurfaces],
       subject: judgeSurfaces,
       cover: {
-        emptyCorpus: [(command) => command.corpus.rules.length === 0, 0.05],
-        someRules: [(command) => command.corpus.rules.length > 0, 0.05],
+        emptyCorpus: [(command: CompareSurfaces) => command.corpus.rules.length === 0, 0.05],
+        someRules: [(command: CompareSurfaces) => command.corpus.rules.length > 0, 0.05],
       },
     },
     (judge, [command]) => {
-      const outcome = judge(command)
+      const outcome = judge(verdictFacts(command))
       return Result.match(outcome, {
-        onSuccess: (verdict) => verdict.bump === highestBump(verdict.findings),
+        onSuccess: (verdict: Verdict) => verdict.bump === highestBump(verdict.findings),
         onFailure: () => true,
       })
     },
@@ -45,14 +45,14 @@ describe('judgeSurfaces', (it) => {
       of: [CompareSurfaces],
       subject: judgeSurfaces,
       cover: {
-        emptyCorpus: [(command) => command.corpus.rules.length === 0, 0.05],
-        someRules: [(command) => command.corpus.rules.length > 0, 0.05],
+        emptyCorpus: [(command: CompareSurfaces) => command.corpus.rules.length === 0, 0.05],
+        someRules: [(command: CompareSurfaces) => command.corpus.rules.length > 0, 0.05],
       },
     },
     (judge, [command]) => {
-      const outcome = judge(command)
+      const outcome = judge(verdictFacts(command))
       return Result.match(outcome, {
-        onSuccess: (verdict) =>
+        onSuccess: (verdict: Verdict) =>
           strictlyOrdered(verdict.findings.map((finding) => finding.rule_id)) &&
           verdict.findings.every((finding) => strictlyOrdered(finding.locations)),
         onFailure: () => true,
@@ -66,15 +66,15 @@ describe('judgeSurfaces', (it) => {
       of: [CompareSurfaces],
       subject: judgeSurfaces,
       cover: {
-        singleRule: [(command) => command.corpus.rules.length === 1, 0.05],
-        severalRules: [(command) => command.corpus.rules.length > 1, 0.05],
+        singleRule: [(command: CompareSurfaces) => command.corpus.rules.length === 1, 0.05],
+        severalRules: [(command: CompareSurfaces) => command.corpus.rules.length > 1, 0.05],
       },
     },
     (judge, [command]) => {
-      const outcome = judge(command)
+      const outcome = judge(verdictFacts(command))
       return Result.match(outcome, {
         onSuccess: () => true,
-        onFailure: (failure) => failure.ambiguities.length > 0,
+        onFailure: (failure: AmbiguousRuleCorpus) => failure.ambiguities.length > 0,
       })
     },
   )

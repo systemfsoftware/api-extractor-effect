@@ -41,6 +41,32 @@ export const Verdict: Schema.Class<Verdict, VerdictStruct, VerdictBrand> = Schem
 })
 Object.defineProperty(Verdict.prototype, VerdictTypeId, { value: VerdictTypeId })
 
+type VerdictFactsFields = {
+  readonly engine: Schema.String
+  readonly corpusVersion: Schema.String
+  readonly declarations: Schema.Struct<{ readonly before: Schema.String; readonly after: Schema.String }>
+  readonly findings: typeof Findings
+  readonly ambiguities: Schema.$Array<Schema.String>
+}
+
+type VerdictFactsStruct = Schema.TaggedStruct<'VerdictFacts', VerdictFactsFields>
+
+/** What the diff and rule matching found, before the decision chooses the verdict or its refusal. */
+export type VerdictFacts = VerdictFactsStruct['Type']
+
+export const VerdictFacts:
+  & Schema.Class<VerdictFacts, VerdictFactsStruct, {}>
+  & { readonly [Workflow.InstrumentationBrand]: {} } = Object.assign(
+  Schema.TaggedClass<VerdictFacts>()('VerdictFacts', {
+    engine: Schema.String,
+    corpusVersion: Schema.String,
+    declarations: Schema.Struct({ before: Schema.String, after: Schema.String }),
+    findings: Findings,
+    ambiguities: Schema.Array(Schema.String),
+  }),
+  { [Workflow.InstrumentationBrand]: {} },
+)
+
 type CorpusAmbiguityFields = {
   readonly corpusVersion: Schema.String
   readonly ambiguities: Schema.$Array<Schema.String>

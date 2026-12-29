@@ -1,8 +1,8 @@
 import { describe, it } from '@systemfsoftware/vitest'
 import { Effect, Result } from 'effect'
-import { judgeSurfaces } from '../judge-surfaces.workflow.js'
+import { judge } from '../judge-surfaces.workflow.js'
 import { defaultCorpus } from '../rules/default-corpus.js'
-import type { CompareSurfaces } from '../verdict.schema.js'
+import type { AmbiguousRuleCorpus, CompareSurfaces, Verdict } from '../verdict.schema.js'
 import { empty } from './surfaces.js'
 
 describe('judgeSurfaces', () => {
@@ -14,14 +14,14 @@ describe('judgeSurfaces', () => {
       after: { ...empty, producer: { ...empty.producer, declarations: 'after-declarations' } },
       corpus: defaultCorpus,
     }
-    const outcome = yield* Effect.sync(() => judgeSurfaces(command))
+    const outcome = yield* Effect.sync(() => judge(command))
     const echoed = Result.match(outcome, {
-      onSuccess: (verdict) => ({
+      onSuccess: (verdict: Verdict) => ({
         engine: verdict.engine,
         corpusVersion: verdict.corpusVersion,
         declarations: verdict.declarations,
       }),
-      onFailure: () => undefined,
+      onFailure: (_failure: AmbiguousRuleCorpus) => undefined,
     })
     yield* expect(echoed).toEqual({
       engine: 'fixture@1.2.3',
