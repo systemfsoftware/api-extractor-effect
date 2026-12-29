@@ -221,8 +221,10 @@ describe('Formatting the API report', () => {
     const s_report = yield* (Effect.sync(membersReportOf))
     const positions = ['Alpha', '_private', 'zeta'].map((name) => s_report.indexOf(`    ${name}:`))
     const counts = ['Alpha', '_private', 'zeta'].map((name) => s_report.split(`    ${name}:`).length - 1)
-    yield* expect(positions).toEqual([...positions].sort((left, right) => left - right))
-    yield* expect(counts).toEqual([2, 2, 2])
+    yield* expect({ positions, counts }).toEqual({
+      positions: [...positions].sort((left, right) => left - right),
+      counts: [2, 2, 2],
+    })
   })
 
   it('Should_VerifyAWarningRoutedToTheReportAppearsAboveItsDeclaration_When_Formatted', function* ({ expect }) {

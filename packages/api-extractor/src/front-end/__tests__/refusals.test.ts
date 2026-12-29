@@ -134,7 +134,12 @@ describe('Refusing declaration text the model cannot hold', () => {
 
   it.each(patternCases)('$name', function* (row, { expect }) {
     const s_refusal = yield* Effect.flip(builtOf(declarations(row.files)))
-    yield* expect(s_refusal.file).toBe(row.file)
-    yield* expect(s_refusal.construct).toMatch(row.construct)
+    yield* expect({
+      file: s_refusal.file,
+      constructMatches: row.construct.test(s_refusal.construct),
+    }).toEqual({
+      file: row.file,
+      constructMatches: true,
+    })
   })
 })
