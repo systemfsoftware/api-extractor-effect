@@ -1,5 +1,6 @@
 import { Effect, Order, Schema } from 'effect'
 import { stripVTControlCharacters } from 'node:util'
+import type { DifferenceSide } from './differences.js'
 
 export const MessageEntry = Schema.Struct({
   messageId: Schema.String,
@@ -22,7 +23,7 @@ export const decodeMessages = (text: string): Effect.Effect<ReadonlyArray<Messag
 const MESSAGE_LINE = /^(?:Warning|Error): (?:(.+?) - )?\((ae-[\w-]+|tsdoc-[\w-]+|TS\d+)\) (.*)$/
 
 export const messagesFromStderr = (stderr: string): ReadonlyArray<MessageEntry> => {
-  const entries = new Map<string, MessageEntry>()
+  const entries: Array<MessageEntry> = []
   for (const rawLine of stderr.split(/\r?\n/)) {
     const match = MESSAGE_LINE.exec(stripVTControlCharacters(rawLine))
     if (match !== null) {
@@ -30,10 +31,54 @@ export const messagesFromStderr = (stderr: string): ReadonlyArray<MessageEntry> 
       const messageId = match[2]
       const text = match[3]
       if (messageId !== undefined && text !== undefined) {
-        const entry: MessageEntry = { messageId, declaration, text }
-        entries.set(messageKeyOf(entry), entry)
+        entries.push({ messageId, declaration, text })
       }
     }
   }
-  return [...entries.values()].sort((left, right) => Order.String(messageKeyOf(left), messageKeyOf(right)))
+  return entries.sort((left, right) => Order.String(messageKeyOf(left), messageKeyOf(right)))
+}
+
+type MessageCount = {
+  readonly entry: MessageEntry
+  readonly count: number
+}
+
+const countMessages = (entries: ReadonlyArray<MessageEntry>): ReadonlyMap<string, MessageCount> => {
+  const counts = new Map<string, MessageCount>()
+  for (const entry of entries) {
+    const key = messageKeyOf(entry)
+    const previous = counts.get(key)
+    counts.set(key, { entry, count: (previous?.count ?? 0) + 1 })
+  }
+  return counts
+}
+
+const messagePieceOf = (entry: MessageEntry): string =>
+  `message ${entry.messageId} ${entry.declaration === '' ? '<no declaration>' : entry.declaration}`
+
+export const messageDifferencePartsOf = (sets: {
+  readonly ours: ReadonlyArray<MessageEntry>
+  readonly microsoft: ReadonlyArray<MessageEntry>
+}): ReadonlyArray<DifferenceSide> => {
+  const oursCounts = countMessages(sets.ours)
+  const microsoftCounts = countMessages(sets.microsoft)
+  const keys = [...new Set([...oursCounts.keys(), ...microsoftCounts.keys()])].sort((left, right) =>
+    Order.String(left, right),
+  )
+  return keys.flatMap((key) => {
+    const ours = oursCounts.get(key)
+    const microsoft = microsoftCounts.get(key)
+    const oursCount = ours?.count ?? 0
+    const microsoftCount = microsoft?.count ?? 0
+    if (oursCount === microsoftCount) return []
+    const entry = ours?.entry ?? microsoft?.entry
+    if (entry === undefined) return []
+    return [
+      {
+        piece: messagePieceOf(entry),
+        ours: `${oursCount} × ${entry.text}`,
+        microsoft: `${microsoftCount} × ${entry.text}`,
+      },
+    ]
+  })
 }

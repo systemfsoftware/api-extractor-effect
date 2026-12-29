@@ -53,6 +53,7 @@
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:",
+    "typescript-5.9": "npm:typescript@5.9.3",
     "vite": "catalog:",
     "vitest": "catalog:"
   }
