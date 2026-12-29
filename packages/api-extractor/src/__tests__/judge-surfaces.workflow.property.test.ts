@@ -96,8 +96,9 @@ describe('judgeSurfaces', (it) => {
     (judge, [command]) => {
       const outcome = judge(command)
       return Result.match(outcome, {
-        onSuccess: () => true,
-        onFailure: (failure: AmbiguousRuleCorpus) => refusalNamesAmbiguities(command, failure),
+        onSuccess: () => command.ambiguities.length === 0,
+        onFailure: (failure: AmbiguousRuleCorpus) =>
+          command.ambiguities.length > 0 && refusalNamesAmbiguities(command, failure),
       })
     },
   )
