@@ -5,7 +5,6 @@
 export { type Change, ChangeKind, type Changes, diffModels as diff } from './diff/change.schema.js'
 export { Direction } from './diff/direction.schema.js'
 export { ChannelType, Position, Variance } from './diff/position.schema.js'
-export { judge } from './judge-surfaces.workflow.js'
 export { Bump, classify, decodeRuleCorpus, maxBump, type Rule, RuleCorpus, type RuleMatch, UNCLASSIFIED } from './rules/corpus.schema.js'
 export { defaultCorpus } from './rules/default-corpus.js'
 export { bumpOf, Finding, Findings } from './rules/finding.schema.js'
@@ -18,5 +17,6 @@ export {
   Verdict,
   VERDICT_SCHEMA_VERSION as SCHEMA_VERSION,
   VerdictTypeId,
+  judge,
 } from './verdict.schema.js'
 export { ENGINE } from './version.js'

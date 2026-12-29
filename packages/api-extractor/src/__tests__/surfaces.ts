@@ -28,7 +28,7 @@ export const parameter: {
   (type: TypeExpr, optional?: boolean): (name: string) => Parameter
 } = Function.dual(
   (args) => args.length >= 2,
-  (name: string, type: TypeExpr, optional = false): Parameter => ({ name, type, optional, rest: false }),
+  (name: string, type: TypeExpr, optional: boolean = false): Parameter => ({ name, type, optional, rest: false }),
 )
 
 export const signature: {

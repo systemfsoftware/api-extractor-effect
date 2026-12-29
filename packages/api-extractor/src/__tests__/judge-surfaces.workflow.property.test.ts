@@ -1,8 +1,7 @@
 import { describe } from '@systemfsoftware/vitest'
 import { Result } from 'effect'
-import { judgeSurfaces, verdictFacts } from '../judge-surfaces.workflow.js'
-import { UNCLASSIFIED } from '../rules/corpus.schema.js'
-import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verdict.schema.js'
+import { judgeSurfaces } from '../judge-surfaces.workflow.js'
+import { type AmbiguousRuleCorpus, type Verdict, VerdictFacts } from '../verdict.schema.js'
 
 type Bump = 'none' | 'patch' | 'minor' | 'major'
 
@@ -20,74 +19,87 @@ const strictlyOrdered = (values: ReadonlyArray<string>): boolean =>
     return previous === undefined || previous < value
   })
 
+const uniqueRuleIds = (command: VerdictFacts): ReadonlyArray<string> =>
+  [...new Set(command.findings.map((finding) => finding.rule_id))].sort()
+
+const hasLocation = (command: VerdictFacts, ruleId: string, location: string): boolean =>
+  command.findings.some((finding) => finding.rule_id === ruleId && finding.locations.includes(location))
+
 describe('judgeSurfaces', (it) => {
   it.prop(
-    '∀c_CompareSurfaces_≡BumpIsHighestFinding',
+    '∀c_VerdictFacts_≡BumpIsHighestFinding',
     {
-      of: [CompareSurfaces],
+      of: [VerdictFacts],
       subject: judgeSurfaces,
       cover: {
-        emptyCorpus: [(command: CompareSurfaces) => command.corpus.rules.length === 0, 0.05],
-        someRules: [(command: CompareSurfaces) => command.corpus.rules.length > 0, 0.05],
+        emptyFindings: [(command: VerdictFacts) => command.findings.length === 0, 0.05],
+        someFindings: [(command: VerdictFacts) => command.findings.length > 0, 0.05],
       },
     },
     (judge, [command]) => {
-      const outcome = judge(verdictFacts(command))
+      const outcome = judge(command)
       return Result.match(outcome, {
-        onSuccess: (verdict: Verdict) => verdict.bump === highestBump(verdict.findings),
-        onFailure: () => true,
+        onSuccess: (verdict: Verdict) =>
+          command.ambiguities.length === 0 &&
+          verdict.bump === highestBump(command.findings),
+        onFailure: (failure: AmbiguousRuleCorpus) =>
+          command.ambiguities.length > 0 &&
+          failure.ambiguities.length === command.ambiguities.length,
       })
     },
   )
 
   it.prop(
-    '∀c_CompareSurfaces_≡FindingsAndLocationsOrdered',
+    '∀c_VerdictFacts_≡FindingsAndLocationsOrdered',
     {
-      of: [CompareSurfaces],
+      of: [VerdictFacts],
       subject: judgeSurfaces,
       cover: {
-        emptyCorpus: [(command: CompareSurfaces) => command.corpus.rules.length === 0, 0.05],
-        someRules: [(command: CompareSurfaces) => command.corpus.rules.length > 0, 0.05],
+        emptyFindings: [(command: VerdictFacts) => command.findings.length === 0, 0.05],
+        someFindings: [(command: VerdictFacts) => command.findings.length > 0, 0.05],
       },
     },
     (judge, [command]) => {
-      const outcome = judge(verdictFacts(command))
+      const outcome = judge(command)
+      const expectedRuleIds = uniqueRuleIds(command)
       return Result.match(outcome, {
-        onSuccess: (verdict: Verdict) => {
-          const beforePaths = command.before.entryPoints.map((entry) => entry.path).sort()
-          const afterPaths = command.after.entryPoints.map((entry) => entry.path).sort()
-          const samePaths =
-            beforePaths.length === afterPaths.length &&
-            beforePaths.every((path, index) => path === afterPaths[index])
-          const ruleIds = new Set([...command.corpus.rules.map((rule) => rule.rule_id), UNCLASSIFIED.rule_id])
-          return (
-            (samePaths || verdict.findings.length > 0) &&
-            strictlyOrdered(verdict.findings.map((finding) => finding.rule_id)) &&
-            verdict.findings.every(
-              (finding) => ruleIds.has(finding.rule_id) && strictlyOrdered(finding.locations),
-            )
-          )
-        },
-        onFailure: () => true,
+        onSuccess: (verdict: Verdict) =>
+          command.ambiguities.length === 0 &&
+          verdict.findings.length === expectedRuleIds.length &&
+          verdict.findings.every(
+            (finding, index) =>
+              finding.rule_id === expectedRuleIds[index] &&
+              strictlyOrdered(finding.locations) &&
+              finding.locations.every((location) => hasLocation(command, finding.rule_id, location)),
+          ),
+        onFailure: (failure: AmbiguousRuleCorpus) =>
+          command.ambiguities.length > 0 &&
+          failure.ambiguities.length > 0,
       })
     },
   )
 
   it.prop(
-    '∀c_CompareSurfaces_≡RefusalNamesAmbiguity',
+    '∀c_VerdictFacts_≡RefusalNamesAmbiguity',
     {
-      of: [CompareSurfaces],
+      of: [VerdictFacts],
       subject: judgeSurfaces,
       cover: {
-        singleRule: [(command: CompareSurfaces) => command.corpus.rules.length === 1, 0.05],
-        severalRules: [(command: CompareSurfaces) => command.corpus.rules.length > 1, 0.05],
+        emptyAmbiguities: [(command: VerdictFacts) => command.ambiguities.length === 0, 0.05],
+        someAmbiguities: [(command: VerdictFacts) => command.ambiguities.length > 0, 0.05],
       },
     },
     (judge, [command]) => {
-      const outcome = judge(verdictFacts(command))
+      const outcome = judge(command)
       return Result.match(outcome, {
-        onSuccess: () => true,
-        onFailure: (failure: AmbiguousRuleCorpus) => failure.ambiguities.length > 0,
+        onSuccess: (verdict: Verdict) =>
+          command.ambiguities.length === 0 &&
+          verdict.corpusVersion === command.corpusVersion,
+        onFailure: (failure: AmbiguousRuleCorpus) =>
+          command.ambiguities.length > 0 &&
+          failure.corpusVersion === command.corpusVersion &&
+          failure.ambiguities.length === command.ambiguities.length &&
+          failure.ambiguities.every((ambiguity, index) => ambiguity === command.ambiguities[index]),
       })
     },
   )

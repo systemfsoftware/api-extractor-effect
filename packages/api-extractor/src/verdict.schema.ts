@@ -1,8 +1,9 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
-import { Cause, Schema } from 'effect'
+import { Array as Arr, Cause, Result, Schema } from 'effect'
+import { diffModels } from './diff/change.schema.js'
 import { ApiModel } from './model/api-model.schema.js'
-import { Bump, RuleCorpus } from './rules/corpus.schema.js'
-import { Findings } from './rules/finding.schema.js'
+import { ambiguitiesOf, Bump, RuleCorpus } from './rules/corpus.schema.js'
+import { bumpOf, Findings, findingsOf, orderedFindings } from './rules/finding.schema.js'
 
 /** The verdict document's wire version. */
 export const VerdictVersion: Schema.Literal<1> = Schema.Literal(1)
@@ -139,3 +140,50 @@ export const CompareSurfaces:
     }),
     { [Workflow.InstrumentationBrand]: {} },
   )
+
+/** The diff and rule matching for two surfaces: the verdict decision's command. */
+export const verdictFacts = (surfaces: CompareSurfaces): VerdictFacts => {
+  const ambiguities = ambiguitiesOf(surfaces.corpus)
+  return {
+    _tag: 'VerdictFacts',
+    engine: surfaces.engine,
+    corpusVersion: surfaces.corpus.corpusVersion,
+    declarations: {
+      before: surfaces.before.producer.declarations,
+      after: surfaces.after.producer.declarations,
+    },
+    findings: Arr.match(ambiguities, {
+      onEmpty: () => findingsOf(surfaces.corpus, diffModels(surfaces.before, surfaces.after, surfaces.corpus.channelTypes)),
+      onNonEmpty: (): Findings => [],
+    }),
+    ambiguities,
+  }
+}
+
+/** Decides the verdict from the surface facts: ordered findings, a bump, or a refusal naming ambiguities. */
+export const decideVerdict = ({
+  engine,
+  corpusVersion,
+  declarations,
+  findings,
+  ambiguities,
+}: VerdictFacts): Result.Result<Verdict, AmbiguousRuleCorpus> => {
+  const ordered = orderedFindings(findings)
+  return Arr.match(ambiguities, {
+    onEmpty: () => Result.succeed(
+      new Verdict({
+        schemaVersion: VERDICT_SCHEMA_VERSION,
+        engine,
+        corpusVersion,
+        declarations,
+        bump: bumpOf(ordered),
+        findings: ordered,
+      }),
+    ),
+    onNonEmpty: (nonEmpty: ReadonlyArray<string>) => Result.fail(new AmbiguousRuleCorpus({ corpusVersion, ambiguities: nonEmpty })),
+  })
+}
+
+/** Judges two surfaces against their corpus by preparing the facts and applying the decision. */
+export const judge = (surfaces: CompareSurfaces): Result.Result<Verdict, AmbiguousRuleCorpus> =>
+  decideVerdict(verdictFacts(surfaces))

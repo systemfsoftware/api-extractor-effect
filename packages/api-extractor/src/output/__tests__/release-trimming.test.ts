@@ -198,7 +198,7 @@ describe('Trimming a declaration bundle by release tag', () => {
     yield* (Effect.void)
     const s_trimmed = yield* (trimmedOf('public'))
     yield* (expect({
-            parseDeclarations: (s_trimmed.code.match(/declare function parse/g) ?? []).length,
+            parseDeclarations: [...s_trimmed.code.matchAll(/declare function parse/g)].length,
             serviceInterface: s_trimmed.code.includes('interface Service'),
             serviceNamespace: s_trimmed.code.includes('namespace Service'),
             serviceNamespaceMember: s_trimmed.code.includes('b: string'),

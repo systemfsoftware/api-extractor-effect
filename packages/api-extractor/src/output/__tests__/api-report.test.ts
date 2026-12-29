@@ -219,15 +219,10 @@ describe('Formatting the API report', () => {
   it('Should_VerifyClassAndInterfaceMembersAreSortedByNameIgnoringALeadingUnderscore_When_Formatted', function* ({ expect }) {
     yield* (Effect.void)
     const s_report = yield* (Effect.sync(membersReportOf))
-    yield* (() => {
-          const positions = ['Alpha', '_private', 'zeta'].map((name) => s_report.indexOf(`    ${name}:`))
-          const counts = ['Alpha', '_private', 'zeta'].map((name) => s_report.split(`    ${name}:`).length - 1)
-          const [alpha, privateMember, zeta] = positions
-          return expect({
-            ordered: (alpha ?? -1) < (privateMember ?? -1) && (privateMember ?? -1) < (zeta ?? -1),
-            twice: counts.every((count) => count === 2),
-          }).toEqual({ ordered: true, twice: true })
-        })()
+    const positions = ['Alpha', '_private', 'zeta'].map((name) => s_report.indexOf(`    ${name}:`))
+    const counts = ['Alpha', '_private', 'zeta'].map((name) => s_report.split(`    ${name}:`).length - 1)
+    yield* expect(positions).toEqual([...positions].sort((left, right) => left - right))
+    yield* expect(counts).toEqual([2, 2, 2])
   })
 
   it('Should_VerifyAWarningRoutedToTheReportAppearsAboveItsDeclaration_When_Formatted', function* ({ expect }) {

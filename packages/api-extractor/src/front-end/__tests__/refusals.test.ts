@@ -2,20 +2,14 @@ import { Effect } from 'effect'
 import { builtOf, declarations } from '../../__tests__/declarations.js'
 import { describe, it } from '@systemfsoftware/vitest'
 
-type RefusalCase = {
+type RefusalCase<C extends string | RegExp> = {
   readonly name: string
   readonly files: ReadonlyArray<readonly [string, string]>
   readonly file: string
-  readonly construct: string | RegExp
+  readonly construct: C
 }
 
-const cases: ReadonlyArray<RefusalCase> = [
-  {
-    name: 'an assignment export is refused naming the declaration file',
-    files: [['index.d.ts', 'declare const value: string\nexport = value\n']],
-    file: 'index.d.ts',
-    construct: /.*/,
-  },
+const exactCases: ReadonlyArray<RefusalCase<string>> = [
   {
     name: 'a typeof naming a module namespace import is refused rather than printed with an empty name',
     files: [
@@ -89,12 +83,6 @@ const cases: ReadonlyArray<RefusalCase> = [
     construct: 'a destructuring variable declaration',
   },
   {
-    name: 'an unparseable declaration body is refused naming the file and the construct',
-    files: [['index.d.ts', 'export declare const = ;\n']],
-    file: 'index.d.ts',
-    construct: /^unparseable declaration text/,
-  },
-  {
     name: 'a bare import type is refused naming the file and the construct',
     files: [
       ['index.d.ts', "export declare const v: typeof import('./x.js')\n"],
@@ -123,16 +111,30 @@ const cases: ReadonlyArray<RefusalCase> = [
   },
 ]
 
+const patternCases: ReadonlyArray<RefusalCase<RegExp>> = [
+  {
+    name: 'an assignment export is refused naming the declaration file',
+    files: [['index.d.ts', 'declare const value: string\nexport = value\n']],
+    file: 'index.d.ts',
+    construct: /.*/,
+  },
+  {
+    name: 'an unparseable declaration body is refused naming the file and the construct',
+    files: [['index.d.ts', 'export declare const = ;\n']],
+    file: 'index.d.ts',
+    construct: /^unparseable declaration text/,
+  },
+]
+
 describe('Refusing declaration text the model cannot hold', () => {
-  it.each(cases)('$name', function* (row, { expect }) {
+  it.each(exactCases)('$name', function* (row, { expect }) {
     const s_refusal = yield* Effect.flip(builtOf(declarations(row.files)))
-    const refusal = { _tag: s_refusal._tag, file: s_refusal.file, construct: s_refusal.construct }
-    yield* expect(refusal).toSatisfy(
-      (actual: { readonly _tag: string; readonly file: string; readonly construct: string }) =>
-        actual._tag === 'UnsupportedDeclaration' &&
-        actual.file === row.file &&
-        (typeof row.construct === 'string' ? actual.construct === row.construct : row.construct.test(actual.construct)),
-      row.name,
-    )
+    yield* expect(s_refusal).toMatchObject({ file: row.file, construct: row.construct })
+  })
+
+  it.each(patternCases)('$name', function* (row, { expect }) {
+    const s_refusal = yield* Effect.flip(builtOf(declarations(row.files)))
+    yield* expect(s_refusal.file).toBe(row.file)
+    yield* expect(s_refusal.construct).toMatch(row.construct)
   })
 })

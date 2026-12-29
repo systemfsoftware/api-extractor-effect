@@ -1,8 +1,7 @@
 import { describe, it } from '@systemfsoftware/vitest'
 import { Effect, Result } from 'effect'
-import { judge } from '../judge-surfaces.workflow.js'
 import { defaultCorpus } from '../rules/default-corpus.js'
-import type { AmbiguousRuleCorpus, CompareSurfaces, Verdict } from '../verdict.schema.js'
+import { type AmbiguousRuleCorpus, type CompareSurfaces, type Verdict, judge } from '../verdict.schema.js'
 import { empty } from './surfaces.js'
 
 describe('judgeSurfaces', () => {

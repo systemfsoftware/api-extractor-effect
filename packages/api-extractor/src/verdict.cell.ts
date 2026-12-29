@@ -1,11 +1,11 @@
 import { Sandwich } from '@systemfsoftware/effect-cell-types'
 import { Effect, Schema } from 'effect'
 import { canonicalJson } from './canonical-json.schema.js'
-import { judgeSurfaces, verdictFacts } from './judge-surfaces.workflow.js'
+import { judgeSurfaces } from './judge-surfaces.workflow.js'
 import type { ApiModel } from './model/api-model.schema.js'
 import type { RuleCorpus } from './rules/corpus.schema.js'
 import { defaultCorpus } from './rules/default-corpus.js'
-import { CompareSurfaces, RuleCorpusRejected, SurfaceRejected, type Verdict } from './verdict.schema.js'
+import { CompareSurfaces, RuleCorpusRejected, SurfaceRejected, type Verdict, verdictFacts } from './verdict.schema.js'
 import { ENGINE } from './version.js'
 
 /** Two encoded surfaces of one package, and the corpus to judge them by (the shipped one when absent). */
@@ -23,7 +23,7 @@ export type VerdictInput = {
 export const verdictCell: Sandwich.WrittenCell<VerdictInput, never, never, typeof Verdict, string, RuleCorpusRejected | SurfaceRejected, never> = Sandwich.named(
   'api_extractor.verdict',
 )((input: VerdictInput) =>
-  Schema.decodeUnknownEffect(CompareSurfaces)({
+  Schema.decodeEffect(CompareSurfaces)({
     _tag: 'CompareSurfaces' as const,
     engine: ENGINE,
     before: input.before,

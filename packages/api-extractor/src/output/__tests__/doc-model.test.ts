@@ -3,7 +3,6 @@ import { ApiItem, ApiItemKind } from '@microsoft/api-extractor-model'
 import { ApiJsonSchemaVersion, DeserializerContext } from '@microsoft/api-extractor-model/lib/model/DeserializerContext'
 import { ApiModel, FrontEnd } from '@systemfsoftware/api-extractor'
 import { Effect, Schema } from 'effect'
-import { jsonObjectTextSchema } from './json-object.fixture.js'
 import { describe, it } from '@systemfsoftware/vitest'
 
 const modelOf = (): ApiModel.ApiModel => ({
@@ -80,10 +79,12 @@ const contextOf = (): DeserializerContext =>
     tsdocConfiguration: new TSDocConfiguration(),
   })
 
-const deserializeEffectOf = (text: string) =>
-  Effect.map(Schema.decodeEffect(jsonObjectTextSchema)(text), (json) =>
+const deserializeEffectOf = (text: string) => {
+  const jsonObjectTextSchema = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
+  return Effect.map(Schema.decodeEffect(jsonObjectTextSchema)(text), (json) =>
     ApiItem.deserialize(Object.assign({ kind: ApiItemKind.Package, canonicalReference: 'fixture!' }, json), contextOf()),
   )
+}
 
 const entryNamesOf = (pkg: ApiItem): ReadonlyArray<string> => {
   const entry = pkg.members[0]
