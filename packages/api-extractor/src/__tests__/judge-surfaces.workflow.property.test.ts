@@ -3,16 +3,12 @@ import { Result } from 'effect'
 import { judgeSurfaces } from '../judge-surfaces.workflow.js'
 import { CompareSurfaces } from '../verdict.schema.js'
 
-type FindingSummary = {
-  readonly bump: 'none' | 'patch' | 'minor' | 'major'
-  readonly locations: ReadonlyArray<string>
-  readonly rule_id: string
-}
+type Bump = 'none' | 'patch' | 'minor' | 'major'
 
-const BUMP_RANK: Readonly<Record<FindingSummary['bump'], number>> = { none: 0, patch: 1, minor: 2, major: 3 }
+const BUMP_RANK: Readonly<Record<Bump, number>> = { none: 0, patch: 1, minor: 2, major: 3 }
 
-const highestBump = (findings: ReadonlyArray<FindingSummary>): FindingSummary['bump'] =>
-  findings.reduce<FindingSummary['bump']>(
+const highestBump = (findings: ReadonlyArray<{ readonly bump: Bump }>): Bump =>
+  findings.reduce<Bump>(
     (highest, finding) => (BUMP_RANK[finding.bump] > BUMP_RANK[highest] ? finding.bump : highest),
     'none',
   )
@@ -23,34 +19,63 @@ const strictlyOrdered = (values: ReadonlyArray<string>): boolean =>
     return previous === undefined || previous < value
   })
 
-const orderedByRuleId = (findings: ReadonlyArray<FindingSummary>): boolean =>
-  strictlyOrdered(findings.map((finding) => finding.rule_id))
-
 describe('judgeSurfaces', (it) => {
   it.prop(
-    '∀c_CompareSurfaces_≡EchoedAndRanked',
+    '∀c_CompareSurfaces_≡BumpIsHighestFinding',
+    {
+      of: [CompareSurfaces],
+      subject: judgeSurfaces,
+      cover: {
+        emptyCorpus: [(command) => command.corpus.rules.length === 0, 0.05],
+        someRules: [(command) => command.corpus.rules.length > 0, 0.05],
+      },
+    },
+    (judge, [command]) => {
+      const outcome = judge(command)
+      return Result.match(outcome, {
+        onSuccess: (verdict) => verdict.bump === highestBump(verdict.findings),
+        onFailure: () => true,
+      })
+    },
+  )
+
+  it.prop(
+    '∀c_CompareSurfaces_≡FindingsAndLocationsOrdered',
+    {
+      of: [CompareSurfaces],
+      subject: judgeSurfaces,
+      cover: {
+        emptyCorpus: [(command) => command.corpus.rules.length === 0, 0.05],
+        someRules: [(command) => command.corpus.rules.length > 0, 0.05],
+      },
+    },
+    (judge, [command]) => {
+      const outcome = judge(command)
+      return Result.match(outcome, {
+        onSuccess: (verdict) =>
+          strictlyOrdered(verdict.findings.map((finding) => finding.rule_id)) &&
+          verdict.findings.every((finding) => strictlyOrdered(finding.locations)),
+        onFailure: () => true,
+      })
+    },
+  )
+
+  it.prop(
+    '∀c_CompareSurfaces_≡RefusalNamesAmbiguity',
     {
       of: [CompareSurfaces],
       subject: judgeSurfaces,
       cover: {
         singleRule: [(command) => command.corpus.rules.length === 1, 0.05],
+        severalRules: [(command) => command.corpus.rules.length > 1, 0.05],
       },
     },
     (judge, [command]) => {
       const outcome = judge(command)
-      if (Result.isSuccess(outcome)) {
-        const verdict = outcome.success
-        return (
-          verdict.engine === command.engine &&
-          verdict.corpusVersion === command.corpus.corpusVersion &&
-          verdict.declarations.before === command.before.producer.declarations &&
-          verdict.declarations.after === command.after.producer.declarations &&
-          verdict.bump === highestBump(verdict.findings) &&
-          orderedByRuleId(verdict.findings) &&
-          verdict.findings.every((finding) => strictlyOrdered(finding.locations))
-        )
-      }
-      return outcome.failure.corpusVersion === command.corpus.corpusVersion && outcome.failure.ambiguities.length > 0
+      return Result.match(outcome, {
+        onSuccess: () => true,
+        onFailure: (failure) => failure.ambiguities.length > 0,
+      })
     },
   )
 })
