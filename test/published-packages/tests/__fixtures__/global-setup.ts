@@ -1,5 +1,5 @@
 import { NodeServices } from '@effect/platform-node'
-import { Effect, Result, Stream } from 'effect'
+import { Effect, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -10,22 +10,19 @@ import { messagesFromStderr, messagesText } from './messages.js'
 import { PUBLISHED_PACKAGES, type PublishedPackage } from './packages.js'
 import {
   OUTPUT_FILES,
-  TOOL_NAMES,
-  outputDirectory,
-  outputPath,
   PREPARED_ROOT,
   preparedPackageDirectory,
+  TOOL_NAMES,
   TOOL_OUTPUT_FILES,
   type ToolName,
 } from './prepared.js'
+import { PublishedPackagesError } from './published-packages-error.schema.js'
 
 const requireFromHere = createRequire(import.meta.url)
 
 const PREPARE_CONCURRENCY = 4
 const DECLARATION_FILE = /\.d\.(ts|mts|cts)$/
-
 const WARNING_RULE = { logLevel: 'warning', addToApiReportFile: false }
-
 const MESSAGE_RULES = {
   compilerMessageReporting: { default: { logLevel: 'warning' } },
   extractorMessageReporting: {
@@ -42,8 +39,6 @@ const MESSAGE_RULES = {
   tsdocMessageReporting: { default: { logLevel: 'warning' } },
 }
 
-const errorMessageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
-
 const packageRootOf = (packageName: string): string => dirname(requireFromHere.resolve(`${packageName}/package.json`))
 
 const cliPathOf = (tool: ToolName): string =>
@@ -52,6 +47,11 @@ const cliPathOf = (tool: ToolName): string =>
     : join(packageRootOf('@microsoft/api-extractor'), 'bin', 'api-extractor')
 
 const configFileNameOf = (tool: ToolName): string => (tool === 'ours' ? 'api-extractor.json' : 'api-extractor.microsoft.json')
+
+const outputDirectoryOf = (packageName: string, tool: ToolName): string => join(preparedPackageDirectory(packageName), tool)
+
+const outputPathOf = (packageName: string, tool: ToolName, file: string): string =>
+  join(outputDirectoryOf(packageName, tool), file)
 
 const outputFolderToken = (tool: ToolName): string => `<projectFolder>/${tool}/`
 
@@ -113,19 +113,50 @@ const copyDeclarations = (source: string, destination: string): void => {
   }
 }
 
-const prepareDirectory = (pkg: PublishedPackage, folder: string): void => {
-  rmSync(folder, { recursive: true, force: true })
-  mkdirSync(folder, { recursive: true })
-  const sourceRoot = packageRootOf(pkg.name)
-  copyFileSync(join(sourceRoot, 'package.json'), join(folder, 'package.json'))
-  copyDeclarations(sourceRoot, folder)
-  symlinkSync(resolve(sourceRoot, '..', '..'), join(folder, 'node_modules'), 'dir')
-  writeFileSync(join(folder, 'tsconfig.json'), jsonText(tsconfigOf(pkg.entry)))
-  for (const tool of TOOL_NAMES) {
-    mkdirSync(outputDirectory(pkg.name, tool), { recursive: true })
-    writeFileSync(join(folder, configFileNameOf(tool)), jsonText(configOf(pkg, folder, tool)))
-  }
-}
+const prepareDirectory = (pkg: PublishedPackage, folder: string): Effect.Effect<void, PublishedPackagesError> =>
+  Effect.gen(function* () {
+    const tsconfigText = yield* jsonText(tsconfigOf(pkg.entry)).pipe(
+      Effect.mapError(
+        (cause) => new PublishedPackagesError({ packageName: pkg.name, tool: 'both', step: 'encoding tsconfig', cause }),
+      ),
+    )
+    const configs = yield* Effect.forEach(TOOL_NAMES, (tool: ToolName) =>
+      jsonText(configOf(pkg, folder, tool)).pipe(
+        Effect.map((text): readonly [ToolName, string] => [tool, text]),
+        Effect.mapError(
+          (cause) =>
+            new PublishedPackagesError({
+              packageName: pkg.name,
+              tool,
+              step: 'encoding api-extractor config',
+              cause,
+            }),
+        ),
+      ),
+    )
+    yield* Effect.try({
+      try: () => {
+        rmSync(folder, { recursive: true, force: true })
+        mkdirSync(folder, { recursive: true })
+        const sourceRoot = packageRootOf(pkg.name)
+        copyFileSync(join(sourceRoot, 'package.json'), join(folder, 'package.json'))
+        copyDeclarations(sourceRoot, folder)
+        symlinkSync(resolve(sourceRoot, '..', '..'), join(folder, 'node_modules'), 'dir')
+        writeFileSync(join(folder, 'tsconfig.json'), tsconfigText)
+        for (const [tool, text] of configs) {
+          mkdirSync(outputDirectoryOf(pkg.name, tool), { recursive: true })
+          writeFileSync(join(folder, configFileNameOf(tool)), text)
+        }
+      },
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'both',
+          step: 'preparing package directory',
+          cause,
+        }),
+    })
+  })
 
 type ToolRun = {
   readonly exitCode: number
@@ -144,7 +175,13 @@ const runTool = (
         ChildProcess.make(
           process.execPath,
           [cliPathOf(tool), 'run', '--local', '--config', join(folder, configFileNameOf(tool))],
-          { cwd: folder, stdout: 'pipe', stderr: 'pipe' },
+          {
+            cwd: folder,
+            stdout: 'pipe',
+            stderr: 'pipe',
+            env: { NO_COLOR: '1', FORCE_COLOR: '0' },
+            extendEnv: true,
+          },
         ),
       )
       const [stdout, stderr] = yield* Effect.all(
@@ -163,71 +200,71 @@ const runAndCheck = (
   pkg: PublishedPackage,
   tool: ToolName,
   folder: string,
-): Effect.Effect<void, Error, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
     const result = yield* runTool(tool, folder).pipe(
       Effect.mapError(
         (cause) =>
-          new Error(`package ${pkg.name}@${pkg.version}: ${tool} failed to start: ${errorMessageOf(cause)}`, { cause }),
+          new PublishedPackagesError({ packageName: pkg.name, tool, step: 'starting extractor', cause }),
       ),
     )
     if (result.exitCode !== 0) {
-      const detail = [result.stderr.trim(), result.stdout.trim()].filter((part) => part !== '').join('\n')
-      return yield* Effect.fail(
-        new Error(`package ${pkg.name}@${pkg.version}: ${tool} failed with exit code ${result.exitCode}: ${detail}`),
-      )
+      return yield* new PublishedPackagesError({
+        packageName: pkg.name,
+        tool,
+        step: 'running extractor',
+        cause: result,
+      })
     }
-    const outputDir = outputDirectory(pkg.name, tool)
-    const missing = TOOL_OUTPUT_FILES.filter((file) => !existsSync(join(outputDir, file)))
+    const missing = TOOL_OUTPUT_FILES.filter((file) => !existsSync(outputPathOf(pkg.name, tool, file)))
     if (missing.length > 0) {
-      return yield* Effect.fail(new Error(`package ${pkg.name}@${pkg.version}: ${tool} wrote no ${missing.join(', ')}`))
+      return yield* new PublishedPackagesError({
+        packageName: pkg.name,
+        tool,
+        step: 'verifying extractor outputs',
+        cause: missing,
+      })
     }
     const messages = messagesFromStderr(result.stderr)
+    const encodedMessages = yield* messagesText(messages).pipe(
+      Effect.mapError(
+        (cause) => new PublishedPackagesError({ packageName: pkg.name, tool, step: 'encoding messages', cause }),
+      ),
+    )
     yield* Effect.try({
-      try: () => writeFileSync(outputPath(pkg.name, tool, OUTPUT_FILES.messages), messagesText(messages)),
+      try: () => writeFileSync(outputPathOf(pkg.name, tool, OUTPUT_FILES.messages), encodedMessages),
       catch: (cause) =>
-        new Error(
-          `package ${pkg.name}@${pkg.version}: ${tool} messages could not be written: ${errorMessageOf(cause)}`,
-          { cause },
-        ),
+        new PublishedPackagesError({ packageName: pkg.name, tool, step: 'writing messages', cause }),
     })
   })
 
 const preparePackage = (
   pkg: PublishedPackage,
-): Effect.Effect<void, Error, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
     const folder = preparedPackageDirectory(pkg.name)
-    yield* Effect.try({
-      try: () => prepareDirectory(pkg, folder),
-      catch: (cause) => new Error(`package ${pkg.name}@${pkg.version}: ${errorMessageOf(cause)}`, { cause }),
-    })
+    yield* prepareDirectory(pkg, folder)
     yield* runAndCheck(pkg, 'ours', folder)
     yield* runAndCheck(pkg, 'microsoft', folder)
   })
 
-const prepareAll: Effect.Effect<void, Error, ChildProcessSpawner.ChildProcessSpawner> = Effect.gen(function* () {
-  yield* Effect.try({
-    try: () => {
-      rmSync(PREPARED_ROOT, { recursive: true, force: true })
-      mkdirSync(PREPARED_ROOT, { recursive: true })
-    },
-    catch: (cause) =>
-      new Error(`Preparing published packages failed: clearing ${PREPARED_ROOT}: ${errorMessageOf(cause)}`, { cause }),
+const prepareAll: Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =
+  Effect.gen(function* () {
+    yield* Effect.try({
+      try: () => {
+        rmSync(PREPARED_ROOT, { recursive: true, force: true })
+        mkdirSync(PREPARED_ROOT, { recursive: true })
+      },
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: 'published-packages',
+          tool: 'both',
+          step: 'clearing prepared root',
+          cause,
+        }),
+    })
+    yield* Effect.forEach(PUBLISHED_PACKAGES, (pkg) => preparePackage(pkg), { concurrency: PREPARE_CONCURRENCY })
   })
-  const outcomes = yield* Effect.forEach(
-    PUBLISHED_PACKAGES,
-    (pkg) => Effect.map(Effect.result(preparePackage(pkg)), (result) => ({ pkg, result })),
-    { concurrency: PREPARE_CONCURRENCY },
-  )
-  const failures = outcomes.flatMap(({ result }) => {
-    if (Result.isFailure(result)) return [result.failure.message]
-    return []
-  })
-  if (failures.length > 0) {
-    return yield* Effect.fail(new Error(`Preparing published packages failed:\n${failures.join('\n')}`))
-  }
-})
 
 export const setup = (): Promise<void> =>
   Effect.runPromise(prepareAll.pipe(Effect.provide(NodeServices.layer)))

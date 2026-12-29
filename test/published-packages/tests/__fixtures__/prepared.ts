@@ -29,7 +29,3 @@ export const TOOL_OUTPUT_FILES = [
 ] as const
 
 export const preparedPackageDirectory = (packageName: string): string => join(PREPARED_ROOT, encodeURIComponent(packageName))
-
-export const outputDirectory = (packageName: string, tool: ToolName): string => join(preparedPackageDirectory(packageName), tool)
-
-export const outputPath = (packageName: string, tool: ToolName, file: string): string => join(outputDirectory(packageName, tool), file)

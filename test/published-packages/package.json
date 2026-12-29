@@ -49,6 +49,7 @@
     "@systemfsoftware/vitest-config": "^0.1.4",
     "@types/node": "catalog:",
     "effect": "catalog:",
+    "fast-check": "4.11.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:",

@@ -527,6 +527,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.1
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
       oxlint:
         specifier: 'catalog:'
         version: 1.93.0(oxlint-tsgolint@7.0.2008)
