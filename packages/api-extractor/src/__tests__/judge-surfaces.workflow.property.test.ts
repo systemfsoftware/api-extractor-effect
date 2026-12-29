@@ -50,11 +50,26 @@ describe('judgeSurfaces', (it) => {
       },
     },
     (judge, [command]) => {
-      const outcome = judge(verdictFacts(command))
+      const facts = verdictFacts(command)
+      const outcome = judge(facts)
       return Result.match(outcome, {
-        onSuccess: (verdict: Verdict) =>
-          strictlyOrdered(verdict.findings.map((finding) => finding.rule_id)) &&
-          verdict.findings.every((finding) => strictlyOrdered(finding.locations)),
+        onSuccess: (verdict: Verdict) => {
+          const ruleIds = verdict.findings.map((finding) => finding.rule_id)
+          return (
+            verdict.findings.length === facts.findings.length &&
+            verdict.findings.every((finding, index) => {
+              const expected = facts.findings[index]
+              return (
+                expected !== undefined &&
+                finding.rule_id === expected.rule_id &&
+                finding.locations.length === expected.locations.length &&
+                finding.locations.every((location, at) => location === expected.locations[at]) &&
+                strictlyOrdered(finding.locations)
+              )
+            }) &&
+            strictlyOrdered(ruleIds)
+          )
+        },
         onFailure: () => true,
       })
     },
