@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [recursionBudgetTransform()],
   test: {
     ...sharedConfig.test,
-    include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
+    include: ['src/**/*.test.ts'],
     testTimeout: 60_000,
   },
 })

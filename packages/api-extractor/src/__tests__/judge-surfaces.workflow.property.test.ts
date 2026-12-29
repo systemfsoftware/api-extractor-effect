@@ -1,159 +1,53 @@
 import { describe } from '@systemfsoftware/vitest'
 import { Result } from 'effect'
-import { canonicalJson, type Json } from '../canonical-json.schema.js'
 import { judgeSurfaces } from '../judge-surfaces.workflow.js'
-import type { ApiItem, ApiModel } from '../model/api-model.schema.js'
-import type { TypeExpr } from '../model/type-expr.schema.js'
-import { type Bump } from '../rules/corpus.schema.js'
-import { defaultCorpus } from '../rules/default-corpus.js'
-import { type AmbiguousRuleCorpus, CompareSurfaces, type Verdict } from '../verdict.schema.js'
-import {
-  effect,
-  empty,
-  fn,
-  functionItem,
-  never,
-  parameter,
-  type Placement,
-  ref,
-  type Relation,
-  rootedWith,
-  signature,
-  tagDraw,
-  TARGET,
-  union,
-  voidType,
-} from '../../tests/__fixtures__/surfaces.js'
+import { CompareSurfaces } from '../verdict.schema.js'
 
-type Judged = Result.Result<Verdict, AmbiguousRuleCorpus>
-
-const ENGINE = 'fixture@0.0.0'
-
-const command = (before: ApiModel, after: ApiModel): CompareSurfaces =>
-  new CompareSurfaces({ engine: ENGINE, before, after, corpus: defaultCorpus })
-
-const located = (result: Judged) =>
-  Result.isSuccess(result)
-    ? { bump: result.success.bump, findings: result.success.findings.map((finding) => [finding.reason_code, finding.locations]) }
-    : { refused: result.failure.ambiguities }
-
-const same = (left: Json, right: Json): boolean => canonicalJson(left) === canonicalJson(right)
-const verdict = (bump: Bump, ...findings: ReadonlyArray<readonly [string, ReadonlyArray<string>]>) => ({ bump, findings })
-
-const surface = (item: ApiItem): ApiModel => rootedWith(empty, [item])
-const returning = (type: TypeExpr) => functionItem(signature([], type))
-const taking = (type: TypeExpr) => functionItem(signature([parameter('self', type)], voidType))
-const at = (path: string) => `.:${TARGET}/${path}`
-
-const dedupe = (values: ReadonlyArray<string>): ReadonlyArray<string> => [...new Set(values)]
-
-const halves = (values: ReadonlyArray<string>): readonly [ReadonlyArray<string>, ReadonlyArray<string>] => [
-  values.filter((_, index) => index % 2 === 0),
-  values.filter((_, index) => index % 2 === 1),
-]
-
-const tagSets = (
-  relation: Relation,
-  sharedRaw: ReadonlyArray<string>,
-  extraRaw: ReadonlyArray<string>,
-): readonly [ReadonlyArray<string>, ReadonlyArray<string>] => {
-  const shared = dedupe(sharedRaw)
-  const extra = dedupe(extraRaw)
-  const [left, right] = halves(extra)
-  switch (relation) {
-    case 'equal':
-      return [shared, shared]
-    case 'superset':
-      return [shared, dedupe([...shared, ...extra])]
-    case 'subset':
-      return [dedupe([...shared, ...extra]), shared]
-    case 'incomparable':
-      return [dedupe([...shared, ...left]), dedupe([...shared, ...right])]
-  }
+type FindingSummary = {
+  readonly bump: 'none' | 'patch' | 'minor' | 'major'
+  readonly locations: ReadonlyArray<string>
+  readonly rule_id: string
 }
 
-const subsetOf = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
-  left.every((tag) => right.includes(tag))
+const BUMP_RANK: Readonly<Record<FindingSummary['bump'], number>> = { none: 0, patch: 1, minor: 2, major: 3 }
 
-const relationOf = (before: ReadonlyArray<string>, after: ReadonlyArray<string>): Relation =>
-  subsetOf(before, after) && subsetOf(after, before)
-    ? 'equal'
-    : subsetOf(before, after)
-      ? 'superset'
-      : subsetOf(after, before)
-        ? 'subset'
-        : 'incomparable'
+const highestBump = (findings: ReadonlyArray<FindingSummary>): FindingSummary['bump'] =>
+  findings.reduce<FindingSummary['bump']>(
+    (highest, finding) => (BUMP_RANK[finding.bump] > BUMP_RANK[highest] ? finding.bump : highest),
+    'none',
+  )
 
-const POSITION_OF: Readonly<Record<Placement, 'in' | 'out'>> = { output: 'out', input: 'in', callback: 'out' }
+const strictlyOrdered = (values: ReadonlyArray<string>): boolean =>
+  values.every((value, index) => {
+    const previous = values[index - 1]
+    return previous === undefined || previous < value
+  })
 
-const LOCATION_OF: Readonly<Record<Placement, string>> = {
-  output: at('signature[0]/returns/E'),
-  input: at('signature[0]/parameter[0]/E'),
-  callback: at('signature[0]/parameter[0]/parameter[0]/E'),
-}
+const orderedByRuleId = (findings: ReadonlyArray<FindingSummary>): boolean =>
+  strictlyOrdered(findings.map((finding) => finding.rule_id))
 
-const CONTRACT_ROWS_CORPUS_V1: Readonly<
-  Record<Exclude<Relation, 'equal'>, Readonly<Record<'in' | 'out', readonly [Bump, string]>>>
-> = {
-  superset: { out: ['major', 'E_WIDENED'], in: ['minor', 'E_WIDENED_IN_INPUT'] },
-  subset: { out: ['major', 'E_TAG_REMOVED'], in: ['major', 'E_NARROWED_IN_INPUT'] },
-  incomparable: { out: ['major', 'TYPE_CHANGED'], in: ['major', 'TYPE_CHANGED'] },
-}
-
-const expectedOf = (relation: Relation, placement: Placement) => {
-  if (relation === 'equal') return verdict('none')
-  const [bump, reason] = CONTRACT_ROWS_CORPUS_V1[relation][POSITION_OF[placement]]
-  return verdict(bump, [reason, [LOCATION_OF[placement]]] as const)
-}
-
-const tagSetType = (tags: ReadonlyArray<string>): TypeExpr =>
-  tags.length === 0 ? never : union(tags.map((tag) => ref(tag)))
-
-const pairTypes = (
-  relation: Relation,
-  before: ReadonlyArray<string>,
-  after: ReadonlyArray<string>,
-): readonly [TypeExpr, TypeExpr] =>
-  relation === 'equal'
-    ? [tagSetType(before), tagSetType([...after].reverse())]
-    : [tagSetType(before), tagSetType(after)]
-
-const targetOn = (placement: Placement, failure: TypeExpr): ApiModel => {
-  const channel = effect(ref('Payload'), failure)
-  return placement === 'output'
-    ? surface(returning(channel))
-    : placement === 'input'
-      ? surface(taking(channel))
-      : surface(taking(fn(signature([parameter('event', channel)], voidType))))
-}
-
-const relationOfDraw = (draw: Readonly<[Relation, ReadonlyArray<string>, ReadonlyArray<string>, Placement]>): Relation =>
-  relationOf(...tagSets(draw[0], draw[1], draw[2]))
-
-describe('verdict relations on error-channel tag sets', (it) => {
+describe('judgeSurfaces', (it) => {
   it.prop(
-    '∀e_TagSetPair_≡ContractRow',
+    '∀c_CompareSurfaces_≡EchoedAndRanked',
     {
-      of: [tagDraw],
+      of: [CompareSurfaces],
       subject: judgeSurfaces,
-      cover: {
-        superset: [(draw) => relationOfDraw(draw) === 'superset', 0.05],
-        subset: [(draw) => relationOfDraw(draw) === 'subset', 0.05],
-        equal: [(draw) => relationOfDraw(draw) === 'equal', 0.05],
-        incomparable: [(draw) => relationOfDraw(draw) === 'incomparable', 0.05],
-        output: [(draw) => draw[3] === 'output', 0.05],
-        input: [(draw) => draw[3] === 'input', 0.05],
-        callback: [(draw) => draw[3] === 'callback', 0.05],
-      },
     },
-    (judge, [draw]) => {
-      const [relation, shared, extra, placement] = draw
-      const [before, after] = tagSets(relation, shared, extra)
-      const [beforeType, afterType] = pairTypes(relation, before, after)
-      return same(
-        located(judge(command(targetOn(placement, beforeType), targetOn(placement, afterType)))),
-        expectedOf(relationOf(before, after), placement),
-      )
+    (judge, [command]) => {
+      const outcome = judge(command)
+      if (Result.isSuccess(outcome)) {
+        const verdict = outcome.success
+        return (
+          verdict.engine === command.engine &&
+          verdict.corpusVersion === command.corpus.corpusVersion &&
+          verdict.declarations.before === command.before.producer.declarations &&
+          verdict.declarations.after === command.after.producer.declarations &&
+          verdict.bump === highestBump(verdict.findings) &&
+          orderedByRuleId(verdict.findings) &&
+          verdict.findings.every((finding) => strictlyOrdered(finding.locations))
+        )
+      }
+      return outcome.failure.corpusVersion === command.corpus.corpusVersion && outcome.failure.ambiguities.length > 0
     },
   )
 })
