@@ -1,4 +1,5 @@
 import { NodeServices } from '@effect/platform-node'
+import { extractReport } from '@systemfsoftware/api-extractor-next'
 import { Effect, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -48,9 +49,10 @@ const cliPathOf = (tool: ToolName): string =>
 
 const configFileNameOf = (tool: ToolName): string => (tool === 'ours' ? 'api-extractor.json' : 'api-extractor.microsoft.json')
 
-const outputDirectoryOf = (packageName: string, tool: ToolName): string => join(preparedPackageDirectory(packageName), tool)
+const outputDirectoryOf = (packageName: string, tool: ToolName | 'next'): string =>
+  join(preparedPackageDirectory(packageName), tool)
 
-const outputPathOf = (packageName: string, tool: ToolName, file: string): string =>
+const outputPathOf = (packageName: string, tool: ToolName | 'next', file: string): string =>
   join(outputDirectoryOf(packageName, tool), file)
 
 const outputFolderToken = (tool: ToolName): string => `<projectFolder>/${tool}/`
@@ -147,6 +149,7 @@ const prepareDirectory = (pkg: PublishedPackage, folder: string): Effect.Effect<
           mkdirSync(outputDirectoryOf(pkg.name, tool), { recursive: true })
           writeFileSync(join(folder, configFileNameOf(tool)), text)
         }
+        mkdirSync(outputDirectoryOf(pkg.name, 'next'), { recursive: true })
       },
       catch: (cause) =>
         new PublishedPackagesError({
@@ -238,6 +241,36 @@ const runAndCheck = (
     })
   })
 
+const runNext = (pkg: PublishedPackage, folder: string): Effect.Effect<void, PublishedPackagesError> =>
+  Effect.gen(function* () {
+    const result = yield* extractReport({
+      projectFolder: folder,
+      entryPoint: pkg.entry,
+      tsconfigFilePath: 'tsconfig.json',
+      packageName: pkg.name,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'next',
+            step: 'running next extractor',
+            cause,
+          }),
+      ),
+    )
+    yield* Effect.try({
+      try: () => writeFileSync(outputPathOf(pkg.name, 'next', OUTPUT_FILES.report), result.reportText),
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'next',
+          step: 'writing next report',
+          cause,
+        }),
+    })
+  })
+
 const preparePackage = (
   pkg: PublishedPackage,
 ): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
@@ -246,6 +279,7 @@ const preparePackage = (
     yield* prepareDirectory(pkg, folder)
     yield* runAndCheck(pkg, 'ours', folder)
     yield* runAndCheck(pkg, 'microsoft', folder)
+    yield* runNext(pkg, folder)
   })
 
 const prepareAll: Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =

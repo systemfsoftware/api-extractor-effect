@@ -507,8 +507,12 @@ const replacementLineFor = (request: {
 
 const isWildcardDifference = (entry: KnownDifference): entry is KnownWildcardDifference => entry.piece === '*'
 
-const knownFor = (packageName: string, output: OutputName): ReadonlyArray<KnownDifference> =>
-  KNOWN_DIFFERENCES.filter((entry) => entry.package === packageName && entry.output === output)
+const knownFor = (
+  known: ReadonlyArray<KnownDifference>,
+  packageName: string,
+  output: OutputName,
+): ReadonlyArray<KnownDifference> =>
+  known.filter((entry) => entry.package === packageName && entry.output === output)
 
 const mismatchesForPieces = (
   request: { readonly packageName: string; readonly output: OutputName },
@@ -572,16 +576,35 @@ const mismatchesForRemaining = (
     ]
   })
 
-export const comparisonMismatchesOf = (request: {
-  readonly packageName: string
-  readonly output: OutputName
-  readonly differences: ReadonlyArray<DifferenceSide>
-}): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
+const comparisonMismatchesAgainst = (
+  request: {
+    readonly packageName: string
+    readonly output: OutputName
+    readonly differences: ReadonlyArray<DifferenceSide>
+  },
+  knownDifferences: ReadonlyArray<KnownDifference>,
+): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
   Effect.gen(function* () {
-    const known = knownFor(request.packageName, request.output)
+    const known = knownFor(knownDifferences, request.packageName, request.output)
     const pieceEntries = known.filter((entry): entry is KnownPieceDifference => !isWildcardDifference(entry))
     const wildcard = known.find(isWildcardDifference)
     const pieceResult = yield* mismatchesForPieces(request, request.differences, pieceEntries)
     const remainingLines = yield* mismatchesForRemaining(request, pieceResult.remaining, wildcard)
     return [...pieceResult.lines, ...remainingLines]
   })
+
+const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = []
+
+export const comparisonMismatchesOf = (request: {
+  readonly packageName: string
+  readonly output: OutputName
+  readonly differences: ReadonlyArray<DifferenceSide>
+}): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
+  comparisonMismatchesAgainst(request, KNOWN_DIFFERENCES)
+
+export const nextComparisonMismatchesOf = (request: {
+  readonly packageName: string
+  readonly output: OutputName
+  readonly differences: ReadonlyArray<DifferenceSide>
+}): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
+  comparisonMismatchesAgainst(request, NEXT_KNOWN_DIFFERENCES)

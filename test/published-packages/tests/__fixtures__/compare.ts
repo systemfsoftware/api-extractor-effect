@@ -118,6 +118,25 @@ const messagesPairFor = (
     return messageDifferencePartsOf({ ours, microsoft })
   })
 
+const nextReportPathOf = (packageName: string): string =>
+  join(preparedPackageDirectory(packageName), 'next', OUTPUT_FILES.report)
+
+const readNextReportFor = (packageName: string): Effect.Effect<string, PublishedPackagesError> =>
+  Effect.try({
+    try: () => readFileSync(nextReportPathOf(packageName), 'utf8'),
+    catch: (cause) =>
+      new PublishedPackagesError({ packageName, tool: 'next', step: 'reading next report', cause }),
+  })
+
+export const nextReportDifferencesOf = (request: {
+  readonly packageName: string
+}): Effect.Effect<ReadonlyArray<DifferenceSide>, PublishedPackagesError> =>
+  Effect.gen(function* () {
+    const next = yield* readNextReportFor(request.packageName)
+    const microsoft = yield* readTextFor(request.packageName, 'microsoft', OUTPUT_FILES.report)
+    return reportDifferencePartsOf({ ours: next, microsoft })
+  })
+
 const rollupOutputs = new Set<OutputName>(['untrimmed', 'alpha', 'beta', 'public'])
 
 export const outputDifferencesOf = (request: {

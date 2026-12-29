@@ -8,6 +8,8 @@ export const PUBLISHED_PACKAGES = [
   { name: '@systemfsoftware/alchemy-stack-layer', version: '0.1.8', entry: 'dist/index.d.ts' },
   { name: '@systemfsoftware/conformance-spec', version: '1.1.13', entry: 'dist/index.d.ts' },
   { name: '@systemfsoftware/differential-spec', version: '1.1.17', entry: 'dist/index.d.ts' },
+  { name: '@systemfsoftware/effect-atom', version: '8.0.3', entry: 'dist/mod.d.ts' },
+  { name: '@systemfsoftware/effect-atom-react', version: '3.0.4', entry: 'dist/mod.d.ts' },
   { name: '@systemfsoftware/effect-gherkin-spec', version: '8.4.8', entry: 'dist/index.d.ts' },
   { name: '@systemfsoftware/effect-machine', version: '1.0.0-beta.1', entry: 'dist/index.d.ts' },
   { name: '@systemfsoftware/effect-sim-kernel', version: '2.1.7', entry: 'dist/index.d.ts' },
@@ -33,4 +35,5 @@ export const PUBLISHED_PACKAGES = [
   { name: '@systemfsoftware/stryker-js-svelte', version: '0.0.7', entry: 'dist/index.d.ts' },
   { name: '@systemfsoftware/stryker-js-typescript-checker', version: '10.1.0', entry: 'dist/index.d.mts' },
   { name: '@systemfsoftware/stryker-js-vitest-runner', version: '10.2.2', entry: 'dist/index.d.mts' },
+  { name: '@systemfsoftware/storybook-gherkin', version: '7.0.1', entry: 'dist/index.d.ts' },
 ] as const satisfies ReadonlyArray<PublishedPackage>

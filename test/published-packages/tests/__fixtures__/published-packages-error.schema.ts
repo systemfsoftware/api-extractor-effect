@@ -1,7 +1,8 @@
 import { type Cause, Schema } from 'effect'
 
-const PublishedPackagesTool: Schema.Literals<readonly ['ours', 'microsoft', 'both']> = Schema.Literals([
+const PublishedPackagesTool: Schema.Literals<readonly ['ours', 'next', 'microsoft', 'both']> = Schema.Literals([
   'ours',
+  'next',
   'microsoft',
   'both',
 ])
