@@ -5,7 +5,7 @@ export const PREPARED_ROOT = fileURLToPath(new URL('../../.cache/published-packa
 
 export const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url)).replace(/\/$/, '')
 
-export const TOOL_NAMES = ['ours', 'microsoft'] as const
+export const TOOL_NAMES = ['microsoft'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 
 export const ROLLUP_OUTPUTS = ['untrimmed', 'alpha', 'beta', 'public'] as const
@@ -23,7 +23,6 @@ export const OUTPUT_FILES = {
   public: 'public.d.ts',
   'doc-model': 'api.json',
   metadata: 'tsdoc-metadata.json',
-  messages: 'messages.json',
 } as const
 export type OutputName = keyof typeof OUTPUT_FILES
 

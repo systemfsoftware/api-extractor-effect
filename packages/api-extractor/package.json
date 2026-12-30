@@ -1,12 +1,16 @@
 {
-  "name": "@systemfsoftware/api-extractor-next",
-  "version": "0.0.0",
-  "private": true,
-  "description": "API extractor written from scratch on the TypeScript 7.1 async checker",
+  "name": "@systemfsoftware/api-extractor",
+  "version": "0.2.4",
+  "description": "Public API report and declaration rollups written from scratch on the TypeScript 7.1 checker",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/systemfsoftware/api-extractor-effect.git",
+    "directory": "packages/api-extractor"
+  },
   "type": "module",
   "engines": {
-    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+    "node": ">=26.0.0"
   },
   "exports": {
     ".": {
@@ -26,33 +30,40 @@
     "build": "tsdown -l warn",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
     "typecheck": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "attw": "attw --pack . --profile esm-only"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
     "@microsoft/tsdoc": "catalog:",
+    "@systemfsoftware/effect-machine": "1.0.0-beta.3"
+  },
+  "devDependencies": {
     "@systemfsoftware/api-extractor-next-cutting-core": "workspace:^",
     "@systemfsoftware/api-extractor-next-naming-core": "workspace:^",
     "@systemfsoftware/api-extractor-next-trimming-core": "workspace:^",
-    "@systemfsoftware/effect-machine": "1.0.0-beta.3",
-    "effect": "catalog:",
-    "typescript": "catalog:"
-  },
-  "devDependencies": {
     "@systemfsoftware/oxlint-config-recommended": "11.0.0-beta.10",
     "@systemfsoftware/tsconfig": "catalog:",
     "@systemfsoftware/tsdown-config": "catalog:",
     "@systemfsoftware/vitest": "catalog:",
     "@systemfsoftware/vitest-config": "catalog:",
     "@types/node": "catalog:",
+    "effect": "catalog:",
     "fast-check": "4.11.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "tsdown": "catalog:",
+    "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   },
+  "peerDependencies": {
+    "effect": "^4.1.7",
+    "typescript": ">=7.1.0-beta <8"
+  },
   "publishConfig": {
+    "access": "public",
+    "provenance": true,
     "exports": {
       ".": {
         "types": "./dist/mod.d.ts",

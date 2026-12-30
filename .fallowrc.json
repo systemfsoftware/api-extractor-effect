@@ -151,36 +151,9 @@
         ]
       },
       {
-        "name": "library/api-extractor-next",
-        "patterns": [
-          "packages/api-extractor-next/**"
-        ],
-        "publicFiles": [
-          "packages/api-extractor-next/src/mod.ts"
-        ]
-      },
-      {
-        "name": "app/api-extractor-profile",
-        "patterns": [
-          "apps/api-extractor-profile/**"
-        ]
-      },
-      {
-        "name": "test/api-extractor",
-        "patterns": [
-          "test/api-extractor/**"
-        ]
-      },
-      {
         "name": "test/api-extractor-next",
         "patterns": [
           "test/api-extractor-next/**"
-        ]
-      },
-      {
-        "name": "test/integration",
-        "patterns": [
-          "test/integration/**"
         ]
       },
       {
@@ -199,10 +172,6 @@
     "rules": [
       {
         "from": "library/api-extractor",
-        "allow": []
-      },
-      {
-        "from": "library/api-extractor-next",
         "allow": [
           "library/api-extractor-next-cutting-core",
           "library/api-extractor-next-naming-core",
@@ -210,25 +179,7 @@
         ]
       },
       {
-        "from": "app/api-extractor-profile",
-        "allow": [
-          "library/api-extractor"
-        ]
-      },
-      {
-        "from": "test/api-extractor",
-        "allow": [
-          "library/api-extractor"
-        ]
-      },
-      {
         "from": "test/api-extractor-next",
-        "allow": [
-          "library/api-extractor-next"
-        ]
-      },
-      {
-        "from": "test/integration",
         "allow": [
           "library/api-extractor"
         ]
@@ -240,8 +191,7 @@
       {
         "from": "test/published-packages",
         "allow": [
-          "library/api-extractor",
-          "library/api-extractor-next"
+          "library/api-extractor"
         ]
       }
     ]

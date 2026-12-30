@@ -11,14 +11,12 @@ import {
   nextReportDifferencesOf,
   nextRollupDifferencesOf,
   nextRollupTypecheckDiagnosticsOf,
-  outputDifferencesOf,
 } from './__fixtures__/compare.js'
-import { comparisonMismatchesOf, nextComparisonMismatchesOf } from './__fixtures__/known-differences.js'
+import { nextComparisonMismatchesOf } from './__fixtures__/known-differences.js'
 import type { PublishedPackagesError } from './__fixtures__/published-packages-error.schema.js'
 import {
   MISSING_EXPORT_PACKAGES,
   MULTI_ENTRY_PACKAGES,
-  NEW_EXTRACTOR_ONLY_PACKAGES,
   PUBLISHED_PACKAGES,
   type MissingExportExpectation,
 } from './__fixtures__/packages.js'
@@ -44,24 +42,6 @@ const compareKnownOutput = (
     candidate: (name: string) =>
       readDifferences({ packageName: name }).pipe(
         Effect.flatMap((differences) => nextComparisonMismatchesOf({ packageName: name, output, differences })),
-        Effect.provide(DIGEST_LAYER),
-        Effect.map((mismatches) => {
-          for (const line of mismatches) process.stdout.write(`${line}\n`)
-          return mismatches.length
-        }),
-      ),
-  })
-    .on(fc.constant(packageName), { runBudget: RUN_BUDGET, hostBound: HOST_BOUND })
-    .assert((expected, actual) => expected === actual)
-}
-
-const compareOutput = (packageName: string, output: OutputName, label: string): void => {
-  Differential.compare({
-    name: `${label} for ${packageName} matches Microsoft API Extractor except for known differences`,
-    reference: (_name: string) => Effect.succeed(0),
-    candidate: (name: string) =>
-      outputDifferencesOf({ packageName: name, output }).pipe(
-        Effect.flatMap((differences) => comparisonMismatchesOf({ packageName: name, output, differences })),
         Effect.provide(DIGEST_LAYER),
         Effect.map((mismatches) => {
           for (const line of mismatches) process.stdout.write(`${line}\n`)
@@ -194,13 +174,4 @@ for (const { name } of PUBLISHED_PACKAGES) {
     }
     compareNextRollupTypecheck(name)
   }
-  if (NEW_EXTRACTOR_ONLY_PACKAGES.has(name)) continue
-  compareOutput(name, 'report', 'The API report')
-  compareOutput(name, 'untrimmed', 'The untrimmed rollup')
-  compareOutput(name, 'alpha', 'The alpha-trimmed rollup')
-  compareOutput(name, 'beta', 'The beta-trimmed rollup')
-  compareOutput(name, 'public', 'The public rollup')
-  compareOutput(name, 'doc-model', 'The doc model after replacing tool name and version')
-  compareOutput(name, 'metadata', 'The TSDoc metadata after replacing tool name and version')
-  compareOutput(name, 'messages', 'The message set with ids, texts and declarations')
 }

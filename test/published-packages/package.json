@@ -16,7 +16,6 @@
     "@microsoft/api-extractor": "catalog:",
     "@systemfsoftware/alchemy-stack-layer": "0.1.8",
     "@systemfsoftware/api-extractor": "workspace:*",
-    "@systemfsoftware/api-extractor-next": "workspace:^",
     "@systemfsoftware/effect-atom": "8.0.3",
     "@systemfsoftware/effect-atom-react": "3.0.4",
     "@systemfsoftware/conformance-spec": "1.1.13",

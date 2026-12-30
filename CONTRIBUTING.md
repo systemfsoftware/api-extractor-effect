@@ -15,14 +15,6 @@ nix develop --command pnpm typecheck
 
 `bootstrap` installs inside the pnpm-release-management sandbox.
 
-## Reproducing the front-end profile
-
-The fast-path emitter was chosen from a per-phase profile on systemfsoftware's public packages, [`docs/profiles/2026-10-12-front-end-phases.md`](docs/profiles/2026-10-12-front-end-phases.md). To reproduce it, check out systemfsoftware at the commit the profile names, install it with `pnpm install --frozen-lockfile --ignore-scripts`, and run:
-
-```sh
-nix develop --command pnpm --filter api-extractor-profile profile <systemfsoftware checkout> ../../docs/profiles/<date>-front-end-phases
-```
-
 ## Provenance
 
 This repository is Apache-2.0-licensed. The behaviour oracle is `@microsoft/api-extractor`

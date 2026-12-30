@@ -36,7 +36,7 @@ type OpenedProgram = {
 }
 
 export class Compiler extends Context.Service<Compiler, CompilerMethods>()(
-  '@systemfsoftware/api-extractor-next/compiler.service/Compiler',
+  '@systemfsoftware/api-extractor/compiler.service/Compiler',
 ) {
   static readonly layer = (
     request: CompilerRequest,
