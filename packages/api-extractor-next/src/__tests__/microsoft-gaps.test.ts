@@ -1,7 +1,7 @@
 import { NodeServices } from '@effect/platform-node'
 import { describe } from '@systemfsoftware/vitest'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { extractOutputs, MissingExport, type CompilerFailure } from '../mod.js'
+import { extractOutputs, MissingExport, UnwritableDeclaration, type CompilerFailure } from '../mod.js'
 import type { RollupVariant } from '../request.schema.js'
 
 const GAPS_ROOT = new URL('../../../../test/microsoft-gaps/', import.meta.url).pathname
@@ -42,9 +42,25 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     omitTrimmingComments: false,
   },
   {
+    name: 'g11-exported-import-alias',
+    packageName: 'exported-import-alias',
+    files: ['index.d.ts', 'foo.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
     name: 'g11-import-equals-external',
     packageName: 'import-equals',
     files: ['index.d.ts', 'foo.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g11-import-type-local-module',
+    packageName: 'import-type-local-module',
+    files: ['index.d.ts', 'lib.d.ts'],
     expectedFiles: REPORT_AND_ROLLUP,
     variant: 'untrimmed',
     omitTrimmingComments: false,
@@ -318,8 +334,25 @@ const actualOf = (
   return undefined
 }
 
+const errorTextOf = (error: CompilerFailure): string =>
+  Schema.is(UnwritableDeclaration)(error) ? `UnwritableDeclaration: ${error.message}` : error.message
+const errorExpectedFailuresOf = (gapCase: GapCase, outcome: Outcome) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const expected = yield* fileSystem.readFileString(path.join(GAPS_ROOT, gapCase.name, 'expected', 'error.txt'))
+    if (outcome.ok) {
+      return [{ name: gapCase.name, file: 'error.txt', problem: 'expected an error, but extraction succeeded' }]
+    }
+    const actual = errorTextOf(outcome.error)
+    const expectedText = expected.endsWith('\n') ? expected.slice(0, -1) : expected
+    return actual === expectedText
+      ? []
+      : [{ name: gapCase.name, file: 'error.txt', problem: `error differs from expected:\n${actual}` }]
+  })
 const caseFailuresOf = (gapCase: GapCase, outcome: Outcome) =>
   Effect.gen(function* () {
+    if (gapCase.expectedFiles.includes('error.txt')) return yield* errorExpectedFailuresOf(gapCase, outcome)
     if (gapCase.missingExport !== undefined) {
       if (outcome.ok) {
         return [{ name: gapCase.name, file: 'error', problem: 'expected MissingExport, but extraction succeeded' }]

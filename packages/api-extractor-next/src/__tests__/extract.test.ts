@@ -135,30 +135,79 @@ describe('extractOutputs on import meaning', (it) => {
     })
   })
 
-  it('Should_KeepImportAttributesInline_When_ImportTypeHasAttributes', function* ({ expect }) {
+  it('Should_KeepExternalImportAttributesInline_When_ImportTypeHasAttributes', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      "/** @public */\nexport type A = typeof import('foo', { with: { type: 'json' } });\n",
+      [['foo.d.ts', "declare module 'foo' { export class FooClass { x: 1 } }\n"]],
+    )
+    const external = "typeof import('foo', { with: { type: 'json' } })"
+    yield* expect({
+      reportExternal: report.includes(external),
+      rollupExternal: rollup.includes(external),
+      noSyntheticImport: !report.includes("import type { foo } from 'foo';"),
+    }).toEqual({ reportExternal: true, rollupExternal: true, noSyntheticImport: true })
+  })
+
+  it('Should_FailWithUnwritableDeclaration_When_RelativeImportTypeHasAttributes', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "/** @public */\nexport type B = typeof import('./data.json', { with: { type: 'json' } });\n",
+      [['data.json', '{"a": 1}\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'UnwritableDeclaration',
+      declaration: 'B',
+      reason: 'an import type with attributes of the relative module "./data.json" cannot be written without a relative module specifier',
+    })
+  })
+
+  it('Should_FailWithUnwritableDeclaration_When_OutputWouldHoldRelativeModuleSpecifier', function* ({ expect }) {
+    const error = yield* dtsErrorOf("export * from '../outside.js'\n")
+    yield* expect(error).toMatchObject({
+      _tag: 'UnwritableDeclaration',
+      declaration: "export * from '../outside.js'",
+    })
+  })
+
+  it('Should_WriteLocalImportTypeAsExportedMember_When_TargetMemberIsExported', function* ({ expect }) {
     const { report, rollup } = yield* dtsOutputsOf(
       [
         '/** @public */',
-        "export type A = typeof import('foo', { with: { type: 'json' } });",
-        '/** @public */',
-        "export type B = typeof import('./data.json', { with: { type: 'json' } });",
+        "export type T = { a: typeof import('./lib.js'); b: import('./lib.js').L }",
+        "export { L as LocalL } from './lib.js'",
         '',
       ].join('\n'),
-      [
-        ['foo.d.ts', "declare module 'foo' { export class FooClass { x: 1 } }\n"],
-        ['data.json', '{"a": 1}\n'],
-      ],
+      [['lib.d.ts', 'export declare const v: 1\nexport interface L { l: 1 }\n']],
     )
-    const external = "typeof import('foo', { with: { type: 'json' } })"
-    const local = "typeof import('./data.json', { with: { type: 'json' } })"
+    const text = `${report}\n${rollup}`
     yield* expect({
-      reportExternal: report.includes(external),
-      reportLocal: report.includes(local),
-      rollupExternal: rollup.includes(external),
-      rollupLocal: rollup.includes(local),
-      noSyntheticImport: !report.includes("import type { foo } from 'foo';"),
-    }).toEqual({
-      reportExternal: true, reportLocal: true, rollupExternal: true, rollupLocal: true, noSyntheticImport: true,
+      namespace: text.includes('declare namespace lib'),
+      typeofUse: text.includes('export declare type T = { a: typeof lib; b: LocalL }'),
+      singleQuotedRelative: text.includes("'./lib.js'"),
+      doubleQuotedRelative: text.includes('"./lib.js"'),
+    }).toEqual({ namespace: true, typeofUse: true, singleQuotedRelative: false, doubleQuotedRelative: false })
+  })
+
+  it('Should_FailWithMissingExport_When_LocalImportTypeMemberIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "/** @public */\nexport type T = { b: import('./lib.js').L }\n",
+      [['lib.d.ts', 'export interface L { l: 1 }\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'L',
+      declaration: 'T.b',
+    })
+  })
+
+  it('Should_FailWithUnwritableDeclaration_When_ExportedImportAliasCannotBeWritten', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "import * as foo from 'foo';\nexport import In = foo.Deep.In;\n/** @public */\nexport type T = { a: In };\n",
+      [['foo.d.ts', "declare module 'foo' { export namespace Deep { export interface In { d: 1 } } }\n"]],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'UnwritableDeclaration',
+      declaration: 'In',
+      reason: 'an exported import alias is not supported; write it as `export type In = foo.Deep.In`',
     })
   })
 

@@ -104,7 +104,8 @@ export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFi
   const exempt = baseExemptIdsOf(model, byId)
   const isMissing = (id: string): boolean => {
     const entity = byId.get(id)
-    return entity !== undefined && entity.kind !== 'import' && !exported.has(id) && !exempt.has(id)
+    return entity !== undefined && entity.kind !== 'import' && entity.kind !== 'namespace' &&
+      !exported.has(id) && !exempt.has(id)
   }
   const findings: Array<MissingExportFinding> = []
   const seenFindings = new Set<string>()
@@ -123,7 +124,7 @@ export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFi
     })
     const use = contentUseOf(entity.declarations, [entity.nameForEmit], false)
     use.references.forEach((reference) => {
-      if (isMissing(reference.entityId)) {
+      if (reference.entityId !== entity.id && isMissing(reference.entityId)) {
         const target = byId.get(reference.entityId)
         const declaration = reference.path.join('.')
         const key = `${reference.entityId}|${declaration}`
@@ -142,7 +143,7 @@ export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFi
           })
         }
       }
-      if (!visited.has(reference.entityId)) queue.push(reference.entityId)
+      if (reference.entityId !== entity.id && !visited.has(reference.entityId)) queue.push(reference.entityId)
     })
   }
   return findings

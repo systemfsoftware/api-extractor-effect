@@ -1,9 +1,10 @@
 import { Effect, Layer, Path } from 'effect'
 import { buildModel } from './build-model.js'
 import { Compiler } from './compiler.service.js'
-import { MissingExport, type CompilerFailure } from './errors.schema.js'
+import { MissingExport, UnwritableDeclaration, type CompilerFailure } from './errors.schema.js'
 import { extractFactsFromLoaded } from './extract-facts.js'
 import { missingExportsOf } from './missing-exports.js'
+import { relativeModuleSpecifierFindingOf } from './module-specifier.js'
 import type { ApiModel } from './model.js'
 import { formatApiReport } from './report.js'
 import type {
@@ -30,6 +31,14 @@ const extractedModel = (
     const loaded = yield* compiler.sourceFiles
     const facts = yield* extractFactsFromLoaded({ request, loaded })
     const model = buildModel(facts)
+    const relative = relativeModuleSpecifierFindingOf(model)
+    if (relative !== undefined) {
+      return yield* UnwritableDeclaration.make({
+        entryPoint: model.entryPoint,
+        declaration: relative.declaration,
+        reason: relative.reason,
+      })
+    }
     const findings = missingExportsOf(model)
     const first = findings[0]
     if (first !== undefined) {

@@ -1,6 +1,9 @@
 import { Effect, Order } from 'effect'
 import type { Symbol } from 'typescript/async'
-import { isExportDeclaration, isNamedExports, type ExportDeclaration, type ExportSpecifier, type Node, type SourceFile } from 'typescript/ast'
+import {
+  SyntaxKind, isExportDeclaration, isImportEqualsDeclaration, isNamedExports,
+  type ExportDeclaration, type ExportSpecifier, type ImportEqualsDeclaration, type Node, type SourceFile,
+} from 'typescript/ast'
 import type { CompilerMethods } from './compiler.service.js'
 import type { ImportDescriptorTable } from './descriptors.js'
 import { EntryPointNotModule, UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
@@ -70,6 +73,24 @@ const entryExportAnnotationsOf = (sourceFile: SourceFile): EntryExportAnnotation
   explicit: explicitAnnotationsOf(sourceFile),
   stars: starsOf(sourceFile),
 })
+const exportedImportAliasOf = (sourceFile: SourceFile): ImportEqualsDeclaration | undefined =>
+  sourceFile.statements.find((statement): statement is ImportEqualsDeclaration =>
+    isImportEqualsDeclaration(statement) &&
+    (statement.getModifiers() ?? []).some((modifier) => modifier.kind === SyntaxKind.ExportKeyword) &&
+    statement.moduleReference.kind !== SyntaxKind.ExternalModuleReference,
+  )
+const exportedImportAliasError = (
+  state: ResolverState, declaration: ImportEqualsDeclaration,
+): Effect.Effect<never, CompilerFailure> => {
+  const sourceFile = state.entrySourceFile
+  const name = declaration.name.getText(sourceFile)
+  const reference = declaration.moduleReference.getText(sourceFile)
+  return Effect.fail(UnwritableDeclaration.make({
+    entryPoint: state.entryPoint,
+    declaration: name,
+    reason: `an exported import alias is not supported; write it as \`export type ${name} = ${reference}\``,
+  }))
+}
 
 const uniqueStrings = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
   values.reduce<ReadonlyArray<string>>((unique, value) => (unique.includes(value) ? unique : [...unique, value]), [])
@@ -184,6 +205,8 @@ export const entryExportsOf = (input: {
   readonly resolveExport: ExportResolver
 }): Effect.Effect<ReadonlyArray<EntryExportFact>, CompilerFailure> =>
   Effect.gen(function* () {
+    const exportedAlias = exportedImportAliasOf(input.state.entrySourceFile)
+    if (exportedAlias !== undefined) return yield* exportedImportAliasError(input.state, exportedAlias)
     const typeOnlyNames = yield* entryTypeOnlyNamesOf(input.state)
     const moduleSymbol = yield* input.state.compiler.symbolAt(input.state.entrySourceFile)
     return yield* entryExportsForSymbol(input, moduleSymbol, typeOnlyNames)

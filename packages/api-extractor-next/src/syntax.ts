@@ -121,6 +121,8 @@ const nestedQualifierOf = (exportName: string): string => {
   const dot = exportName.indexOf('.')
   return dot >= 0 ? exportName.slice(dot) : ''
 }
+export const moduleNamespaceNameOf = (modulePath: string): string =>
+  camelCase(modulePath.replace(/\.(?:d\.[cm]?ts|[cm]?[jt]s|json)$/i, ''))
 const localNameOf = (exportName: string, modulePath: string): string =>
   exportName === '' ? camelCase(modulePath) : exportName
 const useFromPath = (node: ImportTypeNode, moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile): ImportTypeUse => {

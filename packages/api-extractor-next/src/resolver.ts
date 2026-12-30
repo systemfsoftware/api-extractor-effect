@@ -68,7 +68,9 @@ export const buildExtractionIndex = (input: {
     const resolver = makeSymbolResolver(state)
     const entryExports = yield* entryExportsOf({ state, resolveExport: resolver.exportResolutionOf })
     const externalStarPaths = starExportPathsOf(externalStars)
-    const importTypeTargets = yield* importTypeTargetsOf({ state, files: input.loaded.files })
+    const importTypeTargets = yield* importTypeTargetsOf({
+      state, files: input.loaded.files, resolveExport: resolver.exportResolutionOf,
+    })
     const identifierTargets = yield* identifierTargetsOf({
       indexes: [...input.indexes.values()],
       resolveEntityId: resolver.identifierEntityIdOf,

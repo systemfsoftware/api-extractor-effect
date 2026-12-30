@@ -1,0 +1,1 @@
+UnwritableDeclaration: The declaration "In" in entry point "index.d.ts" cannot be written without changing its meaning: an exported import alias is not supported; write it as `export type In = foo.Deep.In`.

@@ -1,0 +1,3 @@
+/** @public */
+export type T = { a: typeof import('./lib.js'); b: import('./lib.js').L }
+export { L } from './lib.js'
