@@ -1405,3 +1405,623 @@ def occurrences_split_without(+entries: +List<Core.NameEntry>, +idx: Nat, +tok: 
       +rot = add_rotate(ce, cur, w)
       Equal.trans(Nat, lhs, lhs2, tgt, s3, rot)
 
+def owner_split_without(+entries: +List<Core.NameEntry>, +idx: Nat, +tok: Nat) -> {Core.export_owner_count_loop(entries, tok, 0n) == Nat.add(Core.add_if(Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), tok), 0n), Core.export_owner_count_loop(without_entry(entries, idx), tok, 0n)) : Nat}:
+  match entries idx:
+    case Nil{} _:
+      {==}
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates} <> (+rest) 0n:
+      +entry: Core.NameEntry = Core.NameEntry{ideal, exports, declared, forbidden, candidates}
+      +d = Core.add_if(Core.list_contains(exports, tok), 0n)
+      +or = owner_count_cons_zero(entry, rest, tok)
+      Equal.trans(Nat, Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(d, Core.export_owner_count_loop(rest, tok, 0n)), Nat.add(d, Core.export_owner_count_loop(Core.empty_entry() <> rest, tok, 0n)), or, {==})
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates} <> (+rest) 1n+p:
+      +entry: Core.NameEntry = Core.NameEntry{ideal, exports, declared, forbidden, candidates}
+      +dh = Core.add_if(Core.list_contains(exports, tok), 0n)
+      +ih = owner_split_without(rest, p, tok)
+      +cw = owner_count_cons_zero(entry, without_entry(rest, p), tok)
+      +dc = Core.add_if(Core.list_contains(exports_of_entry(Core.entry_at_loop(rest, p)), tok), 0n)
+      +wow = Core.export_owner_count_loop(without_entry(rest, p), tok, 0n)
+      +or = owner_count_cons_zero(entry, rest, tok)
+      +c_ih = Equal.cong(Nat, Nat, n => Nat.add(dh, n), Core.export_owner_count_loop(rest, tok, 0n), Nat.add(dc, wow), ih)
+      +lhs1 = Equal.trans(Nat, Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(dh, Core.export_owner_count_loop(rest, tok, 0n)), Nat.add(dh, Nat.add(dc, wow)), or, c_ih)
+      +assoc = add_assoc(dh, dc, wow)
+      +lhs2 = Equal.trans(Nat, Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(dh, Nat.add(dc, wow)), Nat.add(Nat.add(dh, dc), wow), lhs1, Equal.sym(Nat, Nat.add(Nat.add(dh, dc), wow), Nat.add(dh, Nat.add(dc, wow)), assoc))
+      +rot = add_rotate(dh, dc, wow)
+      +cgw = Equal.cong(Nat, Nat, n => Nat.add(dc, n), Core.export_owner_count_loop(entry <> without_entry(rest, p), tok, 0n), Nat.add(dh, wow), cw)
+      +tgt = Nat.add(dc, Core.export_owner_count_loop(entry <> without_entry(rest, p), tok, 0n))
+      Equal.trans(Nat, Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(Nat.add(dh, dc), wow), tgt, lhs2, Equal.trans(Nat, Nat.add(Nat.add(dh, dc), wow), Nat.add(dc, Nat.add(dh, wow)), tgt, rot, Equal.sym(Nat, tgt, Nat.add(dc, Nat.add(dh, wow)), cgw)))
+
+def le_zero_false_add_left(+a: Nat, +b: Nat, +h: {Nat.is_le(a, 0n) == False{} : Bool}) -> {Nat.is_le(Nat.add(a, b), 0n) == False{} : Bool}:
+  match a:
+    case 0n:
+      Empty.absurd({Nat.is_le(Nat.add(0n, b), 0n) == False{} : Bool}, noFalseTrue(Equal.sym(Bool, True{}, False{}, h)))
+    case 1n+p:
+      {==}
+
+def occ_zero_owner_cons(cond: Bool, +entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +tok: Nat, +hcond: {cond == Core.list_contains(exports_of_entry(entry), tok) : Bool}, +hzero: {Nat.add(Core.add_if(cond, 0n), Core.export_owner_count_loop(rest, tok, 0n)) == 0n : Nat}, rec: {Core.export_owner_count_loop(rest, tok, 0n) == 0n : Nat} -> {entry_export_occurrences(rest, tok) == 0n : Nat}) -> {entry_export_occurrences(entry <> rest, tok) == 0n : Nat}:
+  match cond:
+    case True{}:
+      +hcontains = Equal.sym(Bool, True{}, Core.list_contains(exports_of_entry(entry), tok), hcond)
+      +restOwner = Core.export_owner_count_loop(rest, tok, 0n)
+      +hpos = owner_count_positive_loop(entry <> rest, tok, 0n, lt_zero_cons(entry, rest), hcontains)
+      +oc = owner_count_cons_zero(entry, rest, tok)
+      +cgCond = Equal.cong(Bool, Nat, c => Nat.add(Core.add_if(c, 0n), restOwner), Core.list_contains(exports_of_entry(entry), tok), True{}, hcontains)
+      +step0 = Equal.trans(Nat, Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(Core.add_if(Core.list_contains(exports_of_entry(entry), tok), 0n), restOwner), Nat.add(Core.add_if(True{}, 0n), restOwner), oc, cgCond)
+      +step1 = Equal.trans(Nat, Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(Core.add_if(True{}, 0n), restOwner), 0n, step0, hzero)
+      +cg = Equal.cong(Nat, Bool, n => Nat.is_le(n, 0n), Core.export_owner_count_loop(entry <> rest, tok, 0n), 0n, step1)
+      +clash = Equal.trans(Bool, False{}, Nat.is_le(Core.export_owner_count_loop(entry <> rest, tok, 0n), 0n), True{}, Equal.sym(Bool, Nat.is_le(Core.export_owner_count_loop(entry <> rest, tok, 0n), 0n), False{}, hpos), cg)
+      Empty.absurd({entry_export_occurrences(entry <> rest, tok) == 0n : Nat}, noFalseTrue(clash))
+    case False{}:
+      +hcontains = Equal.sym(Bool, False{}, Core.list_contains(exports_of_entry(entry), tok), hcond)
+      +ce = count_zero_of_no_contains(exports_of_entry(entry), tok, hcontains)
+      +hr = rec(hzero)
+      +c1 = Equal.cong(Nat, Nat, n => Nat.add(n, entry_export_occurrences(rest, tok)), Core.list_count(exports_of_entry(entry), tok), 0n, ce)
+      +c2 = Equal.cong(Nat, Nat, n => Nat.add(0n, n), entry_export_occurrences(rest, tok), 0n, hr)
+      Equal.trans(Nat, entry_export_occurrences(entry <> rest, tok), Nat.add(0n, entry_export_occurrences(rest, tok)), 0n, c1, Equal.trans(Nat, Nat.add(0n, entry_export_occurrences(rest, tok)), Nat.add(0n, 0n), 0n, c2, {==}))
+
+def occ_zero_of_owner_zero(+entries: +List<Core.NameEntry>, +tok: Nat, +h: {Core.export_owner_count_loop(entries, tok, 0n) == 0n : Nat}) -> {entry_export_occurrences(entries, tok) == 0n : Nat}:
+  match entries:
+    case Nil{}:
+      {==}
+    case (+entry) <> (+rest):
+      +oc = owner_count_cons_zero(entry, rest, tok)
+      +hsum = Equal.trans(Nat, Nat.add(Core.add_if(Core.list_contains(exports_of_entry(entry), tok), 0n), Core.export_owner_count_loop(rest, tok, 0n)), Core.export_owner_count_loop(entry <> rest, tok, 0n), 0n, Equal.sym(Nat, Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(Core.add_if(Core.list_contains(exports_of_entry(entry), tok), 0n), Core.export_owner_count_loop(rest, tok, 0n)), oc), h)
+      occ_zero_owner_cons(Core.list_contains(exports_of_entry(entry), tok), entry, rest, tok, {==}, hsum, hrest => occ_zero_of_owner_zero(rest, tok, hrest))
+
+def occ_positive_owner_cons(cond: Bool, +entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +tok: Nat, +hcond: {cond == Core.list_contains(exports_of_entry(entry), tok) : Bool}, +hpos: {Nat.is_le(Nat.add(Core.add_if(cond, 0n), Core.export_owner_count_loop(rest, tok, 0n)), 0n) == False{} : Bool}, rec: {Nat.is_le(Core.export_owner_count_loop(rest, tok, 0n), 0n) == False{} : Bool} -> {Nat.is_le(entry_export_occurrences(rest, tok), 0n) == False{} : Bool}) -> {Nat.is_le(entry_export_occurrences(entry <> rest, tok), 0n) == False{} : Bool}:
+  match cond:
+    case True{}:
+      +hcontains = Equal.sym(Bool, True{}, Core.list_contains(exports_of_entry(entry), tok), hcond)
+      +cepos = count_positive_of_contains(exports_of_entry(entry), tok, hcontains)
+      le_zero_false_add_left(Core.list_count(exports_of_entry(entry), tok), entry_export_occurrences(rest, tok), cepos)
+    case False{}:
+      +hcontains = Equal.sym(Bool, False{}, Core.list_contains(exports_of_entry(entry), tok), hcond)
+      +ce = count_zero_of_no_contains(exports_of_entry(entry), tok, hcontains)
+      +hr = rec(hpos)
+      +c1 = Equal.cong(Nat, Nat, n => Nat.add(n, entry_export_occurrences(rest, tok)), Core.list_count(exports_of_entry(entry), tok), 0n, ce)
+      +c2 = Equal.cong(Nat, Nat, n => Nat.add(0n, n), entry_export_occurrences(rest, tok), entry_export_occurrences(rest, tok), {==})
+      +step = Equal.trans(Nat, entry_export_occurrences(entry <> rest, tok), Nat.add(0n, entry_export_occurrences(rest, tok)), entry_export_occurrences(rest, tok), c1, {==})
+      +cg = Equal.cong(Nat, Bool, n => Nat.is_le(n, 0n), entry_export_occurrences(entry <> rest, tok), entry_export_occurrences(rest, tok), step)
+      Equal.trans(Bool, Nat.is_le(entry_export_occurrences(entry <> rest, tok), 0n), Nat.is_le(entry_export_occurrences(rest, tok), 0n), False{}, cg, hr)
+
+def occ_positive_of_owner_positive(+entries: +List<Core.NameEntry>, +tok: Nat, +hpos: {Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 0n) == False{} : Bool}) -> {Nat.is_le(entry_export_occurrences(entries, tok), 0n) == False{} : Bool}:
+  match entries:
+    case Nil{}:
+      Empty.absurd({Nat.is_le(entry_export_occurrences(Nil{}, tok), 0n) == False{} : Bool}, noFalseTrue(Equal.sym(Bool, True{}, False{}, hpos)))
+    case (+entry) <> (+rest):
+      +oc = owner_count_cons_zero(entry, rest, tok)
+      +cg = Equal.cong(Nat, Bool, n => Nat.is_le(n, 0n), Core.export_owner_count_loop(entry <> rest, tok, 0n), Nat.add(Core.add_if(Core.list_contains(exports_of_entry(entry), tok), 0n), Core.export_owner_count_loop(rest, tok, 0n)), oc)
+      +hsum = Equal.trans(Bool, Nat.is_le(Nat.add(Core.add_if(Core.list_contains(exports_of_entry(entry), tok), 0n), Core.export_owner_count_loop(rest, tok, 0n)), 0n), Nat.is_le(Core.export_owner_count_loop(entry <> rest, tok, 0n), 0n), False{}, Equal.sym(Bool, Nat.is_le(Core.export_owner_count_loop(entry <> rest, tok, 0n), 0n), Nat.is_le(Nat.add(Core.add_if(Core.list_contains(exports_of_entry(entry), tok), 0n), Core.export_owner_count_loop(rest, tok, 0n)), 0n), cg), hpos)
+      occ_positive_owner_cons(Core.list_contains(exports_of_entry(entry), tok), entry, rest, tok, {==}, hsum, hrest => occ_positive_of_owner_positive(rest, tok, hrest))
+
+def nat_eq_zero_iff_owner_aux(n: Nat, +entries: +List<Core.NameEntry>, +tok: Nat, +hn: {n == Core.export_owner_count_loop(entries, tok, 0n) : Nat}) -> {Nat.is_eq(entry_export_occurrences(entries, tok), 0n) == Nat.is_le(n, 0n) : Bool}:
+  match n:
+    case 0n:
+      +hzero = Equal.sym(Nat, 0n, Core.export_owner_count_loop(entries, tok, 0n), hn)
+      +oz = occ_zero_of_owner_zero(entries, tok, hzero)
+      +c1 = Equal.cong(Nat, Bool, x => Nat.is_eq(x, 0n), entry_export_occurrences(entries, tok), 0n, oz)
+      +c2 = nat_eq_refl(0n)
+      +c3 = Equal.trans(Bool, Nat.is_le(0n, 0n), True{}, True{}, {==}, {==})
+      Equal.trans(Bool, Nat.is_eq(entry_export_occurrences(entries, tok), 0n), Nat.is_eq(0n, 0n), Nat.is_le(0n, 0n), c1, Equal.trans(Bool, Nat.is_eq(0n, 0n), True{}, Nat.is_le(0n, 0n), c2, c3))
+    case 1n+p:
+      +howner = Equal.sym(Nat, 1n+p, Core.export_owner_count_loop(entries, tok, 0n), hn)
+      +hpos = Equal.trans(Bool, Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 0n), Nat.is_le(1n+p, 0n), False{}, Equal.cong(Nat, Bool, x => Nat.is_le(x, 0n), Core.export_owner_count_loop(entries, tok, 0n), 1n+p, howner), {==})
+      +opos = occ_positive_of_owner_positive(entries, tok, hpos)
+      +eqz = nat_eq_zero_is_le_zero(entry_export_occurrences(entries, tok))
+      +c1 = Equal.trans(Bool, Nat.is_eq(entry_export_occurrences(entries, tok), 0n), Nat.is_le(entry_export_occurrences(entries, tok), 0n), False{}, eqz, opos)
+      Equal.trans(Bool, Nat.is_eq(entry_export_occurrences(entries, tok), 0n), False{}, Nat.is_le(1n+p, 0n), c1, Equal.sym(Bool, Nat.is_le(1n+p, 0n), False{}, {==}))
+
+def nat_eq_zero_iff_owner_le_zero(+entries: +List<Core.NameEntry>, +tok: Nat) -> {Nat.is_eq(entry_export_occurrences(entries, tok), 0n) == Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 0n) : Bool}:
+  nat_eq_zero_iff_owner_aux(Core.export_owner_count_loop(entries, tok, 0n), entries, tok, {==})
+
+def le_one_iff_owner_without_zero(+entries: +List<Core.NameEntry>, +idx: Nat, +tok: Nat, +hcur: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), tok) == True{} : Bool}) -> {Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n) == Nat.is_le(Core.export_owner_count_loop(without_entry(entries, idx), tok, 0n), 0n) : Bool}:
+  +os = owner_split_without(entries, idx, tok)
+  +w = Core.export_owner_count_loop(without_entry(entries, idx), tok, 0n)
+  +cur = Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), tok)
+  +cg = Equal.cong(Bool, Nat, c => Nat.add(Core.add_if(c, 0n), w), cur, True{}, hcur)
+  +step = Equal.trans(Nat, Core.export_owner_count_loop(entries, tok, 0n), Nat.add(Core.add_if(cur, 0n), w), Nat.add(Core.add_if(True{}, 0n), w), os, cg)
+  +cgO = Equal.cong(Nat, Bool, x => Nat.is_le(x, 1n), Core.export_owner_count_loop(entries, tok, 0n), Nat.add(Core.add_if(True{}, 0n), w), step)
+  Equal.trans(Bool, Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n), Nat.is_le(Nat.add(Core.add_if(True{}, 0n), w), 1n), Nat.is_le(w, 0n), cgO, nat_le_one_left_iff_zero(w))
+
+def contains_current_implies_lt(+entries: +List<Core.NameEntry>, +idx: Nat, +tok: Nat, +h: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), tok) == True{} : Bool}) -> {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}:
+  match entries idx:
+    case Nil{} _:
+      Empty.absurd({Nat.is_lt(idx, Core.entry_count_loop(Nil{}, 0n)) == True{} : Bool}, noFalseTrue(h))
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates} <> (+rest) 0n:
+      lt_zero_cons(Core.NameEntry{ideal, exports, declared, forbidden, candidates}, rest)
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates} <> (+rest) 1n+p:
+      +entry: Core.NameEntry = Core.NameEntry{ideal, exports, declared, forbidden, candidates}
+      +ih = contains_current_implies_lt(rest, p, tok, h)
+      +ec = entry_count_cons(entry, rest)
+      +cg = Equal.cong(Nat, Bool, x => Nat.is_lt(1n+p, x), Core.entry_count_loop(entry <> rest, 0n), Nat.add(1n, Core.entry_count_loop(rest, 0n)), ec)
+      Equal.trans(Bool, Nat.is_lt(1n+p, Core.entry_count_loop(entry <> rest, 0n)), Nat.is_lt(1n+p, Nat.add(1n, Core.entry_count_loop(rest, 0n))), True{}, cg, ih)
+
+def chosen_prefix_count(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +count: Nat, +tok: Nat) -> Nat:
+  match entries:
+    case Nil{}:
+      0n
+    case (+entry) <> (+rest):
+      match count:
+        case 0n:
+          0n
+        case 1n+p:
+          +c = Core.choose_name_for(entry, globals, default_token, used)
+          Core.add_if(Nat.is_eq(c, tok), chosen_prefix_count(rest, globals, default_token, c <> used, p, tok))
+
+def fold_used_count_split(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat, +tok: Nat) -> {Core.list_count(fold_used(entries, globals, default_token, used, idx), tok) == Nat.add(Core.list_count(used, tok), chosen_prefix_count(entries, globals, default_token, used, idx, tok)) : Nat}:
+  match entries idx:
+    case Nil{} _:
+      Equal.sym(Nat, Nat.add(Core.list_count(used, tok), chosen_prefix_count(Nil{}, globals, default_token, used, 0n, tok)), Core.list_count(used, tok), add_zero(Core.list_count(used, tok)))
+    case (+entry) <> (+rest) 0n:
+      Equal.sym(Nat, Nat.add(Core.list_count(used, tok), chosen_prefix_count(entry <> rest, globals, default_token, used, 0n, tok)), Core.list_count(used, tok), add_zero(Core.list_count(used, tok)))
+    case (+entry) <> (+rest) 1n+p:
+      +c = Core.choose_name_for(entry, globals, default_token, used)
+      +pr = chosen_prefix_count(rest, globals, default_token, c <> used, p, tok)
+      +ih = fold_used_count_split(rest, globals, default_token, c <> used, p, tok)
+      +cu = Core.list_count(used, tok)
+      +d = Core.add_if(Nat.is_eq(c, tok), 0n)
+      +lc = list_count_cons(c, used, tok)
+      +s1 = Equal.cong(Nat, Nat, n => Nat.add(n, pr), Core.list_count(c <> used, tok), Nat.add(d, cu), lc)
+      +t1 = Equal.trans(Nat, Core.list_count(fold_used(rest, globals, default_token, c <> used, p), tok), Nat.add(Core.list_count(c <> used, tok), pr), Nat.add(Nat.add(d, cu), pr), ih, s1)
+      +rot = add_rotate(d, cu, pr)
+      +t2 = Equal.trans(Nat, Core.list_count(fold_used(entry <> rest, globals, default_token, used, 1n+p), tok), Nat.add(Nat.add(d, cu), pr), Nat.add(cu, Nat.add(d, pr)), t1, rot)
+      +sh = add_if_shift(Nat.is_eq(c, tok), pr)
+      +sw = add_comm(d, pr)
+      +back = Equal.sym(Nat, Core.add_if(Nat.is_eq(c, tok), pr), Nat.add(pr, d), sh)
+      +inner = Equal.trans(Nat, Nat.add(d, pr), Nat.add(pr, d), Core.add_if(Nat.is_eq(c, tok), pr), sw, back)
+      +cg = Equal.cong(Nat, Nat, x => Nat.add(cu, x), Nat.add(d, pr), Core.add_if(Nat.is_eq(c, tok), pr), inner)
+      +tgt = Nat.add(cu, Core.add_if(Nat.is_eq(c, tok), pr))
+      Equal.trans(Nat, Core.list_count(fold_used(entry <> rest, globals, default_token, used, 1n+p), tok), Nat.add(cu, Nat.add(d, pr)), tgt, t2, cg)
+
+def nat_eq_add_one_zero_false(+n: Nat) -> {Nat.is_eq(Nat.add(n, 1n), 0n) == False{} : Bool}:
+  match n:
+    case 0n:
+      {==}
+    case 1n+p:
+      {==}
+
+def chosen_prefix_zero_cons(cond: Bool, +entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +p: Nat, +tok: Nat, +hcond: {cond == Nat.is_eq(Core.choose_name_for(entry, globals, default_token, used), tok) : Bool}, +hcb: {choice_or_before(entry <> rest, globals, default_token, used, 1n+p, tok) == Bool.or(cond, choice_or_before(rest, globals, default_token, Core.choose_name_for(entry, globals, default_token, used) <> used, p, tok)) : Bool}, rec: {Nat.is_eq(chosen_prefix_count(rest, globals, default_token, Core.choose_name_for(entry, globals, default_token, used) <> used, p, tok), 0n) == Bool.not(choice_or_before(rest, globals, default_token, Core.choose_name_for(entry, globals, default_token, used) <> used, p, tok)) : Bool}) -> {Nat.is_eq(chosen_prefix_count(entry <> rest, globals, default_token, used, 1n+p, tok), 0n) == Bool.not(choice_or_before(entry <> rest, globals, default_token, used, 1n+p, tok)) : Bool}:
+  match cond:
+    case True{}:
+      +c = Core.choose_name_for(entry, globals, default_token, used)
+      +pr = chosen_prefix_count(rest, globals, default_token, c <> used, p, tok)
+      +lhs = Nat.is_eq(chosen_prefix_count(entry <> rest, globals, default_token, used, 1n+p, tok), 0n)
+      +mid = Nat.is_eq(Core.add_if(True{}, pr), 0n)
+      +final = Bool.not(choice_or_before(entry <> rest, globals, default_token, used, 1n+p, tok))
+      +he = Equal.sym(Bool, True{}, Nat.is_eq(c, tok), hcond)
+      +cgCond = Equal.cong(Bool, Nat, q => Core.add_if(q, pr), Nat.is_eq(c, tok), True{}, he)
+      +p1 = Equal.cong(Nat, Bool, x => Nat.is_eq(x, 0n), Core.add_if(Nat.is_eq(c, tok), pr), Core.add_if(True{}, pr), cgCond)
+      +hcbR = Equal.cong(Bool, Bool, b => Bool.not(b), choice_or_before(entry <> rest, globals, default_token, used, 1n+p, tok), Bool.or(True{}, choice_or_before(rest, globals, default_token, c <> used, p, tok)), hcb)
+      +p2 = nat_eq_add_one_zero_false(pr)
+      +p3 = Equal.sym(Bool, final, False{}, hcbR)
+      Equal.trans(Bool, lhs, mid, final, p1, Equal.trans(Bool, mid, False{}, final, p2, p3))
+    case False{}:
+      +c = Core.choose_name_for(entry, globals, default_token, used)
+      +pr = chosen_prefix_count(rest, globals, default_token, c <> used, p, tok)
+      +lhs = Nat.is_eq(chosen_prefix_count(entry <> rest, globals, default_token, used, 1n+p, tok), 0n)
+      +mid = Nat.is_eq(pr, 0n)
+      +cbRest = choice_or_before(rest, globals, default_token, c <> used, p, tok)
+      +notcb = Bool.not(cbRest)
+      +final = Bool.not(choice_or_before(entry <> rest, globals, default_token, used, 1n+p, tok))
+      +he = Equal.sym(Bool, False{}, Nat.is_eq(c, tok), hcond)
+      +cgCond = Equal.cong(Bool, Nat, q => Core.add_if(q, pr), Nat.is_eq(c, tok), False{}, he)
+      +p1 = Equal.cong(Nat, Bool, x => Nat.is_eq(x, 0n), Core.add_if(Nat.is_eq(c, tok), pr), Core.add_if(False{}, pr), cgCond)
+      +hcbR = Equal.cong(Bool, Bool, b => Bool.not(b), choice_or_before(entry <> rest, globals, default_token, used, 1n+p, tok), Bool.or(False{}, cbRest), hcb)
+      +p2 = rec
+      +p3 = Equal.sym(Bool, final, notcb, hcbR)
+      Equal.trans(Bool, lhs, mid, final, p1, Equal.trans(Bool, mid, notcb, final, p2, p3))
+
+def chosen_prefix_zero_iff_not_choice(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat, +tok: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}) -> {Nat.is_eq(chosen_prefix_count(entries, globals, default_token, used, idx, tok), 0n) == Bool.not(choice_or_before(entries, globals, default_token, used, idx, tok)) : Bool}:
+  match entries idx:
+    case Nil{} _:
+      Empty.absurd({Nat.is_eq(chosen_prefix_count(Nil{}, globals, default_token, used, idx, tok), 0n) == Bool.not(choice_or_before(Nil{}, globals, default_token, used, idx, tok)) : Bool}, not_lt_zero(idx, hlt))
+    case (+entry) <> (+rest) 0n:
+      {==}
+    case (+entry) <> (+rest) 1n+p:
+      +c = Core.choose_name_for(entry, globals, default_token, used)
+      +cond = Nat.is_eq(c, tok)
+      +hcb = choice_or_before_cons(entry, rest, globals, default_token, used, p, tok)
+      +hrestlt = lt_rest(entry, rest, p, hlt)
+      chosen_prefix_zero_cons(cond, entry, rest, globals, default_token, used, p, tok, {==}, hcb, chosen_prefix_zero_iff_not_choice(rest, globals, default_token, c <> used, p, tok, hrestlt))
+
+
+def ideal_free_entry_contains(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +h: {Core.ideal_free_request_entry(entry, globals, default_token) == True{} : Bool}) -> {Core.list_contains(exports_of_entry(entry), Core.ideal_of_entry(entry)) == True{} : Bool}:
+  match entry:
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates}:
+      and_left(Core.list_contains(exports, ideal), Core.parts_allow(declared, forbidden, globals, default_token, ideal), h)
+
+def ideal_count_condition_iff_owner_chosen(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +tok: Nat, +hcur: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), tok) == True{} : Bool}) -> {Nat.is_eq(Core.list_count(fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx), tok), Core.list_count(exports_of_entry(Core.entry_at_loop(entries, idx)), tok)) == Bool.and(Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok))) : Bool}:
+  +u0 = Core.collect_exports_loop(entries, Nil{})
+  +hlt = contains_current_implies_lt(entries, idx, tok, hcur)
+  +p = chosen_prefix_count(entries, globals, default_token, u0, idx, tok)
+  +cur = Core.list_count(exports_of_entry(Core.entry_at_loop(entries, idx)), tok)
+  +w = entry_export_occurrences(without_entry(entries, idx), tok)
+  +ownW = Core.export_owner_count_loop(without_entry(entries, idx), tok, 0n)
+  +fs = fold_used_count_split(entries, globals, default_token, u0, idx, tok)
+  +cc = count_collect_exports_total(entries, Nil{}, tok)
+  +cc2 = Equal.trans(Nat, Core.list_count(u0, tok), Nat.add(0n, entry_export_occurrences(entries, tok)), entry_export_occurrences(entries, tok), cc, zero_add(entry_export_occurrences(entries, tok)))
+  +s1 = Equal.cong(Nat, Nat, x => Nat.add(x, p), Core.list_count(u0, tok), entry_export_occurrences(entries, tok), cc2)
+  +lhs1 = Equal.trans(Nat, Core.list_count(fold_used(entries, globals, default_token, u0, idx), tok), Nat.add(Core.list_count(u0, tok), p), Nat.add(entry_export_occurrences(entries, tok), p), fs, s1)
+  +os = occurrences_split_without(entries, idx, tok)
+  +s2 = Equal.trans(Nat, Core.list_count(fold_used(entries, globals, default_token, u0, idx), tok), Nat.add(entry_export_occurrences(entries, tok), p), Nat.add(Nat.add(cur, w), p), lhs1, Equal.cong(Nat, Nat, x => Nat.add(x, p), entry_export_occurrences(entries, tok), Nat.add(cur, w), os))
+  +s3 = Equal.trans(Nat, Core.list_count(fold_used(entries, globals, default_token, u0, idx), tok), Nat.add(Nat.add(cur, w), p), Nat.add(cur, Nat.add(w, p)), s2, add_assoc(cur, w, p))
+  +eqA = Equal.cong(Nat, Bool, x => Nat.is_eq(x, cur), Core.list_count(fold_used(entries, globals, default_token, u0, idx), tok), Nat.add(cur, Nat.add(w, p)), s3)
+  +eqB = nat_eq_add_right_zero(cur, Nat.add(w, p))
+  +stepA = Equal.trans(Bool, Nat.is_eq(Core.list_count(fold_used(entries, globals, default_token, u0, idx), tok), cur), Nat.is_eq(Nat.add(cur, Nat.add(w, p)), cur), Nat.is_eq(Nat.add(w, p), 0n), eqA, eqB)
+  +addZ = nat_eq_add_zero_iff(w, p)
+  +stepB = Equal.trans(Bool, Nat.is_eq(Core.list_count(fold_used(entries, globals, default_token, u0, idx), tok), cur), Nat.is_eq(Nat.add(w, p), 0n), Bool.and(Nat.is_eq(w, 0n), Nat.is_eq(p, 0n)), stepA, addZ)
+  +wi = nat_eq_zero_iff_owner_le_zero(without_entry(entries, idx), tok)
+  +and1 = Equal.cong(Bool, Bool, x => Bool.and(x, Nat.is_eq(p, 0n)), Nat.is_eq(w, 0n), Nat.is_le(ownW, 0n), wi)
+  +pz = chosen_prefix_zero_iff_not_choice(entries, globals, default_token, u0, idx, tok, hlt)
+  +cb = choice_or_before_eq_chosen_before(entries, globals, default_token, idx, tok)
+  +nc = Equal.cong(Bool, Bool, b => Bool.not(b), choice_or_before(entries, globals, default_token, u0, idx, tok), Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok), cb)
+  +pz2 = Equal.trans(Bool, Nat.is_eq(p, 0n), Bool.not(choice_or_before(entries, globals, default_token, u0, idx, tok)), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok)), pz, nc)
+  +and2 = Equal.trans(Bool, Bool.and(Nat.is_eq(w, 0n), Nat.is_eq(p, 0n)), Bool.and(Nat.is_le(ownW, 0n), Nat.is_eq(p, 0n)), Bool.and(Nat.is_le(ownW, 0n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok))), and1, Equal.cong(Bool, Bool, y => Bool.and(Nat.is_le(ownW, 0n), y), Nat.is_eq(p, 0n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok)), pz2))
+  +lo = le_one_iff_owner_without_zero(entries, idx, tok, hcur)
+  +lo2 = Equal.sym(Bool, Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n), Nat.is_le(ownW, 0n), lo)
+  +and3 = Equal.cong(Bool, Bool, x => Bool.and(x, Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok))), Nat.is_le(ownW, 0n), Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n), lo2)
+  Equal.trans(Bool, Nat.is_eq(Core.list_count(fold_used(entries, globals, default_token, u0, idx), tok), cur), Bool.and(Nat.is_eq(w, 0n), Nat.is_eq(p, 0n)), Bool.and(Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok))), stepB, Equal.trans(Bool, Bool.and(Nat.is_eq(w, 0n), Nat.is_eq(p, 0n)), Bool.and(Nat.is_le(ownW, 0n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok))), Bool.and(Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok))), and2, and3))
+
+def entry_choose_condition(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>) -> Bool:
+  +ideal = Core.ideal_of_entry(entry)
+  Bool.and(Core.ideal_free_request_entry(entry, globals, default_token), Nat.is_eq(Core.list_count(used, ideal), Core.list_count(exports_of_entry(entry), ideal)))
+
+def choose_name_for_ideal_if_cond(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +h: {entry_choose_condition(entry, globals, default_token, used) == True{} : Bool}) -> {Core.choose_name_for(entry, globals, default_token, used) == Core.ideal_of_entry(entry) : Nat}:
+  match entry:
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates}:
+      %Equal.sym(Bool, Bool.and(Core.ideal_free_entry(ideal, exports, declared, forbidden, globals, default_token), Nat.is_eq(Core.list_count(used, ideal), Core.list_count(exports, ideal))), True{}, h) : {Bool.pick(Unit -> Nat, _, _ => ideal, _ => Core.first_free_in(candidates, declared, forbidden, globals, default_token, used))(Unit{}) == ideal : Nat}
+      {==}
+
+def choose_name_for_first_free_if_not_cond(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +h: {entry_choose_condition(entry, globals, default_token, used) == False{} : Bool}) -> {Core.choose_name_for(entry, globals, default_token, used) == Core.first_free_in(Core.candidates_of_entry(entry), declared_of_entry(entry), forbidden_of_entry(entry), globals, default_token, used) : Nat}:
+  match entry:
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates}:
+      %Equal.sym(Bool, Bool.and(Core.ideal_free_entry(ideal, exports, declared, forbidden, globals, default_token), Nat.is_eq(Core.list_count(used, ideal), Core.list_count(exports, ideal))), False{}, h) : {Bool.pick(Unit -> Nat, _, _ => ideal, _ => Core.first_free_in(candidates, declared, forbidden, globals, default_token, used))(Unit{}) == Core.first_free_in(candidates, declared, forbidden, globals, default_token, used) : Nat}
+      {==}
+
+def choose_condition(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat) -> Bool:
+  +e = Core.entry_at_loop(entries, idx)
+  +ideal = Core.ideal_of_entry(e)
+  Bool.and(Core.ideal_free_request_entry(e, globals, default_token), Nat.is_eq(Core.list_count(fold_used(entries, globals, default_token, used, idx), ideal), Core.list_count(exports_of_entry(e), ideal)))
+
+def fold_choice_ideal_if_cond(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat, +h: {choose_condition(entries, globals, default_token, used, idx) == True{} : Bool}) -> {fold_choice(entries, globals, default_token, used, idx) == Core.ideal_of_entry(Core.entry_at_loop(entries, idx)) : Nat}:
+  match entries idx:
+    case Nil{} _:
+      {==}
+    case (+entry) <> (+rest) 0n:
+      choose_name_for_ideal_if_cond(entry, globals, default_token, used, h)
+    case (+entry) <> (+rest) 1n+p:
+      +c = Core.choose_name_for(entry, globals, default_token, used)
+      fold_choice_ideal_if_cond(rest, globals, default_token, c <> used, p, h)
+
+def ideal_condition_eq_is_free_aux(p: Bool, +entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +hp: {p == Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token) : Bool}) -> {Bool.and(p, Nat.is_eq(Core.list_count(fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx), Core.ideal_of_entry(Core.entry_at_loop(entries, idx))), Core.list_count(exports_of_entry(Core.entry_at_loop(entries, idx)), Core.ideal_of_entry(Core.entry_at_loop(entries, idx))))) == Bool.and(p, Bool.and(Nat.is_le(Core.export_owner_count_loop(entries, Core.ideal_of_entry(Core.entry_at_loop(entries, idx)), 0n), 1n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.ideal_of_entry(Core.entry_at_loop(entries, idx)))))) : Bool}:
+  match p:
+    case True{}:
+      +hif = Equal.sym(Bool, True{}, Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token), hp)
+      +hcur = ideal_free_entry_contains(Core.entry_at_loop(entries, idx), globals, default_token, hif)
+      +innerEq = ideal_count_condition_iff_owner_chosen(entries, globals, default_token, idx, Core.ideal_of_entry(Core.entry_at_loop(entries, idx)), hcur)
+      Equal.cong(Bool, Bool, b => Bool.and(True{}, b), Nat.is_eq(Core.list_count(fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx), Core.ideal_of_entry(Core.entry_at_loop(entries, idx))), Core.list_count(exports_of_entry(Core.entry_at_loop(entries, idx)), Core.ideal_of_entry(Core.entry_at_loop(entries, idx)))), Bool.and(Nat.is_le(Core.export_owner_count_loop(entries, Core.ideal_of_entry(Core.entry_at_loop(entries, idx)), 0n), 1n), Bool.not(Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.ideal_of_entry(Core.entry_at_loop(entries, idx))))), innerEq)
+    case False{}:
+      {==}
+
+def ideal_choose_condition_eq_is_free(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat) -> {choose_condition(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx) == Core.ideal_is_free(Core.AssignNamesRequest{entries, globals, default_token}, idx) : Bool}:
+  +u0 = Core.collect_exports_loop(entries, Nil{})
+  +p = Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token)
+  ideal_condition_eq_is_free_aux(p, entries, globals, default_token, idx, {==})
+
+def ideal_free_fold_choice(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +h: {Core.ideal_is_free(Core.AssignNamesRequest{entries, globals, default_token}, idx) == True{} : Bool}) -> {fold_choice(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx) == Core.ideal_of_entry(Core.entry_at_loop(entries, idx)) : Nat}:
+  +u0 = Core.collect_exports_loop(entries, Nil{})
+  +eqC = ideal_choose_condition_eq_is_free(entries, globals, default_token, idx)
+  +hcond = Equal.trans(Bool, choose_condition(entries, globals, default_token, u0, idx), Core.ideal_is_free(Core.AssignNamesRequest{entries, globals, default_token}, idx), True{}, eqC, h)
+  fold_choice_ideal_if_cond(entries, globals, default_token, u0, idx, hcond)
+
+def ideal_blocked_choice_bool(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +h_ideal: {Core.ideal_is_free(Core.AssignNamesRequest{entries, globals, default_token}, idx) == False{} : Bool}, +b: Bool, +hb: {b == Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) : Bool}) -> {fold_choice(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx) == Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx) : Nat}:
+  match b:
+    case True{}:
+      +hlt = Equal.sym(Bool, True{}, Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)), hb)
+      +u0 = Core.collect_exports_loop(entries, Nil{})
+      +e = Core.entry_at_loop(entries, idx)
+      +used = fold_used(entries, globals, default_token, u0, idx)
+      +eqC = ideal_choose_condition_eq_is_free(entries, globals, default_token, idx)
+      +hcondFalse = Equal.trans(Bool, choose_condition(entries, globals, default_token, u0, idx), Core.ideal_is_free(Core.AssignNamesRequest{entries, globals, default_token}, idx), False{}, eqC, h_ideal)
+      +fe = fold_choice_entry(entries, globals, default_token, u0, idx, hlt)
+      +cf = choose_name_for_first_free_if_not_cond(e, globals, default_token, used, hcondFalse)
+      +ffs = first_free_in_scan(entries, globals, default_token, idx, hlt)
+      Equal.trans(Nat, fold_choice(entries, globals, default_token, u0, idx), Core.choose_name_for(e, globals, default_token, used), Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx), fe, Equal.trans(Nat, Core.choose_name_for(e, globals, default_token, used), Core.first_free_in(Core.candidates_of_entry(e), declared_of_entry(e), forbidden_of_entry(e), globals, default_token, used), Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx), cf, ffs))
+    case False{}:
+      +hnotlt = Equal.sym(Bool, False{}, Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)), hb)
+      +u0 = Core.collect_exports_loop(entries, Nil{})
+      +fp = fold_choice_past(entries, globals, default_token, u0, idx, hnotlt)
+      +ffp = first_free_candidate_past(entries, globals, default_token, idx, hnotlt)
+      Equal.trans(Nat, fold_choice(entries, globals, default_token, u0, idx), 0n, Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx), fp, Equal.sym(Nat, Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx), 0n, ffp))
+
+def choose_allowed_cond_aux(cond: Bool, +entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +scanAllowed: {Core.name_allowed(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.scan_candidates(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.candidates_of_entry(Core.entry_at_loop(entries, idx)))) == True{} : Bool}, +hcond: {cond == entry_choose_condition(Core.entry_at_loop(entries, idx), globals, default_token, fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx)) : Bool}) -> {Core.name_allowed(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.choose_name_for(Core.entry_at_loop(entries, idx), globals, default_token, fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx))) == True{} : Bool}:
+  match cond:
+    case True{}:
+      +reqC: Core.AssignNamesRequest = Core.AssignNamesRequest{entries, globals, default_token}
+      +used = fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx)
+      +hcondT = Equal.sym(Bool, True{}, entry_choose_condition(Core.entry_at_loop(entries, idx), globals, default_token, used), hcond)
+      +hfree = and_left(Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token), Nat.is_eq(Core.list_count(used, Core.ideal_of_entry(Core.entry_at_loop(entries, idx))), Core.list_count(exports_of_entry(Core.entry_at_loop(entries, idx)), Core.ideal_of_entry(Core.entry_at_loop(entries, idx)))), hcondT)
+      +parts = ideal_free_allow(Core.entry_at_loop(entries, idx), globals, default_token, hfree)
+      +eparts = entry_allows_parts(Core.entry_at_loop(entries, idx), globals, default_token, Core.ideal_of_entry(Core.entry_at_loop(entries, idx)))
+      +allowedIdeal = Equal.trans(Bool, Core.entry_allows(Core.entry_at_loop(entries, idx), globals, default_token, Core.ideal_of_entry(Core.entry_at_loop(entries, idx))), Core.parts_allow(declared_of_entry(Core.entry_at_loop(entries, idx)), forbidden_of_entry(Core.entry_at_loop(entries, idx)), globals, default_token, Core.ideal_of_entry(Core.entry_at_loop(entries, idx))), True{}, eparts, parts)
+      +chooseEq = choose_name_for_ideal_if_cond(Core.entry_at_loop(entries, idx), globals, default_token, used, hcondT)
+      +cg = Equal.cong(Nat, Bool, x => Core.name_allowed(reqC, idx, x), Core.choose_name_for(Core.entry_at_loop(entries, idx), globals, default_token, used), Core.ideal_of_entry(Core.entry_at_loop(entries, idx)), chooseEq)
+      Equal.trans(Bool, Core.name_allowed(reqC, idx, Core.choose_name_for(Core.entry_at_loop(entries, idx), globals, default_token, used)), Core.name_allowed(reqC, idx, Core.ideal_of_entry(Core.entry_at_loop(entries, idx))), True{}, cg, allowedIdeal)
+    case False{}:
+      +reqC: Core.AssignNamesRequest = Core.AssignNamesRequest{entries, globals, default_token}
+      +used = fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx)
+      +hcondF = Equal.sym(Bool, False{}, entry_choose_condition(Core.entry_at_loop(entries, idx), globals, default_token, used), hcond)
+      +chooseEq = choose_name_for_first_free_if_not_cond(Core.entry_at_loop(entries, idx), globals, default_token, used, hcondF)
+      +ffs = first_free_in_scan(entries, globals, default_token, idx, hlt)
+      +eqC = Equal.trans(Nat, Core.choose_name_for(Core.entry_at_loop(entries, idx), globals, default_token, used), Core.first_free_in(Core.candidates_of_entry(Core.entry_at_loop(entries, idx)), declared_of_entry(Core.entry_at_loop(entries, idx)), forbidden_of_entry(Core.entry_at_loop(entries, idx)), globals, default_token, used), Core.first_free_candidate(reqC, idx), chooseEq, ffs)
+      +cg = Equal.cong(Nat, Bool, x => Core.name_allowed(reqC, idx, x), Core.choose_name_for(Core.entry_at_loop(entries, idx), globals, default_token, used), Core.first_free_candidate(reqC, idx), eqC)
+      Equal.trans(Bool, Core.name_allowed(reqC, idx, Core.choose_name_for(Core.entry_at_loop(entries, idx), globals, default_token, used)), Core.name_allowed(reqC, idx, Core.first_free_candidate(reqC, idx)), True{}, cg, scanAllowed)
+
+def choose_allowed_bool(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +hready: {Core.names_ready(Core.AssignNamesRequest{entries, globals, default_token}) == True{} : Bool}, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +b: Bool, +hb: {b == Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token) : Bool}) -> {Core.name_allowed(Core.AssignNamesRequest{entries, globals, default_token}, idx, fold_choice(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx)) == True{} : Bool}:
+  +reqC: Core.AssignNamesRequest = Core.AssignNamesRequest{entries, globals, default_token}
+  +e = Core.entry_at_loop(entries, idx)
+  +u0 = Core.collect_exports_loop(entries, Nil{})
+  +used = fold_used(entries, globals, default_token, u0, idx)
+  +cands = Core.candidates_of_entry(e)
+  +er = entry_ready_of_names_ready(reqC, idx, hready, hlt)
+  +ep = entry_ready_parts(entries, globals, default_token, idx)
+  +ig = Nat.is_ge(Core.list_length(cands), Nat.add(2n, Core.blocked_in_candidates(reqC, idx, cands, 0n)))
+  +andTrue = Equal.trans(Bool, Bool.and(Core.candidates_distinct_list(cands), ig), Core.entry_ready(reqC, idx), True{}, Equal.sym(Bool, Core.entry_ready(reqC, idx), Bool.and(Core.candidates_distinct_list(cands), ig), ep), er)
+  +igTrue = and_right(Core.candidates_distinct_list(cands), ig, andTrue)
+  +scanAllowed = scan_allowed_strong(reqC, idx, cands, igTrue)
+  +fe = fold_choice_entry(entries, globals, default_token, u0, idx, hlt)
+  +cond = entry_choose_condition(e, globals, default_token, used)
+  +chooseAllowed = choose_allowed_cond_aux(cond, entries, globals, default_token, idx, hlt, scanAllowed, {==})
+  +cg = Equal.cong(Nat, Bool, x => Core.name_allowed(reqC, idx, x), fold_choice(entries, globals, default_token, u0, idx), Core.choose_name_for(e, globals, default_token, used), fe)
+  Equal.trans(Bool, Core.name_allowed(reqC, idx, fold_choice(entries, globals, default_token, u0, idx)), Core.name_allowed(reqC, idx, Core.choose_name_for(e, globals, default_token, used)), True{}, cg, chooseAllowed)
+
+# ---------- Chosen-name origin and distinctness of chosen names ----------
+
+def ideal_free_chosen_eq(+request: Core.AssignNamesRequest, +idx: Nat, +h: {Core.ideal_is_free(request, idx) == True{} : Bool}) -> {Core.chosen_at(request, idx) == Core.ideal_at(request, idx) : Nat}:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      +i = idx
+      +u0 = Core.collect_exports_loop(entries, Nil{})
+      +nf = name_at_fold(entries, globals, default_token, u0, i)
+      %Equal.sym(Nat, Core.name_at(Core.assign_loop(entries, globals, default_token, u0, Nil{}), i), fold_choice(entries, globals, default_token, u0, i), nf) : {_ == Core.ideal_at(Core.AssignNamesRequest{entries, globals, default_token}, i) : Nat}
+      ideal_free_fold_choice(entries, globals, default_token, i, h)
+
+def ideal_free_exports_loop(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +h: {Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token) == True{} : Bool}) -> {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), Core.ideal_of_entry(Core.entry_at_loop(entries, idx))) == True{} : Bool}:
+  match entries idx:
+    case Nil{} _:
+      Empty.absurd({Core.list_contains(exports_of_entry(Core.entry_at_loop(Nil{}, idx)), Core.ideal_of_entry(Core.entry_at_loop(Nil{}, idx))) == True{} : Bool}, noFalseTrue(h))
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates} <> (+rest) 0n:
+      and_left(Core.list_contains(exports, ideal), Core.parts_allow(declared, forbidden, globals, default_token, ideal), h)
+    case Core.NameEntry{+ideal, +exports, +declared, +forbidden, +candidates} <> (+rest) 1n+p:
+      ideal_free_exports_loop(rest, globals, default_token, p, h)
+
+def ideal_free_exports(+request: Core.AssignNamesRequest, +idx: Nat, +h: {Core.ideal_is_free(request, idx) == True{} : Bool}) -> {Core.list_contains(exports_of_entry(Core.entry_at(request, idx)), Core.ideal_at(request, idx)) == True{} : Bool}:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      +e = Core.entry_at_loop(entries, idx)
+      +ideal = Core.ideal_of_entry(e)
+      +restcond = Bool.and(Nat.is_le(Core.export_owner_count_loop(entries, ideal, 0n), 1n), Bool.not(Core.chosen_before_loop(Core.AssignNamesRequest{entries, globals, default_token}, idx, ideal)))
+      +hpart = and_left(Core.ideal_free_request_entry(e, globals, default_token), restcond, h)
+      ideal_free_exports_loop(entries, globals, default_token, idx, hpart)
+
+def blocked_chosen_used_false(+request: Core.AssignNamesRequest, +idx: Nat, +hready: {Core.names_ready(request) == True{} : Bool}, +hlt: {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}, +hideal: {Core.ideal_is_free(request, idx) == False{} : Bool}) -> {Core.used_before(request, idx, Core.chosen_at(request, idx)) == False{} : Bool}:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      +i = idx
+      +u0 = Core.collect_exports_loop(entries, Nil{})
+      +nf = name_at_fold(entries, globals, default_token, u0, i)
+      +ib = ideal_blocked_choice_bool(entries, globals, default_token, i, hideal, Nat.is_lt(i, Core.entry_count_loop(entries, 0n)), {==})
+      +eq = Equal.trans(Nat, Core.name_at(Core.assign_loop(entries, globals, default_token, u0, Nil{}), i), fold_choice(entries, globals, default_token, u0, i), Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, i), nf, ib)
+      %Equal.sym(Nat, Core.name_at(Core.assign_loop(entries, globals, default_token, u0, Nil{}), i), Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, i), eq) : {Core.used_before(Core.AssignNamesRequest{entries, globals, default_token}, i, _) == False{} : Bool}
+      +cands = Core.candidates_of_entry(Core.entry_at_loop(entries, i))
+      +reqC: Core.AssignNamesRequest = Core.AssignNamesRequest{entries, globals, default_token}
+      +er = entry_ready_of_names_ready(reqC, i, hready, hlt)
+      +ep = entry_ready_parts(entries, globals, default_token, i)
+      +ig = Nat.is_ge(Core.list_length(cands), Nat.add(2n, Core.blocked_in_candidates(reqC, i, cands, 0n)))
+      +andTrue = Equal.trans(Bool, Bool.and(Core.candidates_distinct_list(cands), ig), Core.entry_ready(reqC, i), True{}, Equal.sym(Bool, Core.entry_ready(reqC, i), Bool.and(Core.candidates_distinct_list(cands), ig), ep), er)
+      +igTrue = and_right(Core.candidates_distinct_list(cands), ig, andTrue)
+      +free = scan_free_strong(reqC, i, cands, igTrue)
+      +notUsed = pick_branch_true(Core.name_allowed(reqC, i, Core.first_free_candidate(reqC, i)), Bool.not(Core.used_before(reqC, i, Core.first_free_candidate(reqC, i))), free)
+      not_true_to_false(Core.used_before(reqC, i, Core.first_free_candidate(reqC, i)), notUsed)
+
+def export_used_false_of_used_before(+request: Core.AssignNamesRequest, +idx: Nat, +tok: Nat, +hused: {Core.used_before(request, idx, tok) == False{} : Bool}) -> {Core.export_name_used(request, tok) == False{} : Bool}:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      +reqC: Core.AssignNamesRequest = Core.AssignNamesRequest{entries, globals, default_token}
+      +fold = used_before_fold(entries, globals, default_token, idx, tok)
+      +orFalse = Equal.trans(Bool, Bool.or(Core.export_name_used_loop(entries, tok), Core.chosen_before_loop(reqC, idx, tok)), Core.used_before(reqC, idx, tok), False{}, Equal.sym(Bool, Core.used_before(reqC, idx, tok), Bool.or(Core.export_name_used_loop(entries, tok), Core.chosen_before_loop(reqC, idx, tok)), fold), hused)
+      or_false_left_elim(Core.export_name_used_loop(entries, tok), Core.chosen_before_loop(reqC, idx, tok), orFalse)
+
+def chosen_before_false_loop(+request: Core.AssignNamesRequest, +idx: Nat, +tok: Nat, +hused: {Core.used_before(request, idx, tok) == False{} : Bool}) -> {Core.chosen_before_loop(request, idx, tok) == False{} : Bool}:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      +reqC: Core.AssignNamesRequest = Core.AssignNamesRequest{entries, globals, default_token}
+      +fold = used_before_fold(entries, globals, default_token, idx, tok)
+      +orFalse = Equal.trans(Bool, Bool.or(Core.export_name_used_loop(entries, tok), Core.chosen_before_loop(reqC, idx, tok)), Core.used_before(reqC, idx, tok), False{}, Equal.sym(Bool, Core.used_before(reqC, idx, tok), Bool.or(Core.export_name_used_loop(entries, tok), Core.chosen_before_loop(reqC, idx, tok)), fold), hused)
+      or_false_right_elim(Core.export_name_used_loop(entries, tok), Core.chosen_before_loop(reqC, idx, tok), orFalse)
+
+def export_used_true_of_entry_contains_req(+request: Core.AssignNamesRequest, +idx: Nat, +tok: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}, +hcontains: {Core.list_contains(exports_of_entry(Core.entry_at(request, idx)), tok) == True{} : Bool}) -> {Core.export_name_used(request, tok) == True{} : Bool}:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      export_used_of_entry_contains(entries, idx, tok, hlt, hcontains)
+
+def exports_unique_no_two_req(+request: Core.AssignNamesRequest, +i: Nat, +j: Nat, +tok: Nat, +hxu: {Core.exports_unique(request) == True{} : Bool}, +hlti: {Nat.is_lt(i, Core.entry_count(request)) == True{} : Bool}, +hltj: {Nat.is_lt(j, Core.entry_count(request)) == True{} : Bool}, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +hi: {Core.list_contains(exports_of_entry(Core.entry_at(request, i)), tok) == True{} : Bool}, +hj: {Core.list_contains(exports_of_entry(Core.entry_at(request, j)), tok) == True{} : Bool}) -> Empty:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      exports_unique_no_two(entries, globals, default_token, i, j, tok, hxu, hlti, hltj, hij, hi, hj)
+
+def chosen_before_of_equal_at(+request: Core.AssignNamesRequest, +i: Nat, +j: Nat, +tok: Nat, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +heq: {Core.chosen_at(request, i) == tok : Nat}, +b: Bool, +hb: {b == Nat.is_lt(i, count_pred(j)) : Bool}) -> {Core.chosen_before_loop(request, j, tok) == True{} : Bool}:
+  match j b:
+    case 0n _:
+      Empty.absurd({Core.chosen_before_loop(request, 0n, tok) == True{} : Bool}, not_lt_zero(i, hij))
+    case 1n+q True{}:
+      +hiltq = Equal.sym(Bool, True{}, Nat.is_lt(i, q), hb)
+      +ih = chosen_before_of_equal_at(request, i, q, tok, hiltq, heq, Nat.is_lt(i, count_pred(q)), {==})
+      pick_branch_true_right(Nat.is_eq(Core.chosen_at(request, q), tok), Core.chosen_before_loop(request, q, tok), ih)
+    case 1n+q False{}:
+      +hnotlt = Equal.sym(Bool, False{}, Nat.is_lt(i, q), hb)
+      +ieq = eq_of_lt_succ_not_lt(i, q, hij, hnotlt)
+      +ceq = Equal.cong(Nat, Nat, x => Core.chosen_at(request, x), i, q, ieq)
+      +cqe = Equal.trans(Nat, Core.chosen_at(request, q), Core.chosen_at(request, i), tok, Equal.sym(Nat, Core.chosen_at(request, i), Core.chosen_at(request, q), ceq), heq)
+      +refl = nat_eq_refl(Core.chosen_at(request, q))
+      +cong2 = Equal.cong(Nat, Bool, y => Nat.is_eq(Core.chosen_at(request, q), y), Core.chosen_at(request, q), tok, cqe)
+      +condTrue = Equal.trans(Bool, Nat.is_eq(Core.chosen_at(request, q), tok), Nat.is_eq(Core.chosen_at(request, q), Core.chosen_at(request, q)), True{}, Equal.sym(Bool, Nat.is_eq(Core.chosen_at(request, q), Core.chosen_at(request, q)), Nat.is_eq(Core.chosen_at(request, q), tok), cong2), refl)
+      %Equal.sym(Bool, Nat.is_eq(Core.chosen_at(request, q), tok), True{}, condTrue) : {Bool.pick(Unit -> Bool, _, _ => True{}, _ => Core.chosen_before_loop(request, q, tok))(Unit{}) == True{} : Bool}
+      {==}
+
+def chosen_pair_distinct(+request: Core.AssignNamesRequest, +i: Nat, +j: Nat, +bi: Bool, +bj: Bool, +hbi: {bi == Core.ideal_is_free(request, i) : Bool}, +hbj: {bj == Core.ideal_is_free(request, j) : Bool}, +hready: {Core.names_ready(request) == True{} : Bool}, +hlti: {Nat.is_lt(i, Core.entry_count(request)) == True{} : Bool}, +hltj: {Nat.is_lt(j, Core.entry_count(request)) == True{} : Bool}, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +hxu: {Core.exports_unique(request) == True{} : Bool}) -> {Nat.is_eq(Core.chosen_at(request, i), Core.chosen_at(request, j)) == False{} : Bool}:
+  match bi bj:
+    case True{} True{}:
+      +ci = Core.chosen_at(request, i)
+      +cj = Core.chosen_at(request, j)
+      +hfreeI = Equal.sym(Bool, True{}, Core.ideal_is_free(request, i), hbi)
+      +hfreeJ = Equal.sym(Bool, True{}, Core.ideal_is_free(request, j), hbj)
+      +ceqi = ideal_free_chosen_eq(request, i, hfreeI)
+      +ceqj = ideal_free_chosen_eq(request, j, hfreeJ)
+      +expiIdeal = ideal_free_exports(request, i, hfreeI)
+      +expjIdeal = ideal_free_exports(request, j, hfreeJ)
+      +congI = Equal.cong(Nat, Bool, x => Core.list_contains(exports_of_entry(Core.entry_at(request, i)), x), ci, Core.ideal_at(request, i), ceqi)
+      +expi = Equal.trans(Bool, Core.list_contains(exports_of_entry(Core.entry_at(request, i)), ci), Core.list_contains(exports_of_entry(Core.entry_at(request, i)), Core.ideal_at(request, i)), True{}, congI, expiIdeal)
+      +congJ = Equal.cong(Nat, Bool, x => Core.list_contains(exports_of_entry(Core.entry_at(request, j)), x), cj, Core.ideal_at(request, j), ceqj)
+      +expj = Equal.trans(Bool, Core.list_contains(exports_of_entry(Core.entry_at(request, j)), cj), Core.list_contains(exports_of_entry(Core.entry_at(request, j)), Core.ideal_at(request, j)), True{}, congJ, expjIdeal)
+      nat_eq_false_of_ne(ci, cj, heq => exports_unique_no_two_req(request, i, j, ci, hxu, hlti, hltj, hij, expi, Equal.trans(Bool, Core.list_contains(exports_of_entry(Core.entry_at(request, j)), ci), Core.list_contains(exports_of_entry(Core.entry_at(request, j)), cj), True{}, Equal.cong(Nat, Bool, x => Core.list_contains(exports_of_entry(Core.entry_at(request, j)), x), ci, cj, heq), expj)))
+    case True{} False{}:
+      +ci = Core.chosen_at(request, i)
+      +cj = Core.chosen_at(request, j)
+      +hfreeI = Equal.sym(Bool, True{}, Core.ideal_is_free(request, i), hbi)
+      +ceqi = ideal_free_chosen_eq(request, i, hfreeI)
+      +expiIdeal = ideal_free_exports(request, i, hfreeI)
+      +congI = Equal.cong(Nat, Bool, x => Core.list_contains(exports_of_entry(Core.entry_at(request, i)), x), ci, Core.ideal_at(request, i), ceqi)
+      +expi = Equal.trans(Bool, Core.list_contains(exports_of_entry(Core.entry_at(request, i)), ci), Core.list_contains(exports_of_entry(Core.entry_at(request, i)), Core.ideal_at(request, i)), True{}, congI, expiIdeal)
+      +expTrueI = export_used_true_of_entry_contains_req(request, i, ci, hlti, expi)
+      +hblockJ = Equal.sym(Bool, False{}, Core.ideal_is_free(request, j), hbj)
+      +usedFalseJ = blocked_chosen_used_false(request, j, hready, hltj, hblockJ)
+      +expFalseJ = export_used_false_of_used_before(request, j, cj, usedFalseJ)
+      nat_eq_false_of_ne(ci, cj, heq => noFalseTrue(Equal.trans(Bool, False{}, Core.export_name_used(request, cj), True{}, Equal.sym(Bool, Core.export_name_used(request, cj), False{}, expFalseJ), Equal.trans(Bool, Core.export_name_used(request, cj), Core.export_name_used(request, ci), True{}, Equal.sym(Bool, Core.export_name_used(request, ci), Core.export_name_used(request, cj), Equal.cong(Nat, Bool, x => Core.export_name_used(request, x), ci, cj, heq)), expTrueI))))
+    case False{} True{}:
+      +ci = Core.chosen_at(request, i)
+      +cj = Core.chosen_at(request, j)
+      +hfreeJ = Equal.sym(Bool, True{}, Core.ideal_is_free(request, j), hbj)
+      +ceqj = ideal_free_chosen_eq(request, j, hfreeJ)
+      +expjIdeal = ideal_free_exports(request, j, hfreeJ)
+      +congJ = Equal.cong(Nat, Bool, x => Core.list_contains(exports_of_entry(Core.entry_at(request, j)), x), cj, Core.ideal_at(request, j), ceqj)
+      +expj = Equal.trans(Bool, Core.list_contains(exports_of_entry(Core.entry_at(request, j)), cj), Core.list_contains(exports_of_entry(Core.entry_at(request, j)), Core.ideal_at(request, j)), True{}, congJ, expjIdeal)
+      +expTrueJ = export_used_true_of_entry_contains_req(request, j, cj, hltj, expj)
+      +hblockI = Equal.sym(Bool, False{}, Core.ideal_is_free(request, i), hbi)
+      +usedFalseI = blocked_chosen_used_false(request, i, hready, hlti, hblockI)
+      +expFalseI = export_used_false_of_used_before(request, i, ci, usedFalseI)
+      nat_eq_false_of_ne(ci, cj, heq => noFalseTrue(Equal.trans(Bool, False{}, Core.export_name_used(request, ci), True{}, Equal.sym(Bool, Core.export_name_used(request, ci), False{}, expFalseI), Equal.trans(Bool, Core.export_name_used(request, ci), Core.export_name_used(request, cj), True{}, Equal.cong(Nat, Bool, x => Core.export_name_used(request, x), ci, cj, heq), expTrueJ))))
+    case False{} False{}:
+      +ci = Core.chosen_at(request, i)
+      +cj = Core.chosen_at(request, j)
+      +hblockI = Equal.sym(Bool, False{}, Core.ideal_is_free(request, i), hbi)
+      +hblockJ = Equal.sym(Bool, False{}, Core.ideal_is_free(request, j), hbj)
+      +usedFalseI = blocked_chosen_used_false(request, i, hready, hlti, hblockI)
+      +usedFalseJ = blocked_chosen_used_false(request, j, hready, hltj, hblockJ)
+      +beforeFalseJ = chosen_before_false_loop(request, j, cj, usedFalseJ)
+      +beforeTrueI = chosen_before_of_equal_at(request, i, j, ci, hij, {==}, Nat.is_lt(i, count_pred(j)), {==})
+      nat_eq_false_of_ne(ci, cj, heq => noFalseTrue(Equal.trans(Bool, False{}, Core.chosen_before_loop(request, j, cj), True{}, Equal.sym(Bool, Core.chosen_before_loop(request, j, cj), False{}, beforeFalseJ), Equal.trans(Bool, Core.chosen_before_loop(request, j, cj), Core.chosen_before_loop(request, j, ci), True{}, Equal.sym(Bool, Core.chosen_before_loop(request, j, ci), Core.chosen_before_loop(request, j, cj), Equal.cong(Nat, Bool, x => Core.chosen_before_loop(request, j, x), ci, cj, heq)), beforeTrueI))))
+
+# ---------- List count conservation and at-most-once counts ----------
+def lt_zero_list_cons(+x: Nat, +rest: +List<Nat>) -> {Nat.is_lt(0n, Core.list_length(x <> rest)) == True{} : Bool}:
+  +lc = list_length_cons(x, rest)
+  +cong = Equal.cong(Nat, Bool, y => Nat.is_lt(0n, y), Core.list_length(x <> rest), Nat.add(1n, Core.list_length(rest)), lc)
+  Equal.trans(Bool, Nat.is_lt(0n, Core.list_length(x <> rest)), Nat.is_lt(0n, Nat.add(1n, Core.list_length(rest))), True{}, cong, {==})
+
+def lt_succ_len_cons(+x: Nat, +rest: +List<Nat>, +q: Nat, +hq: {Nat.is_lt(q, Core.list_length(rest)) == True{} : Bool}) -> {Nat.is_lt(Nat.add(1n, q), Core.list_length(x <> rest)) == True{} : Bool}:
+  +lc = list_length_cons(x, rest)
+  +cong = Equal.cong(Nat, Bool, y => Nat.is_lt(Nat.add(1n, q), y), Core.list_length(x <> rest), Nat.add(1n, Core.list_length(rest)), lc)
+  Equal.trans(Bool, Nat.is_lt(Nat.add(1n, q), Core.list_length(x <> rest)), Nat.is_lt(Nat.add(1n, q), Nat.add(1n, Core.list_length(rest))), True{}, cong, hq)
+
+def count_zero_shift_no_match(+x: Nat, +rest: +List<Nat>, +tok: Nat, hno: @q:Nat -> {Nat.is_lt(q, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, q) == tok : Nat} -> Empty, q: Nat, hltq: {Nat.is_lt(q, Core.list_length(rest)) == True{} : Bool}, heqrest: {Core.name_at(rest, q) == tok : Nat}) -> Empty:
+  +q2 = q
+  hno(Nat.add(1n, q2), lt_succ_len_cons(x, rest, q2, hltq), heqrest)
+
+def count_zero_no_match_go(+xs: +List<Nat>, +tok: Nat, hno: @q:Nat -> {Nat.is_lt(q, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, q) == tok : Nat} -> Empty, +b: Bool, +hb: {b == Nat.is_eq(Core.name_at(xs, 0n), tok) : Bool}) -> {Core.list_count(xs, tok) == 0n : Nat}:
+  match xs b:
+    case Nil{} _:
+      {==}
+    case (+x) <> (+rest) True{}:
+      +htrueExpr = Equal.sym(Bool, True{}, Nat.is_eq(Core.name_at(x <> rest, 0n), tok), hb)
+      +xeq = nat_eq_true_eq(x, tok, htrueExpr)
+      Empty.absurd({Core.list_count(x <> rest, tok) == 0n : Nat}, hno(0n, lt_zero_list_cons(x, rest), xeq))
+    case (+x) <> (+rest) False{}:
+      +hfalseExpr = Equal.sym(Bool, False{}, Nat.is_eq(Core.name_at(x <> rest, 0n), tok), hb)
+      hnoRest = count_zero_shift_no_match(x, rest, tok, hno)
+      +ih = count_zero_no_match_go(rest, tok, hnoRest, Nat.is_eq(Core.name_at(rest, 0n), tok), {==})
+      +lc = list_count_cons(x, rest, tok)
+      +cong = Equal.cong(Bool, Nat, cond => Nat.add(Core.add_if(cond, 0n), Core.list_count(rest, tok)), Nat.is_eq(x, tok), False{}, hfalseExpr)
+      +hAfter = Equal.trans(Nat, Nat.add(Core.add_if(Nat.is_eq(x, tok), 0n), Core.list_count(rest, tok)), Nat.add(Core.add_if(False{}, 0n), Core.list_count(rest, tok)), 0n, cong, ih)
+      Equal.trans(Nat, Core.list_count(x <> rest, tok), Nat.add(Core.add_if(Nat.is_eq(x, tok), 0n), Core.list_count(rest, tok)), 0n, lc, hAfter)
+
+def count_zero_of_no_match(+xs: +List<Nat>, +tok: Nat, hno: @q:Nat -> {Nat.is_lt(q, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, q) == tok : Nat} -> Empty) -> {Core.list_count(xs, tok) == 0n : Nat}:
+  count_zero_no_match_go(xs, tok, hno, Nat.is_eq(Core.name_at(xs, 0n), tok), {==})
+
+def lt_zero_succ(+q: Nat) -> {Nat.is_lt(0n, Nat.add(1n, q)) == True{} : Bool}:
+  {==}
+
+def dup_tail_no_match(+x: Nat, +rest: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, j) == tok : Nat} -> Empty, xeq: {x == tok : Nat}, q: Nat, hltq: {Nat.is_lt(q, Core.list_length(rest)) == True{} : Bool}, heqrest: {Core.name_at(rest, q) == tok : Nat}) -> Empty:
+  +q2 = q
+  hdup(0n, lt_zero_list_cons(x, rest), xeq, Nat.add(1n, q2), lt_zero_succ(q2), lt_succ_len_cons(x, rest, q2, hltq), heqrest)
+
+def dup_shift_i(+x: Nat, +rest: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, j) == tok : Nat} -> Empty, i: Nat, hlti: {Nat.is_lt(i, Core.list_length(rest)) == True{} : Bool}, hi: {Core.name_at(rest, i) == tok : Nat}, j: Nat, hltij: {Nat.is_lt(i, j) == True{} : Bool}, hltj: {Nat.is_lt(j, Core.list_length(rest)) == True{} : Bool}, hj: {Core.name_at(rest, j) == tok : Nat}) -> Empty:
+  +i2 = i
+  +j2 = j
+  hdup(Nat.add(1n, i2), lt_succ_len_cons(x, rest, i2, hlti), hi, Nat.add(1n, j2), hltij, lt_succ_len_cons(x, rest, j2, hltj), hj)
+
+def list_count_lt_two_go(+xs: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, j) == tok : Nat} -> Empty, +b: Bool, +hb: {b == Nat.is_eq(Core.name_at(xs, 0n), tok) : Bool}) -> {Nat.is_lt(Core.list_count(xs, tok), 2n) == True{} : Bool}:
+  match xs b:
+    case Nil{} _:
+      {==}
+    case (+x) <> (+rest) True{}:
+      +htrueExpr = Equal.sym(Bool, True{}, Nat.is_eq(Core.name_at(x <> rest, 0n), tok), hb)
+      +xeq = nat_eq_true_eq(x, tok, htrueExpr)
+      hno = dup_tail_no_match(x, rest, tok, hdup, xeq)
+      +hrest0 = count_zero_of_no_match(rest, tok, hno)
+      +lc = list_count_cons(x, rest, tok)
+      +refl = nat_eq_refl(x)
+      +congEq = Equal.cong(Nat, Bool, y => Nat.is_eq(x, y), x, tok, xeq)
+      +condTrue = Equal.trans(Bool, Nat.is_eq(x, tok), Nat.is_eq(x, x), True{}, Equal.sym(Bool, Nat.is_eq(x, x), Nat.is_eq(x, tok), congEq), refl)
+      +ccond = Equal.cong(Bool, Nat, cond => Nat.add(Core.add_if(cond, 0n), Core.list_count(rest, tok)), Nat.is_eq(x, tok), True{}, condTrue)
+      +crest = Equal.cong(Nat, Nat, n => Nat.add(Core.add_if(True{}, 0n), n), Core.list_count(rest, tok), 0n, hrest0)
+      +t1 = Equal.trans(Nat, Core.list_count(x <> rest, tok), Nat.add(Core.add_if(Nat.is_eq(x, tok), 0n), Core.list_count(rest, tok)), Nat.add(Core.add_if(True{}, 0n), Core.list_count(rest, tok)), lc, ccond)
+      +hcount1 = Equal.trans(Nat, Core.list_count(x <> rest, tok), Nat.add(Core.add_if(True{}, 0n), Core.list_count(rest, tok)), 1n, t1, crest)
+      +hltEq = Equal.cong(Nat, Bool, n => Nat.is_lt(n, 2n), Core.list_count(x <> rest, tok), 1n, hcount1)
+      Equal.trans(Bool, Nat.is_lt(Core.list_count(x <> rest, tok), 2n), Nat.is_lt(1n, 2n), True{}, hltEq, {==})
+    case (+x) <> (+rest) False{}:
+      +hfalseExpr = Equal.sym(Bool, False{}, Nat.is_eq(Core.name_at(x <> rest, 0n), tok), hb)
+      hdupRest = dup_shift_i(x, rest, tok, hdup)
+      +ih = list_count_lt_two_go(rest, tok, hdupRest, Nat.is_eq(Core.name_at(rest, 0n), tok), {==})
+      +lc = list_count_cons(x, rest, tok)
+      +cong = Equal.cong(Bool, Nat, cond => Nat.add(Core.add_if(cond, 0n), Core.list_count(rest, tok)), Nat.is_eq(x, tok), False{}, hfalseExpr)
+      +hcountEq = Equal.trans(Nat, Core.list_count(x <> rest, tok), Nat.add(Core.add_if(Nat.is_eq(x, tok), 0n), Core.list_count(rest, tok)), Core.list_count(rest, tok), lc, Equal.trans(Nat, Nat.add(Core.add_if(Nat.is_eq(x, tok), 0n), Core.list_count(rest, tok)), Nat.add(Core.add_if(False{}, 0n), Core.list_count(rest, tok)), Core.list_count(rest, tok), cong, {==}))
+      +hltEq = Equal.cong(Nat, Bool, n => Nat.is_lt(n, 2n), Core.list_count(x <> rest, tok), Core.list_count(rest, tok), hcountEq)
+      Equal.trans(Bool, Nat.is_lt(Core.list_count(x <> rest, tok), 2n), Nat.is_lt(Core.list_count(rest, tok), 2n), True{}, hltEq, ih)
+
+def list_count_lt_two_of_no_later_dup(+xs: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, j) == tok : Nat} -> Empty) -> {Nat.is_lt(Core.list_count(xs, tok), 2n) == True{} : Bool}:
+  list_count_lt_two_go(xs, tok, hdup, Nat.is_eq(Core.name_at(xs, 0n), tok), {==})
+
+# ---------- At-most-once assignment ----------
+
+def assign_names_length(+request: Core.AssignNamesRequest) -> {Core.list_length(Core.assign_names(request)) == Core.entry_count(request) : Nat}:
+  match request:
+    case Core.AssignNamesRequest{+entries, +globals, +default_token}:
+      +u0 = Core.collect_exports_loop(entries, Nil{})
+      assign_loop_len(entries, globals, default_token, u0, Nil{})
+
+def bound_for_assign(+request: Core.AssignNamesRequest, +idx: Nat, +h: {Nat.is_lt(idx, Core.list_length(Core.assign_names(request))) == True{} : Bool}) -> {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}:
+  +le = assign_names_length(request)
+  +cong = Equal.cong(Nat, Bool, n => Nat.is_lt(idx, n), Core.list_length(Core.assign_names(request)), Core.entry_count(request), le)
+  Equal.trans(Bool, Nat.is_lt(idx, Core.entry_count(request)), Nat.is_lt(idx, Core.list_length(Core.assign_names(request))), True{}, Equal.sym(Bool, Nat.is_lt(idx, Core.list_length(Core.assign_names(request))), Nat.is_lt(idx, Core.entry_count(request)), cong), h)
+
+def assign_names_dup_no_match(+request: Core.AssignNamesRequest, +tok: Nat, +hready: {Core.names_ready(request) == True{} : Bool}, +hxu: {Core.exports_unique(request) == True{} : Bool}, i: Nat, hli: {Nat.is_lt(i, Core.list_length(Core.assign_names(request))) == True{} : Bool}, hiTok: {Core.name_at(Core.assign_names(request), i) == tok : Nat}, j: Nat, hij: {Nat.is_lt(i, j) == True{} : Bool}, hlj: {Nat.is_lt(j, Core.list_length(Core.assign_names(request))) == True{} : Bool}, hjTok: {Core.name_at(Core.assign_names(request), j) == tok : Nat}) -> Empty:
+  +i2 = i
+  +j2 = j
+  +hiEntry = bound_for_assign(request, i2, hli)
+  +hjEntry = bound_for_assign(request, j2, hlj)
+  +hdist = chosen_pair_distinct(request, i2, j2, Core.ideal_is_free(request, i2), Core.ideal_is_free(request, j2), {==}, {==}, hready, hiEntry, hjEntry, hij, hxu)
+  +heq = Equal.trans(Nat, Core.chosen_at(request, i2), tok, Core.chosen_at(request, j2), hiTok, Equal.sym(Nat, Core.chosen_at(request, j2), tok, hjTok))
+  +cong = Equal.cong(Nat, Bool, y => Nat.is_eq(Core.chosen_at(request, i2), y), Core.chosen_at(request, i2), Core.chosen_at(request, j2), heq)
+  +refl = nat_eq_refl(Core.chosen_at(request, i2))
+  +trueProof = Equal.trans(Bool, Nat.is_eq(Core.chosen_at(request, i2), Core.chosen_at(request, j2)), Nat.is_eq(Core.chosen_at(request, i2), Core.chosen_at(request, i2)), True{}, Equal.sym(Bool, Nat.is_eq(Core.chosen_at(request, i2), Core.chosen_at(request, i2)), Nat.is_eq(Core.chosen_at(request, i2), Core.chosen_at(request, j2)), cong), refl)
+  falseEqTrueElim(Nat.is_eq(Core.chosen_at(request, i2), Core.chosen_at(request, j2)), hdist, trueProof)
