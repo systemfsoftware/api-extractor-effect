@@ -284,6 +284,13 @@ describe('extractOutputs on import meaning', (it) => {
       _tag: 'MissingExport',
       typeName: 'B',
       declaration: 'C',
+      missing: expect.arrayContaining([
+        expect.objectContaining({
+          typeName: 'B',
+          sourceFile: 'lib.d.ts',
+          declarationFile: 'index.d.ts',
+        }),
+      ]),
     })
   })
 
