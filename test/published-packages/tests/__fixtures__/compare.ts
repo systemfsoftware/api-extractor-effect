@@ -1,15 +1,28 @@
 import { Effect, Schema } from 'effect'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { docModelDifferencePartsOf, metadataDifferencePartsOf } from './doc-model.js'
 import type { DifferenceSide } from './differences.js'
 import { decodeMessages, type MessageEntry, messageDifferencePartsOf } from './messages.js'
-import { OUTPUT_FILES, preparedPackageDirectory, type OutputName, type ToolName } from './prepared.js'
+import { namespaceMatchedDifferencesOf } from './namespace-compare.js'
+import {
+  namespaceMetadataPathOf,
+  namespaceReportPathOf,
+  OUTPUT_FILES,
+  preparedPackageDirectory,
+  type OutputName,
+  type ToolName,
+} from './prepared.js'
 import { PublishedPackagesError } from './published-packages-error.schema.js'
 import { reportDifferencePartsOf } from './report.js'
 import { rollupDifferencePartsOf } from './rollup.js'
 
 const JsonText = Schema.fromJsonString(Schema.Json, { space: 2 })
+const NamespaceMetadataJson = Schema.fromJsonString(
+  Schema.Struct({
+    aliases: Schema.Array(Schema.Struct({ alias: Schema.String, name: Schema.String })),
+  }),
+)
 const PLACEHOLDER_PACKAGE = '@tool/package'
 const PLACEHOLDER_VERSION = '0.0.0'
 
@@ -128,13 +141,43 @@ const readNextReportFor = (packageName: string): Effect.Effect<string, Published
       new PublishedPackagesError({ packageName, tool: 'next', step: 'reading next report', cause }),
   })
 
+const readNamespaceReportFor = (packageName: string): Effect.Effect<string, PublishedPackagesError> =>
+  Effect.try({
+    try: () => readFileSync(namespaceReportPathOf(packageName), 'utf8'),
+    catch: (cause) =>
+      new PublishedPackagesError({ packageName, tool: 'microsoft', step: 'reading namespaced report', cause }),
+  })
+
+const readNamespaceMetadataFor = (
+  packageName: string,
+): Effect.Effect<{ readonly aliases: ReadonlyArray<{ readonly alias: string; readonly name: string }> }, PublishedPackagesError> =>
+  Effect.gen(function* () {
+    const text = yield* Effect.try({
+      try: () => readFileSync(namespaceMetadataPathOf(packageName), 'utf8'),
+      catch: (cause) =>
+        new PublishedPackagesError({ packageName, tool: 'microsoft', step: 'reading namespaced metadata', cause }),
+    })
+    return yield* Schema.decodeEffect(NamespaceMetadataJson)(text).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({ packageName, tool: 'microsoft', step: 'decoding namespaced metadata', cause }),
+      ),
+    )
+  })
+
 export const nextReportDifferencesOf = (request: {
   readonly packageName: string
 }): Effect.Effect<ReadonlyArray<DifferenceSide>, PublishedPackagesError> =>
   Effect.gen(function* () {
     const next = yield* readNextReportFor(request.packageName)
     const microsoft = yield* readTextFor(request.packageName, 'microsoft', OUTPUT_FILES.report)
-    return reportDifferencePartsOf({ ours: next, microsoft })
+    const differences = reportDifferencePartsOf({ ours: next, microsoft })
+    if (!existsSync(namespaceMetadataPathOf(request.packageName))) return differences
+    const [metadata, namespaceReport] = yield* Effect.all([
+      readNamespaceMetadataFor(request.packageName),
+      readNamespaceReportFor(request.packageName),
+    ])
+    return namespaceMatchedDifferencesOf({ differences, oursReport: next, namespaceReport, metadata })
   })
 
 const rollupOutputs = new Set<OutputName>(['untrimmed', 'alpha', 'beta', 'public'])
