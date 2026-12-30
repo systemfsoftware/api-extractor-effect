@@ -1,7 +1,7 @@
-import { Widget_2 } from './shared.js';
+import { Widget_3 } from './shared.js';
 
 declare global {
     interface Window {
-        widget: Widget_2;
+        widget: Widget_3;
     }
 }

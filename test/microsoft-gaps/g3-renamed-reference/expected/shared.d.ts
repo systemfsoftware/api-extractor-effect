@@ -1,13 +1,13 @@
 /** @public */
-declare interface Widget {
+declare interface Widget_2 {
     first: string;
 }
 
-export { Widget };
+export { Widget_2 };
 
 /** @public */
-declare interface Widget_2 {
+declare interface Widget_3 {
     second: string;
 }
 
-export { Widget_2 };
+export { Widget_3 };

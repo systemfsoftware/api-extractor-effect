@@ -6,10 +6,11 @@
 ```ts
 
 // @public (undocumented)
-export interface Widget {
+interface Widget_2 {
     // (undocumented)
     first: string;
 }
+export { Widget_2 as Widget }
 
 ```
 
@@ -17,16 +18,16 @@ export interface Widget {
 ```ts
 
 // @public (undocumented)
-interface Widget_2 {
+interface Widget_3 {
     // (undocumented)
     second: string;
 }
-export { Widget_2 as Widget }
+export { Widget_3 as Widget }
 
 // @public (undocumented)
 declare global {
     interface Window {
-        widget: Widget_2;
+        widget: Widget_3;
     }
 }
 
