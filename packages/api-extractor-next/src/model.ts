@@ -99,16 +99,16 @@ export type ApiModel = {
 }
 
 export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
-export type RawRefPiece = { readonly kind: 'ref'; readonly targetId: string; readonly originalName: string }
+export type RawRefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string }
 export type RawNamespaceExportPiece = {
   readonly kind: 'namespaceExport'
-  readonly targetId: string
+  readonly entityId: string
   readonly originalName: string
   readonly exportedName: string
 }
 export type RawImportTypePiece = {
   readonly kind: 'importType'
-  readonly targetId: string
+  readonly entityId: string
   readonly nestedQualifier: string
   readonly typeArguments: ReadonlyArray<ReadonlyArray<RawPiece>>
 }
