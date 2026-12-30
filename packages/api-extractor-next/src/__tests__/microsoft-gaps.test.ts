@@ -596,6 +596,7 @@ const caseFailuresOf = (gapCase: GapCase, outcome: Outcome) =>
     return failures
   })
 
+const CONSUMER_VARIANTS: ReadonlyArray<RollupVariant> = ['untrimmed', 'alpha', 'beta', 'public']
 const consumerTsconfig = `{
   "compilerOptions": {
     "target": "ES2022",
@@ -605,7 +606,7 @@ const consumerTsconfig = `{
     "skipLibCheck": false,
     "noEmit": true
   },
-  "include": ["consumer.ts"]
+  "include": [${CONSUMER_VARIANTS.map((variant) => `"${variant}/consumer.ts"`).join(', ')}]
 }
 `
 const consumerSource = `import { Widget } from './a.js'
@@ -646,28 +647,26 @@ const consumerFailuresOf = (
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const failures: Array<string> = []
-    for (const variant of ['untrimmed', 'alpha', 'beta', 'public'] as const) {
-      const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: `microsoft-gap-consumer-${variant}-` })
-      yield* writeProjectFile(
-        fileSystem, path, folder, 'package.json', '{"name":"consumer","type":"module"}\n',
-      )
-      yield* writeProjectFile(fileSystem, path, folder, 'tsconfig.json', consumerTsconfig)
-      yield* writeProjectFile(fileSystem, path, folder, 'consumer.ts', source)
-      for (const [name, text] of extraFiles) yield* writeProjectFile(fileSystem, path, folder, name, text)
+    const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'microsoft-gap-consumer-' })
+    yield* writeProjectFile(fileSystem, path, folder, 'package.json', '{"name":"consumer","type":"module"}\n')
+    yield* writeProjectFile(fileSystem, path, folder, 'tsconfig.json', consumerTsconfig)
+    for (const variant of CONSUMER_VARIANTS) {
+      const variantFolder = path.join(folder, variant)
+      yield* writeProjectFile(fileSystem, path, variantFolder, 'consumer.ts', source)
+      for (const [name, text] of extraFiles) {
+        yield* writeProjectFile(fileSystem, path, variantFolder, name, text)
+      }
       if (result.rollupFiles === undefined) {
-        yield* writeProjectFile(fileSystem, path, folder, 'index.d.ts', result.rollups[variant])
+        yield* writeProjectFile(fileSystem, path, variantFolder, 'index.d.ts', result.rollups[variant])
       } else {
         const files = result.rollupFiles[variant]
-        yield* writeProjectFile(fileSystem, path, folder, files.shared.fileName, files.shared.text)
+        yield* writeProjectFile(fileSystem, path, variantFolder, files.shared.fileName, files.shared.text)
         for (const entry of files.entries) {
-          yield* writeProjectFile(fileSystem, path, folder, entry.fileName, entry.text)
+          yield* writeProjectFile(fileSystem, path, variantFolder, entry.fileName, entry.text)
         }
       }
-      const failuresForVariant = yield* rollupDiagnosticsOf(folder)
-      if (failuresForVariant.length > 0) failures.push(`${variant}: ${failuresForVariant.join('; ')}`)
     }
-    return failures
+    return yield* rollupDiagnosticsOf(folder)
   })
 
 const gapCaseOf = (name: string): Effect.Effect<GapCase> => {
@@ -701,15 +700,57 @@ const runCase = (gapCase: GapCase) =>
     return yield* caseFailuresOf(gapCase, outcome)
   })
 
+type ConsumerCase = {
+  readonly name: string
+  readonly consumer: string
+  readonly extraFiles?: ReadonlyArray<readonly [string, string]>
+}
+
+const CONSUMER_CASES: ReadonlyArray<ConsumerCase> = [
+  {
+    name: 'g2-same-name-different-types',
+    consumer: `import type { Options as A } from './index.js'
+import type { Options as B } from './b.js'
+export const a: A = { a: 1 }
+export const b: B = { b: 1 }
+`,
+  },
+  {
+    name: 'g2-nested-external-star',
+    consumer: `import type { Ext, I } from './index.js'
+import type { B } from './b.js'
+export const ext: Ext = { e: 1 }
+export const i: I = { i: 1 }
+export const b: B = { b: 1 }
+// @ts-expect-error
+import type { Ext as No } from './b.js'
+`,
+    extraFiles: [
+      ['node_modules/foo/package.json', '{"name":"foo","version":"1.0.0","types":"./index.d.ts"}\n'],
+      ['node_modules/foo/index.d.ts', "export declare class Foo { private x: 1 }\nexport interface Ext { e: 1 }\n"],
+    ],
+  },
+  {
+    name: 'g2-js-target-entry',
+    consumer: `import type { A } from './index.js'
+import type { B } from './b.js'
+export const a: A = { a: 1 }
+export const b: B = { b: 1 }
+`,
+  },
+  {
+    name: 'g2-anonymous-default-function',
+    consumer: `import f from './index.js'
+export const a: string = f('')
+export const b: number = f(1)
+`,
+  },
+]
+
 describe('Microsoft API Extractor gap cases', (it) => {
   it(
-    'Should_MatchExpectedOutputsOrListOpenGaps_When_ExtractingEveryGapCase',
+    'Should_ListEveryOpenGapInACaseAndCountIt_When_CheckingOpenGaps',
     function* ({ expect }) {
-      const failures = yield* Effect.forEach(GAP_CASES, runCase, { concurrency: 1 }).pipe(
-        Effect.map((perCase) => perCase.flat()),
-        Effect.scoped,
-        Effect.provide(NodeServices.layer),
-      )
       const expectedOpenCount = OPEN_GAPS.size
       const openSeen = GAP_CASES.flatMap((gapCase) =>
         gapCase.expectedFiles
@@ -717,15 +758,27 @@ describe('Microsoft API Extractor gap cases', (it) => {
           .filter((key) => OPEN_GAPS.has(key)),
       )
       const staleOpen = Array.from(OPEN_GAPS.keys()).filter((key) => !openSeen.includes(key))
-      yield* expect({ failures, openCount: openSeen.length, expectedOpenCount, staleOpen }).toEqual({
-        failures: [],
+      yield* expect({ openCount: openSeen.length, expectedOpenCount, staleOpen }).toEqual({
         openCount: expectedOpenCount,
         expectedOpenCount,
         staleOpen: [],
       })
     },
-    60_000,
   )
+
+  for (const gapCase of GAP_CASES) {
+    it(
+      `Should_MatchExpectedOutputsOrListOpenGaps_When_Extracting_${gapCase.name}`,
+      function* ({ expect }) {
+        const failures = yield* runCase(gapCase).pipe(
+          Effect.scoped,
+          Effect.provide(NodeServices.layer),
+        )
+        yield* expect(failures).toEqual([])
+      },
+      60_000,
+    )
+  }
 
   it(
     'Should_TypecheckSharedClassConsumer_When_TwoEntriesShareOneClass',
@@ -759,66 +812,18 @@ describe('Microsoft API Extractor gap cases', (it) => {
     60_000,
   )
 
-  it(
-    'Should_TypecheckConsumers_When_EntriesUseNamesStarsAndDefaultOverloads',
-    function* ({ expect }) {
-      const cases: ReadonlyArray<{
-        readonly name: string
-        readonly consumer: string
-        readonly extraFiles?: ReadonlyArray<readonly [string, string]>
-      }> = [
-        {
-          name: 'g2-same-name-different-types',
-          consumer: `import type { Options as A } from './index.js'
-import type { Options as B } from './b.js'
-export const a: A = { a: 1 }
-export const b: B = { b: 1 }
-`,
-        },
-        {
-          name: 'g2-nested-external-star',
-          consumer: `import type { Ext, I } from './index.js'
-import type { B } from './b.js'
-export const ext: Ext = { e: 1 }
-export const i: I = { i: 1 }
-export const b: B = { b: 1 }
-// @ts-expect-error
-import type { Ext as No } from './b.js'
-`,
-          extraFiles: [
-            ['node_modules/foo/package.json', '{"name":"foo","version":"1.0.0","types":"./index.d.ts"}\n'],
-            ['node_modules/foo/index.d.ts', "export declare class Foo { private x: 1 }\nexport interface Ext { e: 1 }\n"],
-          ],
-        },
-        {
-          name: 'g2-js-target-entry',
-          consumer: `import type { A } from './index.js'
-import type { B } from './b.js'
-export const a: A = { a: 1 }
-export const b: B = { b: 1 }
-`,
-        },
-        {
-          name: 'g2-anonymous-default-function',
-          consumer: `import f from './index.js'
-export const a: string = f('')
-export const b: number = f(1)
-`,
-        },
-      ]
-      const failures = yield* Effect.forEach(cases, (item) =>
-        Effect.gen(function* () {
-          const gapCase = yield* gapCaseOf(item.name)
+  for (const consumerCase of CONSUMER_CASES) {
+    it(
+      `Should_TypecheckConsumer_When_Extracting_${consumerCase.name}`,
+      function* ({ expect }) {
+        const failures = yield* Effect.gen(function* () {
+          const gapCase = yield* gapCaseOf(consumerCase.name)
           const result = yield* extractGapCaseOf(gapCase)
-          const diagnostics = yield* consumerFailuresOf(result, item.consumer, item.extraFiles)
-          return diagnostics.map((diagnostic) => `${item.name}: ${diagnostic}`)
-        }), { concurrency: 1 }).pipe(
-        Effect.map((perCase) => perCase.flat()),
-        Effect.scoped,
-        Effect.provide(NodeServices.layer),
-      )
-      yield* expect(failures).toEqual([])
-    },
-    60_000,
-  )
+          return yield* consumerFailuresOf(result, consumerCase.consumer, consumerCase.extraFiles)
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+        yield* expect(failures).toEqual([])
+      },
+      60_000,
+    )
+  }
 })
