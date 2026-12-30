@@ -849,6 +849,7 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "import * as Option_2 from 'effect/Option';", digest: "8f8e9d614dd0", cause: "unused-import-listed" },
   { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
   { package: "@systemfsoftware/stryker-js-plugin-runtime", output: "report", piece: "order", digest: "22e024f1a12c", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "local:Ignorer_2", digest: "02b0925c2270", cause: "namespace-member-synthetic-name" },
 ]
 
 export const comparisonMismatchesOf = (request: {
