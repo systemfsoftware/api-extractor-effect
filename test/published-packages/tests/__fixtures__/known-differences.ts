@@ -11,6 +11,7 @@ import type { OutputName } from './prepared.js'
 export type KnownCause =
   | 'better-than-microsoft'
   | 'bundler-suffix-kept'
+  | 'chunk-namespace-members'
   | 'default-export-order'
   | 'effect-exemption'
   | 'forgotten-export'
@@ -19,10 +20,13 @@ export type KnownCause =
   | 'keyword-member-dropped'
   | 'library-diagnostic'
   | 'name-clash-not-renamed'
+  | 'needless-rename'
   | 'reference-missing'
   | 'reference-unknown'
   | 'release-tag-message'
+  | 'self-referencing-namespace-member'
   | 'star-export-lost'
+  | 'unused-import-listed'
 
 export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; readonly example: string }> = {
   'better-than-microsoft': {
@@ -35,6 +39,11 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
     sentence:
       'Microsoft drops the bundler $1 suffix when the name is free, while our report and rollup keep it.',
     example: 'Effect$1.Effect in ours versus Effect.Effect in Microsoft.',
+  },
+  'chunk-namespace-members': {
+    sentence:
+      'Microsoft imports a namespace from an internal hashed chunk and prints only its re-export line, while our report expands the namespace\'s exported members.',
+    example: 'GitDiff prints four members in ours and only export { GitDiff } in Microsoft.',
   },
   'default-export-order': {
     sentence: 'Our report sorts the default export before named exports, while Microsoft sorts by local name.',
@@ -75,6 +84,11 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
       'When an imported or bundled name clashes with another name, Microsoft renames it with a numeric suffix while our report, rollup and doc model keep the original.',
     example: 'Node as Node_2 or namespace Plugin_2 in Microsoft versus Node or Plugin in ours.',
   },
+  'needless-rename': {
+    sentence:
+      'Microsoft renames a declaration with a numeric suffix to avoid a global name even when no printed declaration uses that global, and the renames propagate to interfaces that mention it, while our report keeps the source name.',
+    example: 'Function_2, Node_2, PropertyKey_2 and PropertyDefinition_2 in stryker-ignorer-interface, and NoInfer_2 in effect-gherkin-spec.',
+  },
   'reference-missing': {
     sentence:
       'Our doc model omits the canonicalReference token Microsoft emits, including local non-exported !~Name references and separate reference tokens.',
@@ -90,10 +104,20 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
       'Our tool reports 1 to 8 too many release-tag or undocumented messages in seven packages.',
     example: '_default in oxlint plugins and git_diff_schema_d_exports in stryker-js get extra messages.',
   },
+  'self-referencing-namespace-member': {
+    sentence:
+      'Microsoft prints a namespace member under the namespace\'s own name, so its re-export line refers to itself, while our report writes the member\'s local name with a _2 suffix.',
+    example: 'export { Workflow } inside namespace Workflow in Microsoft versus Workflow_2 as Workflow in ours.',
+  },
   'star-export-lost': {
     sentence:
       'Our declaration reader does not follow the star and namespace export forms used by stryker-ignorer-interface and stryker-framework-interface, so the exports, references, messages and export * line are missing in ours.',
     example: 'stryker-ignorer-interface loses 263 exports in every output and stryker-framework-interface loses export type * from in its report.',
+  },
+  'unused-import-listed': {
+    sentence:
+      'Microsoft prints import lines for declarations the report never prints, while our report prints an import only when a printed declaration mentions it.',
+    example: 'YieldableError and Schema are imported for an unprinted X_base declaration in Microsoft and absent from ours.',
   },
 }
 
@@ -507,8 +531,12 @@ const replacementLineFor = (request: {
 
 const isWildcardDifference = (entry: KnownDifference): entry is KnownWildcardDifference => entry.piece === '*'
 
-const knownFor = (packageName: string, output: OutputName): ReadonlyArray<KnownDifference> =>
-  KNOWN_DIFFERENCES.filter((entry) => entry.package === packageName && entry.output === output)
+const knownFor = (
+  known: ReadonlyArray<KnownDifference>,
+  packageName: string,
+  output: OutputName,
+): ReadonlyArray<KnownDifference> =>
+  known.filter((entry) => entry.package === packageName && entry.output === output)
 
 const mismatchesForPieces = (
   request: { readonly packageName: string; readonly output: OutputName },
@@ -572,16 +600,82 @@ const mismatchesForRemaining = (
     ]
   })
 
-export const comparisonMismatchesOf = (request: {
-  readonly packageName: string
-  readonly output: OutputName
-  readonly differences: ReadonlyArray<DifferenceSide>
-}): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
+const comparisonMismatchesAgainst = (
+  request: {
+    readonly packageName: string
+    readonly output: OutputName
+    readonly differences: ReadonlyArray<DifferenceSide>
+  },
+  knownDifferences: ReadonlyArray<KnownDifference>,
+): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
   Effect.gen(function* () {
-    const known = knownFor(request.packageName, request.output)
+    const known = knownFor(knownDifferences, request.packageName, request.output)
     const pieceEntries = known.filter((entry): entry is KnownPieceDifference => !isWildcardDifference(entry))
     const wildcard = known.find(isWildcardDifference)
     const pieceResult = yield* mismatchesForPieces(request, request.differences, pieceEntries)
     const remainingLines = yield* mismatchesForRemaining(request, pieceResult.remaining, wildcard)
     return [...pieceResult.lines, ...remainingLines]
   })
+
+const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
+  { package: "@systemfsoftware/alchemy-stack-layer", output: "report", piece: "import * as Schema from 'effect/Schema';", digest: "beb8b5050351", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/alchemy-stack-layer", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/differential-spec", output: "report", piece: "import { Schema } from 'effect';", digest: "59913032c197", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/differential-spec", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/effect-atom", output: "report", piece: "Atom", digest: "a658de85cc0c", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "import { Schema } from 'effect';", digest: "59913032c197", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "pairwiseFor", digest: "3bb881a7bcb2", cause: "needless-rename" },
+  { package: "@systemfsoftware/effect-machine", output: "report", piece: "Machine", digest: "e9214b56a45e", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/effect-machine", output: "report", piece: "Workflow", digest: "6db3cbe06923", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/effect-spec-runtime", output: "report", piece: "SpanRecorder", digest: "4b926d290730", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/storybook-gherkin", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "AccessorProperty$1", digest: "49e30bb6e931", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "AssignmentTargetPropertyProperty", digest: "4ba3af4a2557", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "BindingProperty$1", digest: "a1a51d270140", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "Function", digest: "6296a1e4701a", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "Ignorer", digest: "1340e37888e9", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "MethodDefinition$1", digest: "43b5daf72804", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "Node", digest: "0a2c16501bbf", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "ObjectMethodProperty", digest: "6cf8b102e0f1", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "ObjectProperty$1", digest: "62b398e9e625", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "PropertyDefinition", digest: "dfdd356c8925", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "PropertyDefinition$1", digest: "cb0511e43519", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "PropertyKey", digest: "ce9e3cce10fb", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "TSMethodSignature$1", digest: "55c9d8745994", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "TSPropertySignature$1", digest: "1dc963a55723", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "WalkVisitors", digest: "9d26c553f460", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "Walker", digest: "ef3ae8090ac0", cause: "needless-rename" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { at as ImportClosure } from './lifecycle-CDoeuWwm.mjs';", digest: "fab06224c1d0", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { dt as GitDiff } from './lifecycle-CDoeuWwm.mjs';", digest: "cb39b0ef4a96", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { ft as GitDiffSchema } from './lifecycle-CDoeuWwm.mjs';", digest: "32e131b9a8be", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { st as SourceParser } from './lifecycle-CDoeuWwm.mjs';", digest: "0fc0ca825f64", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiff", digest: "574d6492d27a", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiffSchema", digest: "211ef986d912", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "ImportClosure", digest: "8941c213ca4d", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "SourceParser", digest: "65dbe23d7c60", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "OutputMode", digest: "3d8a756756c6", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "RunEvent", digest: "a3df770acc86", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "StockCatalog", digest: "bacfd7b53993", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-instrumenter", output: "report", piece: "ErrorText", digest: "e59d808292e5", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-instrumenter", output: "report", piece: "Mutator", digest: "20c0b0d81e37", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "Checker", digest: "6c33f66bb642", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "Evaluator", digest: "6a1e6c37093b", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "Mutant", digest: "952482cc2c20", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "TestRunner", digest: "acf5bd9b0e03", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "TypeQuery", digest: "ae7e333b6cbf", cause: "self-referencing-namespace-member" },
+]
+
+export const comparisonMismatchesOf = (request: {
+  readonly packageName: string
+  readonly output: OutputName
+  readonly differences: ReadonlyArray<DifferenceSide>
+}): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
+  comparisonMismatchesAgainst(request, KNOWN_DIFFERENCES)
+
+export const nextComparisonMismatchesOf = (request: {
+  readonly packageName: string
+  readonly output: OutputName
+  readonly differences: ReadonlyArray<DifferenceSide>
+}): Effect.Effect<ReadonlyArray<string>, never, Digest.Digest> =>
+  comparisonMismatchesAgainst(request, NEXT_KNOWN_DIFFERENCES)

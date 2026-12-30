@@ -4,7 +4,14 @@ packages:
   - test/*
 
 allowBuilds:
+  esbuild: false
   protobufjs: false
+
+hoistPattern:
+  - '*'
+  - '!react'
+  - '!react-dom'
+  - '!scheduler'
 
 catalog:
   "@effect/platform-node": 4.2.1

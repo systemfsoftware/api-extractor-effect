@@ -1,0 +1,53 @@
+import type { ImportInfo } from './model.js'
+
+export type MutableImportDescriptor = {
+  readonly key: string
+  readonly modulePath: string
+  readonly importKind: ImportInfo['importKind']
+  readonly exportName: string
+  readonly localName: string
+  isTypeOnlyEverywhere: boolean
+}
+export type DescriptorOptions = {
+  readonly modulePath: string
+  readonly importKind: ImportInfo['importKind']
+  readonly exportName: string
+  readonly localName: string
+  readonly isTypeOnly: boolean
+}
+export type ImportDescriptorTable = {
+  readonly get: (key: string) => MutableImportDescriptor | undefined
+  readonly ensure: (options: DescriptorOptions) => MutableImportDescriptor
+  readonly values: () => IterableIterator<MutableImportDescriptor>
+}
+
+const isStarOrEquals = (kind: ImportInfo['importKind']): boolean => kind === 'star' || kind === 'equals'
+const starOrEqualsSuffix = (kind: ImportInfo['importKind']): string => (kind === 'star' ? '*' : '=')
+const nonImportTypeSuffix = (options: DescriptorOptions): string =>
+  isStarOrEquals(options.importKind) ? starOrEqualsSuffix(options.importKind) : options.exportName
+const firstDotSegment = (text: string): string => text.split('.')[0] ?? text
+const suffixOf = (options: DescriptorOptions): string =>
+  options.importKind === 'importType' ? firstDotSegment(options.exportName) : nonImportTypeSuffix(options)
+const descriptorKey = (options: DescriptorOptions): string => `${options.modulePath}:${suffixOf(options)}`
+const updateDescriptor = (descriptor: MutableImportDescriptor, isTypeOnly: boolean): MutableImportDescriptor => {
+  descriptor.isTypeOnlyEverywhere = descriptor.isTypeOnlyEverywhere && isTypeOnly
+  return descriptor
+}
+const insertDescriptor = (byKey: Map<string, MutableImportDescriptor>, options: DescriptorOptions, key: string): MutableImportDescriptor => {
+  const descriptor: MutableImportDescriptor = {
+    key, modulePath: options.modulePath, importKind: options.importKind, exportName: options.exportName,
+    localName: options.localName, isTypeOnlyEverywhere: options.isTypeOnly,
+  }
+  byKey.set(key, descriptor)
+  return descriptor
+}
+const ensureDescriptor = (byKey: Map<string, MutableImportDescriptor>, options: DescriptorOptions): MutableImportDescriptor => {
+  const key = descriptorKey(options)
+  const existing = byKey.get(key)
+  if (existing !== undefined) return updateDescriptor(existing, options.isTypeOnly)
+  return insertDescriptor(byKey, options, key)
+}
+export const makeDescriptorTable = (): ImportDescriptorTable => {
+  const byKey = new Map<string, MutableImportDescriptor>()
+  return { get: (key) => byKey.get(key), ensure: (options) => ensureDescriptor(byKey, options), values: () => byKey.values() }
+}
