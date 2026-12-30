@@ -1,6 +1,5 @@
 import { Match, Order, pipe } from 'effect'
 import { effectiveDoc, parseDoc } from './doc.js'
-import { printedRanksOf } from './listing/printed.js'
 import type {
   ApiModel, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
   RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
@@ -294,7 +293,7 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
   const reachableRanks = reachableIds
     .flatMap((id) => rankOfEntity(rankOfId, id))
     .sort((left, right) => left - right)
-  const printedRanks = new Set(printedRanksOf(reachableRanks))
+  const printedRanks = new Set(reachableRanks)
   const entities = order.flatMap((entityIndex, rank): ReadonlyArray<Entity> => {
     const entity = facts.entities[entityIndex]
     return entity === undefined

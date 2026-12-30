@@ -11,16 +11,36 @@ const topLevelExportList = /^export\s*\{\s*[^}]+\}\s*;?$/
 const aliasTargetsOf = (metadata: NamespaceEntryMetadata): ReadonlyMap<string, string> =>
   new Map(metadata.aliases.map(({ alias, name }) => [alias, alias.startsWith('__member_') ? alias.slice('__member_'.length) : name]))
 
-const replaceAliases = (text: string, aliasTargets: ReadonlyMap<string, string>): string => {
-  const sorted = [...aliasTargets.entries()].sort((left, right) => right[0].length - left[0].length)
-  return sorted.reduce((current, [alias, target]) => {
-    if (alias === target) return current
-    const pattern = new RegExp(`(?<![\\w$])${escapeRegex(alias)}(?![\\w$])`, 'g')
-    return current.replace(pattern, target)
-  }, text)
+const aliasReplacerCache = new WeakMap<ReadonlyMap<string, string>, {
+  readonly pattern: RegExp
+  readonly targets: ReadonlyMap<string, string>
+} | undefined>()
+
+const aliasReplacerOf = (aliasTargets: ReadonlyMap<string, string>): {
+  readonly pattern: RegExp
+  readonly targets: ReadonlyMap<string, string>
+} | undefined => {
+  if (aliasReplacerCache.has(aliasTargets)) return aliasReplacerCache.get(aliasTargets)
+  const pairs = [...aliasTargets.entries()]
+    .filter(([alias, target]) => alias !== target)
+    .sort((left, right) => right[0].length - left[0].length)
+  const replacer = pairs.length === 0
+    ? undefined
+    : {
+        pattern: new RegExp(`(?<![\\w$])(${pairs.map(([alias]) => escapeRegex(alias)).join('|')})(?![\\w$])`, 'g'),
+        targets: new Map(pairs),
+      }
+  aliasReplacerCache.set(aliasTargets, replacer)
+  return replacer
 }
 
-const stripSuffixes = (text: string): string => {
+const replaceAliases = (text: string, aliasTargets: ReadonlyMap<string, string>): string => {
+  const replacer = aliasReplacerOf(aliasTargets)
+  if (replacer === undefined) return text
+  return text.replace(replacer.pattern, (match) => replacer.targets.get(match) ?? match)
+}
+
+const stripIdentifierSuffixes = (text: string): string => {
   let current = text
   let previous = ''
   while (current !== previous) {
@@ -28,6 +48,38 @@ const stripSuffixes = (text: string): string => {
     current = current.replace(importAliasSuffix, '$1')
   }
   return current
+}
+
+const stripSuffixes = (text: string): string => {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, text)
+  const templateExpressionDepths: Array<number> = []
+  let result = ''
+  let lastEnd = 0
+  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    if (token === ts.SyntaxKind.TemplateHead) {
+      templateExpressionDepths.push(0)
+    } else if (templateExpressionDepths.length > 0 && token === ts.SyntaxKind.OpenBraceToken) {
+      templateExpressionDepths[templateExpressionDepths.length - 1] = (templateExpressionDepths[templateExpressionDepths.length - 1] ?? 0) + 1
+    } else if (templateExpressionDepths.length > 0 && token === ts.SyntaxKind.CloseBraceToken) {
+      const depth = templateExpressionDepths[templateExpressionDepths.length - 1] ?? 0
+      if (depth > 0) {
+        templateExpressionDepths[templateExpressionDepths.length - 1] = depth - 1
+      } else {
+        token = scanner.reScanTemplateToken(false)
+        if (token !== ts.SyntaxKind.TemplateMiddle) templateExpressionDepths.pop()
+        continue
+      }
+    }
+    if (token !== ts.SyntaxKind.Identifier) continue
+    const tokenText = scanner.getTokenText()
+    const stripped = stripIdentifierSuffixes(tokenText)
+    if (stripped === tokenText) continue
+    const start = scanner.getTokenPos()
+    const end = scanner.getTextPos()
+    result += text.slice(lastEnd, start) + stripped
+    lastEnd = end
+  }
+  return result + text.slice(lastEnd)
 }
 
 const normalizeImportAliases = (line: string): string => {
@@ -50,6 +102,9 @@ const normalizeImportAliases = (line: string): string => {
 const normalizeImportLine = (line: string, aliasTargets: ReadonlyMap<string, string>): string =>
   normalizeImportAliases(stripSuffixes(replaceAliases(line, aliasTargets)))
 
+const importCandidateKey = (line: string, aliasTargets: ReadonlyMap<string, string>): string =>
+  normalizeImportLine(line, aliasTargets).replace(/^import type\b/, 'import')
+
 const normalizeExportListLine = (line: string): string => {
   const match = /^(\s*export\s*\{)([^}]*)(\}\s*;?)$/.exec(line)
   if (match === null) return line
@@ -61,7 +116,7 @@ const normalizeExportListLine = (line: string): string => {
       const alias = /^(.+?)\s+as\s+(.+)$/.exec(specifier)
       if (alias === null) return specifier
       const [, local, exported] = alias
-      if (local === undefined || exported === undefined || stripSuffixes(local) !== stripSuffixes(exported)) return specifier
+      if (local === undefined || exported === undefined || stripIdentifierSuffixes(local) !== stripIdentifierSuffixes(exported)) return specifier
       return exported
     })
   return `${match[1]} ${specifiers.join(', ')} ${match[3]}`
@@ -75,8 +130,9 @@ const stripDeclarationExport = (lines: ReadonlyArray<string>): ReadonlyArray<str
 const namespaceExportRenamesOf = (
   report: string,
   aliasTargets: ReadonlyMap<string, string>,
+  substituteAliases = true,
 ): ReadonlyMap<string, string> => {
-  const lines = replaceAliases(report, aliasTargets).split('\n')
+  const lines = (substituteAliases ? replaceAliases(report, aliasTargets) : report).split('\n')
   const renames = new Map<string, string>()
   const namespaceStack: Array<{ readonly name: string; readonly depth: number }> = []
   let depth = 0
@@ -130,18 +186,22 @@ const normalizeBlockRaw = (
   block: string,
   aliasTargets: ReadonlyMap<string, string>,
   qualifiedRenames: ReadonlyMap<string, string>,
-): string =>
-  stripDeclarationExport(
-    replaceQualifiedAliases(replaceAliases(block, aliasTargets), qualifiedRenames).split('\n'),
+  substituteAliases = true,
+): string => {
+  const aliased = substituteAliases ? replaceAliases(block, aliasTargets) : block
+  return stripDeclarationExport(
+    replaceQualifiedAliases(aliased, qualifiedRenames).split('\n'),
   )
     .map(normalizeExportListLine)
     .join('\n')
+}
 
-type IdentifierToken = { readonly text: string; readonly exact: boolean }
+type SyntaxToken = { readonly text: string; readonly identifier: boolean; readonly exact: boolean }
 
-const identifiersOf = (text: string): ReadonlyArray<IdentifierToken> => {
+const tokensOf = (text: string): ReadonlyArray<SyntaxToken> => {
   const sourceFile = ts.createSourceFile('block.d.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const exactPositions = new Set<number>()
+  const identifierPositions = new Set<number>()
   const localNames = new Set<string>()
   const markName = (name: ts.Node | undefined): void => {
     if (name !== undefined && ts.isIdentifier(name)) exactPositions.add(name.getStart(sourceFile))
@@ -152,12 +212,20 @@ const identifiersOf = (text: string): ReadonlyArray<IdentifierToken> => {
       localNames.add(name.text)
     }
   }
-  const collectDeclarations = (node: ts.Node): void => {
+  const collectDeclarations = (node: ts.Node, inNamespace: boolean): void => {
+    if (ts.isIdentifier(node)) identifierPositions.add(node.getStart(sourceFile))
     if (
       ts.isPropertySignature(node) || ts.isPropertyDeclaration(node) || ts.isMethodSignature(node)
       || ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)
       || ts.isPropertyAssignment(node) || ts.isEnumMember(node) || ts.isShorthandPropertyAssignment(node)
     ) {
+      markName(node.name)
+    }
+    if (inNamespace && (
+      ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isClassDeclaration(node)
+      || ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node) || ts.isEnumDeclaration(node)
+      || ts.isModuleDeclaration(node)
+    )) {
       markName(node.name)
     }
     if (ts.isPropertyAccessExpression(node)) markName(node.name)
@@ -168,11 +236,27 @@ const identifiersOf = (text: string): ReadonlyArray<IdentifierToken> => {
     }
     if (ts.isParameter(node)) markLocal(node.name)
     if (ts.isTypeParameterDeclaration(node)) markLocal(node.name)
-    ts.forEachChild(node, collectDeclarations)
+    const childInNamespace = inNamespace || ts.isModuleDeclaration(node)
+    ts.forEachChild(node, (child) => collectDeclarations(child, childInNamespace))
   }
-  collectDeclarations(sourceFile)
+  collectDeclarations(sourceFile, false)
+  const isDeclarationName = (node: ts.Identifier): boolean => {
+    const parent = node.parent
+    if (parent === undefined || !('name' in parent) || parent.name !== node) return false
+    return ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isTypeParameterDeclaration(parent)
+      || ts.isFunctionDeclaration(parent) || ts.isFunctionExpression(parent) || ts.isInterfaceDeclaration(parent)
+      || ts.isTypeAliasDeclaration(parent) || ts.isClassDeclaration(parent) || ts.isClassExpression(parent)
+      || ts.isEnumDeclaration(parent) || ts.isEnumMember(parent) || ts.isModuleDeclaration(parent)
+      || ts.isMethodDeclaration(parent) || ts.isMethodSignature(parent) || ts.isPropertyDeclaration(parent)
+      || ts.isPropertySignature(parent) || ts.isPropertyAssignment(parent) || ts.isShorthandPropertyAssignment(parent)
+      || ts.isBindingElement(parent) || ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)
+      || ts.isImportClause(parent) || ts.isNamespaceImport(parent) || ts.isNamespaceExport(parent)
+  }
   const markLocalReferences = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && localNames.has(node.text) && !exactPositions.has(node.getStart(sourceFile))) {
+    if (
+      ts.isIdentifier(node) && localNames.has(node.text) && !exactPositions.has(node.getStart(sourceFile))
+      && !isDeclarationName(node)
+    ) {
       const parent = node.parent
       const isQualifiedLeft = parent !== undefined && ts.isQualifiedName(parent) && parent.left === node
       if (!isQualifiedLeft) exactPositions.add(node.getStart(sourceFile))
@@ -180,19 +264,44 @@ const identifiersOf = (text: string): ReadonlyArray<IdentifierToken> => {
     ts.forEachChild(node, markLocalReferences)
   }
   markLocalReferences(sourceFile)
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, text)
-  const tokens: Array<IdentifierToken> = []
-  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
-    if (token === ts.SyntaxKind.Identifier) {
-      tokens.push({ text: scanner.getTokenText(), exact: exactPositions.has(scanner.getTokenPos()) })
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text)
+  const templateExpressionDepths: Array<number> = []
+  const tokens: Array<SyntaxToken> = []
+  let token = scanner.scan()
+  while (token !== ts.SyntaxKind.EndOfFileToken) {
+    if (token === ts.SyntaxKind.TemplateHead) {
+      templateExpressionDepths.push(0)
+    } else if (templateExpressionDepths.length > 0 && token === ts.SyntaxKind.OpenBraceToken) {
+      templateExpressionDepths[templateExpressionDepths.length - 1] = (templateExpressionDepths[templateExpressionDepths.length - 1] ?? 0) + 1
+    } else if (templateExpressionDepths.length > 0 && token === ts.SyntaxKind.CloseBraceToken) {
+      const depth = templateExpressionDepths[templateExpressionDepths.length - 1] ?? 0
+      if (depth > 0) {
+        templateExpressionDepths[templateExpressionDepths.length - 1] = depth - 1
+      } else {
+        const templateToken = scanner.reScanTemplateToken(false)
+        if (templateToken !== ts.SyntaxKind.TemplateMiddle) templateExpressionDepths.pop()
+        tokens.push({ text: scanner.getTokenText(), identifier: false, exact: true })
+        token = scanner.scan()
+        continue
+      }
     }
+    const start = scanner.getTokenPos()
+    const identifier = token === ts.SyntaxKind.Identifier || identifierPositions.has(start)
+    tokens.push({
+      text: scanner.getTokenText(),
+      identifier,
+      exact: identifier ? exactPositions.has(start) : true,
+    })
+    token = scanner.scan()
   }
   return tokens
 }
 
+type PairContext = 'value' | 'namespace'
+
 type ImportShape = {
   readonly imported: ReadonlyArray<string>
-  readonly local: ReadonlyArray<string>
+  readonly local: ReadonlyArray<{ readonly name: string; readonly context: PairContext }>
 }
 
 const importShapeOf = (line: string): ImportShape | undefined => {
@@ -202,16 +311,18 @@ const importShapeOf = (line: string): ImportShape | undefined => {
     return undefined
   }
   const imported: Array<string> = []
-  const local: Array<string> = []
-  if (statement.importClause.name !== undefined) local.push(statement.importClause.name.text)
+  const local: Array<{ readonly name: string; readonly context: PairContext }> = []
+  if (statement.importClause.name !== undefined) {
+    local.push({ name: statement.importClause.name.text, context: 'value' })
+  }
   const bindings = statement.importClause.namedBindings
   if (bindings !== undefined) {
     if (ts.isNamespaceImport(bindings)) {
-      local.push(bindings.name.text)
+      local.push({ name: bindings.name.text, context: 'namespace' })
     } else {
       bindings.elements.forEach((element) => {
         imported.push((element.propertyName ?? element.name).text)
-        local.push(element.name.text)
+        local.push({ name: element.name.text, context: 'value' })
       })
     }
   }
@@ -222,7 +333,7 @@ type MatchItem = {
   readonly kind: 'block' | 'import'
   readonly raw: string
   readonly key: string
-  readonly tokens: ReadonlyArray<IdentifierToken>
+  readonly tokens: ReadonlyArray<SyntaxToken>
   readonly importShape: ImportShape | undefined
 }
 
@@ -230,7 +341,9 @@ type NamespaceMatchItem = MatchItem & { readonly index: number; readonly piece: 
 
 type OursMatchItem = MatchItem & { readonly differenceIndex: number }
 
-type Pair = readonly [string, string]
+type Pair = readonly [PairContext, string, string]
+
+const pairKey = (context: PairContext, name: string): string => `${context}\0${name}`
 
 type MatchCheck =
   | { readonly ok: true; readonly pairs: ReadonlyArray<Pair> }
@@ -238,18 +351,23 @@ type MatchCheck =
 
 const pairInto = (
   pairs: Array<Pair>,
+  context: PairContext,
   ours: string,
   theirs: string,
   oursToTheirs: ReadonlyMap<string, string>,
   theirsToOurs: ReadonlyMap<string, string>,
-  local: Map<string, string>,
+  localOursToTheirs: Map<string, string>,
+  localTheirsToOurs: Map<string, string>,
 ): string | undefined => {
-  const existingOurs = oursToTheirs.get(ours) ?? local.get(ours)
+  const oursKey = pairKey(context, ours)
+  const theirsKey = pairKey(context, theirs)
+  const existingOurs = oursToTheirs.get(oursKey) ?? localOursToTheirs.get(oursKey)
   if (existingOurs !== undefined && existingOurs !== theirs) return `${ours} paired with ${existingOurs} and ${theirs}`
-  const existingTheirs = theirsToOurs.get(theirs)
+  const existingTheirs = theirsToOurs.get(theirsKey) ?? localTheirsToOurs.get(theirsKey)
   if (existingTheirs !== undefined && existingTheirs !== ours) return `${theirs} paired with ${existingTheirs} and ${ours}`
-  local.set(ours, theirs)
-  pairs.push([ours, theirs])
+  localOursToTheirs.set(oursKey, theirs)
+  localTheirsToOurs.set(theirsKey, ours)
+  pairs.push([context, ours, theirs])
   return undefined
 }
 
@@ -260,7 +378,8 @@ const checkMatch = (
   theirsToOurs: ReadonlyMap<string, string>,
 ): MatchCheck => {
   const pairs: Array<Pair> = []
-  const local = new Map<string, string>()
+  const localOursToTheirs = new Map<string, string>()
+  const localTheirsToOurs = new Map<string, string>()
   if (ours.kind !== theirs.kind) return { ok: false, conflict: 'kind differs' }
   if (ours.kind === 'import') {
     const oursShape = ours.importShape
@@ -270,10 +389,20 @@ const checkMatch = (
       && oursShape.imported.every((name, index) => name === theirsShape.imported[index])
     if (!imported) return { ok: false, conflict: `imported names ${oursShape.imported.join(', ')} vs ${theirsShape.imported.join(', ')}` }
     if (oursShape.local.length !== theirsShape.local.length) return { ok: false, conflict: 'local binding count differs' }
-    for (const [index, oursName] of oursShape.local.entries()) {
-      const theirsName = theirsShape.local[index]
-      if (theirsName === undefined) return { ok: false, conflict: 'missing local binding' }
-      const conflict = pairInto(pairs, oursName, theirsName, oursToTheirs, theirsToOurs, local)
+    for (const [index, oursBinding] of oursShape.local.entries()) {
+      const theirsBinding = theirsShape.local[index]
+      if (theirsBinding === undefined) return { ok: false, conflict: 'missing local binding' }
+      if (oursBinding.context !== theirsBinding.context) return { ok: false, conflict: 'local binding kind differs' }
+      const conflict = pairInto(
+        pairs,
+        oursBinding.context,
+        oursBinding.name,
+        theirsBinding.name,
+        oursToTheirs,
+        theirsToOurs,
+        localOursToTheirs,
+        localTheirsToOurs,
+      )
       if (conflict !== undefined) return { ok: false, conflict }
     }
     return { ok: true, pairs }
@@ -283,14 +412,33 @@ const checkMatch = (
   }
   for (const [index, oursToken] of ours.tokens.entries()) {
     const theirsToken = theirs.tokens[index]
-    if (theirsToken === undefined) return { ok: false, conflict: 'missing identifier' }
+    if (theirsToken === undefined) return { ok: false, conflict: 'missing token' }
+    if (oursToken.identifier !== theirsToken.identifier) {
+      return { ok: false, conflict: `token ${oursToken.text} vs ${theirsToken.text}` }
+    }
+    if (!oursToken.identifier) {
+      if (oursToken.text !== theirsToken.text) {
+        return { ok: false, conflict: `token ${oursToken.text} vs ${theirsToken.text}` }
+      }
+      continue
+    }
     if (oursToken.exact || theirsToken.exact) {
       if (!oursToken.exact || !theirsToken.exact || oursToken.text !== theirsToken.text) {
         return { ok: false, conflict: `exact name ${oursToken.text} vs ${theirsToken.text}` }
       }
       continue
     }
-    const conflict = pairInto(pairs, oursToken.text, theirsToken.text, oursToTheirs, theirsToOurs, local)
+    const context: PairContext = ours.tokens[index + 1]?.text === '.' ? 'namespace' : 'value'
+    const conflict = pairInto(
+      pairs,
+      context,
+      oursToken.text,
+      theirsToken.text,
+      oursToTheirs,
+      theirsToOurs,
+      localOursToTheirs,
+      localTheirsToOurs,
+    )
     if (conflict !== undefined) return { ok: false, conflict }
   }
   return { ok: true, pairs }
@@ -301,6 +449,7 @@ const matchItemsOf = (input: {
   readonly metadata: NamespaceEntryMetadata
   readonly aliasTargets: ReadonlyMap<string, string>
   readonly qualifiedRenames: ReadonlyMap<string, string>
+  readonly rawQualifiedRenames: ReadonlyMap<string, string>
 }): { readonly namespace: ReadonlyArray<NamespaceMatchItem>; readonly namespaceBlocks: ReadonlyArray<NamespaceMatchItem> } => {
   const aliasPatterns = input.metadata.aliases.map(
     ({ alias }) => new RegExp(`(?<![\\w$])${escapeRegex(alias)}(?![\\w$])`),
@@ -314,32 +463,31 @@ const matchItemsOf = (input: {
   })
   const blocks: Array<NamespaceMatchItem> = []
   grouped.forEach((parts, name) => {
-    const raw = normalizeBlockRaw(parts.join('\n\n'), input.aliasTargets, input.qualifiedRenames)
+    const text = parts.join('\n\n')
+    const raw = normalizeBlockRaw(text, input.aliasTargets, input.rawQualifiedRenames, false)
+    const candidate = normalizeBlockRaw(text, input.aliasTargets, input.qualifiedRenames)
     blocks.push({
       index: blocks.length,
       kind: 'block',
       piece: `local:${replaceAliases(name, input.aliasTargets)}`,
       raw,
-      key: stripSuffixes(raw),
-      tokens: identifiersOf(raw),
+      key: stripSuffixes(candidate),
+      tokens: tokensOf(raw),
       importShape: undefined,
       block: true,
     })
   })
   const reportImports = reportBlocksOf(input.namespaceReport).imports
-  const imports = reportImports.map((line, importIndex): NamespaceMatchItem => {
-    const raw = replaceAliases(line, input.aliasTargets)
-    return {
-      index: blocks.length + importIndex,
-      kind: 'import',
-      piece: line,
-      raw,
-      key: normalizeImportLine(line, input.aliasTargets),
-      tokens: [],
-      importShape: importShapeOf(raw),
-      block: false,
-    }
-  })
+  const imports = reportImports.map((line, importIndex): NamespaceMatchItem => ({
+    index: blocks.length + importIndex,
+    kind: 'import',
+    piece: line,
+    raw: line,
+    key: importCandidateKey(line, input.aliasTargets),
+    tokens: [],
+    importShape: importShapeOf(line),
+    block: false,
+  }))
   const namespace = [...blocks, ...imports]
   return { namespace, namespaceBlocks: blocks }
 }
@@ -366,7 +514,7 @@ const printedBlocksOf = (input: {
 
 const scoreOf = (check: Extract<MatchCheck, { readonly ok: true }>, ours: MatchItem, theirs: MatchItem): number => {
   if (ours.raw === theirs.raw) return 1_000_000 + check.pairs.length
-  const identity = check.pairs.filter(([left, right]) => left === right).length
+  const identity = check.pairs.filter(([, left, right]) => left === right).length
   return identity * 1_000 + check.pairs.length
 }
 const sharedPrefixLength = (left: string, right: string): number => {
@@ -387,11 +535,16 @@ export const namespaceMatchedDifferencesOf = (input: {
     ...namespaceExportRenamesOf(input.oursReport, aliasTargets),
     ...namespaceExportRenamesOf(input.namespaceReport, aliasTargets),
   ])
+  const rawQualifiedRenames = new Map([
+    ...namespaceExportRenamesOf(input.oursReport, aliasTargets, false),
+    ...namespaceExportRenamesOf(input.namespaceReport, aliasTargets, false),
+  ])
   const { namespace, namespaceBlocks } = matchItemsOf({
     namespaceReport: input.namespaceReport,
     metadata: input.metadata,
     aliasTargets,
     qualifiedRenames,
+    rawQualifiedRenames,
   })
   const printedBlocks = printedBlocksOf({ report: input.oursReport, aliasTargets, qualifiedRenames })
   const oursItems: Array<OursMatchItem> = []
@@ -399,27 +552,28 @@ export const namespaceMatchedDifferencesOf = (input: {
   input.differences.forEach((difference, differenceIndex) => {
     if (difference.microsoft !== '<missing>' || difference.piece === 'order') return
     if (difference.piece.startsWith('import ')) {
-      const raw = replaceAliases(difference.ours, aliasTargets)
+      const raw = difference.ours
       oursIndexByDifference.set(differenceIndex, oursItems.length)
       oursItems.push({
         differenceIndex,
         kind: 'import',
         raw,
-        key: normalizeImportLine(difference.ours, aliasTargets),
+        key: importCandidateKey(difference.ours, aliasTargets),
         tokens: [],
         importShape: importShapeOf(raw),
       })
       return
     }
     if (!difference.piece.startsWith('local:')) return
-    const raw = normalizeBlockRaw(difference.ours, aliasTargets, qualifiedRenames)
+    const raw = normalizeBlockRaw(difference.ours, aliasTargets, rawQualifiedRenames, false)
+    const candidate = normalizeBlockRaw(difference.ours, aliasTargets, qualifiedRenames)
     oursIndexByDifference.set(differenceIndex, oursItems.length)
     oursItems.push({
       differenceIndex,
       kind: 'block',
       raw,
-      key: stripSuffixes(raw),
-      tokens: identifiersOf(raw),
+      key: stripSuffixes(candidate),
+      tokens: tokensOf(raw),
       importShape: undefined,
     })
   })
@@ -440,9 +594,9 @@ export const namespaceMatchedDifferencesOf = (input: {
   const consumeMatch = (oursIndex: number, theirs: NamespaceMatchItem, check: Extract<MatchCheck, { readonly ok: true }>): void => {
     matchedMs.add(theirs.index)
     matchedOurs.set(oursIndex, theirs.index)
-    check.pairs.forEach(([oursName, theirsName]) => {
-      oursToTheirs.set(oursName, theirsName)
-      theirsToOurs.set(theirsName, oursName)
+    check.pairs.forEach(([context, oursName, theirsName]) => {
+      oursToTheirs.set(pairKey(context, oursName), theirsName)
+      theirsToOurs.set(pairKey(context, theirsName), oursName)
     })
     if (theirs.block) {
       const printedCount = printedBlocks.get(theirs.key) ?? 0
@@ -522,7 +676,16 @@ export const namespaceMatchedDifferencesOf = (input: {
       result.push(difference)
       return
     }
-    if (matchedOurs.has(oursIndex)) return
+    if (matchedOurs.has(oursIndex)) {
+      const matchedIndex = matchedOurs.get(oursIndex)
+      const matchedItem = matchedIndex === undefined ? undefined : namespace[matchedIndex]
+      const normalizedOurs = normalizeImportLine(difference.ours, aliasTargets)
+      const normalizedMicrosoft = matchedItem?.kind === 'import' ? normalizeImportLine(matchedItem.piece, aliasTargets) : normalizedOurs
+      if (difference.piece.startsWith('import ') && normalizedOurs !== normalizedMicrosoft) {
+        result.push(difference)
+      }
+      return
+    }
     const conflict = conflicts.get(oursIndex)
     if (conflict !== undefined) {
       const ours = (oursItems[oursIndex] as OursMatchItem).raw
