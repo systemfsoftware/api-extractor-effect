@@ -32,12 +32,6 @@ export const MULTI_ENTRY_PACKAGES: ReadonlySet<string> = new Set([
   '@systemfsoftware/stryker-js-typescript-checker',
 ])
 
-export const NEW_EXTRACTOR_ONLY_PACKAGES: ReadonlySet<string> = new Set([
-  '@systemfsoftware/effect-atom',
-  '@systemfsoftware/effect-atom-react',
-  '@systemfsoftware/storybook-gherkin',
-])
-
 export const PUBLISHED_PACKAGES = [
   { name: '@systemfsoftware/alchemy-stack-layer', version: '0.1.8', entry: 'dist/index.d.ts' },
   { name: '@systemfsoftware/conformance-spec', version: '1.1.13', entry: 'dist/index.d.ts' },

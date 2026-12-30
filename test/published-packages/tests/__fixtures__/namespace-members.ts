@@ -1,5 +1,5 @@
 import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
-import { type CompilerFailure, extractReport } from '@systemfsoftware/api-extractor-next'
+import { type CompilerFailure, extractReport } from '@systemfsoftware/api-extractor'
 import { Effect, FileSystem } from 'effect'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const FIXTURE_ROOT = fileURLToPath(
-  new URL('../../../../packages/api-extractor-next/fixtures/namespace-members/', import.meta.url),
+  new URL('../../../../packages/api-extractor/fixtures/namespace-members/', import.meta.url),
 )
 const PACKAGE_NAME = '@example/namespace-members'
 
@@ -60,7 +60,7 @@ const writeProjectFiles = (fixturesRoot: string): void => {
 }
 
 const copyFixtures = (): { readonly root: string; readonly fixturesRoot: string } => {
-  const root = mkdtempSync(join(tmpdir(), 'api-extractor-next-namespace-'))
+  const root = mkdtempSync(join(tmpdir(), 'api-extractor-namespace-'))
   const fixturesRoot = join(root, 'namespace-members')
   cpSync(FIXTURE_ROOT, fixturesRoot, { recursive: true })
   writeProjectFiles(fixturesRoot)

@@ -1,5 +1,5 @@
 import { NodeServices } from '@effect/platform-node'
-import { extractOutputs } from '@systemfsoftware/api-extractor-next'
+import { extractOutputs } from '@systemfsoftware/api-extractor'
 import { Effect, FileSystem, HashSet, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -9,10 +9,9 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join, posix, resolve } from 'node:path'
 import { jsonText } from './json-text.js'
-import { messagesFromStderr, messagesText } from './messages.js'
 import { buildMissingExportsEntry, type MissingExportItem } from './missing-exports-entry.js'
 import { buildNamespaceEntry } from './namespace-reachability.js'
-import { NEW_EXTRACTOR_ONLY_PACKAGES, PUBLISHED_PACKAGES, type PublishedPackage } from './packages.js'
+import { PUBLISHED_PACKAGES, type PublishedPackage } from './packages.js'
 import {
   MISSING_OUTPUT_DIRECTORY,
   missingFilePathOf,
@@ -80,14 +79,11 @@ const MESSAGE_RULES = {
 
 const packageRootOf = (packageName: string): string => dirname(requireFromHere.resolve(`${packageName}/package.json`))
 
-const cliPathOf = (tool: ToolName): string =>
-  tool === 'ours'
-    ? join(packageRootOf('@systemfsoftware/api-extractor'), 'dist', 'cli.mjs')
-    : join(packageRootOf('@microsoft/api-extractor'), 'bin', 'api-extractor')
+const cliPathOf = (): string => join(packageRootOf('@microsoft/api-extractor'), 'bin', 'api-extractor')
 
 const tscPathOf = (): string => join(packageRootOf('typescript'), 'bin', 'tsc')
 
-const configFileNameOf = (tool: ToolName): string => (tool === 'ours' ? 'api-extractor.json' : 'api-extractor.microsoft.json')
+const configFileNameOf = (_tool: ToolName): string => 'api-extractor.microsoft.json'
 
 const outputDirectoryOf = (packageName: string, tool: ToolName | 'next'): string =>
   join(preparedPackageDirectory(packageName), tool)
@@ -236,7 +232,7 @@ const runTool = (
       const handle = yield* spawner.spawn(
         ChildProcess.make(
           process.execPath,
-          [cliPathOf(tool), 'run', '--local', '--config', join(folder, configFileName)],
+          [cliPathOf(), 'run', '--local', '--config', join(folder, configFileName)],
           {
             cwd: folder,
             stdout: 'pipe',
@@ -287,17 +283,6 @@ const runAndCheck = (
         cause: missing,
       })
     }
-    const messages = messagesFromStderr(result.stderr)
-    const encodedMessages = yield* messagesText(messages).pipe(
-      Effect.mapError(
-        (cause) => new PublishedPackagesError({ packageName: pkg.name, tool, step: 'encoding messages', cause }),
-      ),
-    )
-    yield* Effect.try({
-      try: () => writeFileSync(outputPathOf(pkg.name, tool, OUTPUT_FILES.messages), encodedMessages),
-      catch: (cause) =>
-        new PublishedPackagesError({ packageName: pkg.name, tool, step: 'writing messages', cause }),
-    })
   })
 
 const writeTextAt = (
@@ -809,7 +794,6 @@ export const preparePackage = (
   Effect.gen(function* () {
     const folder = preparedPackageDirectory(pkg.name)
     yield* prepareDirectory(pkg, folder)
-    if (!NEW_EXTRACTOR_ONLY_PACKAGES.has(pkg.name)) yield* runAndCheck(pkg, 'ours', folder)
     yield* runAndCheck(pkg, 'microsoft', folder)
     yield* runNext(pkg, folder)
     yield* runNamespaceEntry(pkg, folder)
