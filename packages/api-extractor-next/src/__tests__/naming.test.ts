@@ -13,4 +13,12 @@ describe('assignNames on a small clash state', (it) => {
     })
     yield* expect(names).toEqual(['Thing', 'Thing_2', 'Free'])
   })
+
+  it('Should_KeepCandidatesForEmptyBase_When_ExportsAndForbiddenBlockEarlySuffixes', function* ({ expect }) {
+    const names = assignNames({
+      entries: [{ idealName: '', exportNames: ['_2', '_3'], forbidden: [''] }],
+      globalNames: [],
+    })
+    yield* expect(names).toEqual(['_4'])
+  })
 })

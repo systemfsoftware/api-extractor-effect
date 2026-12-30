@@ -1,6 +1,6 @@
 {
   "name": "@systemfsoftware/api-extractor",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Effect-aware public-API model, diff and semver verdict for TypeScript packages",
   "license": "Apache-2.0",
   "repository": {
@@ -39,11 +39,11 @@
     "@systemfsoftware/rolldown-plugin-dts": "0.30.3",
     "oxc-parser": "catalog:",
     "oxc-transform": "catalog:",
-    "rolldown": "1.4.0"
+    "rolldown": "1.6.0"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "catalog:",
-    "@microsoft/api-extractor-model": "7.33.17",
+    "@microsoft/api-extractor-model": "7.33.20",
     "@systemfsoftware/effect-gherkin-spec": "catalog:",
     "@systemfsoftware/effect-schema-law": "catalog:",
     "@systemfsoftware/effect-schema-vite": "catalog:",

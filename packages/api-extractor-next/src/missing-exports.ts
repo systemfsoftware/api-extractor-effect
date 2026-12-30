@@ -8,6 +8,7 @@ export type MissingExportFinding = {
   readonly emittedName: string
   readonly localName: string
   readonly sourceFile: string
+  readonly declarationFile: string
   readonly modulePath?: string
 }
 
@@ -176,6 +177,7 @@ const findingsForEntry = (
           const emittedName = target?.nameForEmit ?? reference.name
           const firstDeclarationId = target?.declarations[0]?.id ?? ''
           const sourceFile = firstDeclarationId.replace(/:\d+$/, '')
+          const declarationFile = (entity.declarations[0]?.id ?? '').replace(/:\d+$/, '')
           findings.push({
             entryPoint,
             typeName: reference.name === '' ? emittedName : reference.name,
@@ -184,6 +186,7 @@ const findingsForEntry = (
             emittedName,
             localName: target?.localName ?? emittedName,
             sourceFile,
+            declarationFile,
             ...modulePathField(target?.kind === 'namespace' ? target.modulePath : undefined),
           })
         }

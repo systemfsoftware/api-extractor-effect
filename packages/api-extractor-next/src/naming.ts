@@ -55,7 +55,7 @@ const suffixCollisionsOf = (names: ReadonlySet<string>, bases: ReadonlySet<strin
   const counts = new Map<string, number>()
   for (const name of names) {
     const cut = name.lastIndexOf('_')
-    if (cut <= 0) continue
+    if (cut < 0) continue
     const base = name.slice(0, cut)
     if (!bases.has(base)) continue
     const suffix = name.slice(cut + 1)
@@ -65,8 +65,11 @@ const suffixCollisionsOf = (names: ReadonlySet<string>, bases: ReadonlySet<strin
   return counts
 }
 
-// The candidate list holds the ideal name, every suffixed name that already appears in the request,
-// one suffix per entry sharing the base (earlier entries may have taken one each), and two spares.
+// A candidate can be blocked by the request's names (default, exports, forbidden or global names,
+// which are all in inputNames) or by an earlier entry choosing it. At most suffixCollisions suffixed
+// names (base_2, base_3, ...) are in inputNames, the base candidate itself can be blocked, and at most
+// sharedBaseEntries - 1 earlier entries share the base and can each take one candidate. That is at
+// most suffixCollisions + sharedBaseEntries blocked candidates; two spares leave at least two free.
 const candidateCountOf = (suffixCollisions: number, sharedBaseEntries: number): number =>
   suffixCollisions + sharedBaseEntries + 2
 
