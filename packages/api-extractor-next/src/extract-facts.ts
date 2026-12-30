@@ -1,10 +1,11 @@
-import { Effect } from 'effect'
+import { Effect, Match, pipe } from 'effect'
 import type { Node, SourceFile } from 'typescript/ast'
 import { Compiler, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
 import type { ExtractFailure } from './errors.schema.js'
-import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact, RawPiece } from './model.js'
+import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from './model.js'
+import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
 
@@ -31,29 +32,10 @@ type FactState = {
   readonly consumedIds: ReadonlySet<string>; readonly factsById: Map<string, MutableFact>; readonly entityOrder: Array<MutableFact>
 }
 
-const directReferenceOf = (targetId: string, ownId: string): ReadonlyArray<string> => (targetId === ownId ? [] : [targetId])
-const referencesOfPieces = (pieces: ReadonlyArray<RawPiece>, ownId: string): ReadonlyArray<string> =>
-  pieces.flatMap((piece) => referencesOfPiece(piece, ownId))
-const importTypeReferences = (piece: RawPiece, ownId: string): ReadonlyArray<string> => {
-  if (piece.kind !== 'importType') return []
-  return [
-    ...directReferenceOf(piece.targetId, ownId),
-    ...piece.typeArguments.flatMap((argument) => referencesOfPieces(argument, ownId)),
-  ]
+const referencesOf = (declarations: ReadonlyArray<RawDeclaration>, ownId: string): ReadonlyArray<string> => {
+  const ids = entityIdsOfPieces(() => true)(declarations.flatMap((declaration) => declaration.content))
+  return [...new Set(ids)].filter((id) => id !== ownId)
 }
-const isRefOrNamespaceExportPiece = (
-  piece: RawPiece,
-): piece is Extract<RawPiece, { readonly kind: 'ref' | 'namespaceExport' }> =>
-  piece.kind === 'ref' || piece.kind === 'namespaceExport'
-const referencesOfLeaf = (piece: RawPiece, ownId: string): ReadonlyArray<string> => {
-  if (isRefOrNamespaceExportPiece(piece)) return directReferenceOf(piece.targetId, ownId)
-  return importTypeReferences(piece, ownId)
-}
-const referencesOfPiece = (piece: RawPiece, ownId: string): ReadonlyArray<string> =>
-  piece.kind === 'child' ? referencesOfPieces(piece.declaration.content, ownId) : referencesOfLeaf(piece, ownId)
-const referencesOf = (declarations: ReadonlyArray<RawDeclaration>, ownId: string): ReadonlyArray<string> =>
-  [...new Set(declarations.flatMap((declaration) => referencesOfPieces(declaration.content, ownId)))]
-
 const packageDocumentationMatch = (entryText: string): string | undefined => /^\s*(\/\*\*[\s\S]*?\*\/)/.exec(entryText)?.[1]
 const packageUsesDocumentation = (entryText: string): boolean => {
   const doc = packageDocumentationMatch(entryText)
@@ -211,11 +193,16 @@ const rawNamespaceFactOf = (fact: MutableNamespaceFact, base: RawBase): RawEntit
   ...base, kind: 'namespace', declarations: [], namespaceExports: namespaceTargetsOf(fact.namespaceExports).namespaceExports ?? [],
 })
 const rawImportFactOf = (fact: MutableImportFact, base: RawBase): RawEntityFact => ({ ...base, kind: 'import', declarations: fact.declarations, ...namespaceTargetsOf(fact.namespaceExports) })
-const rawNonLocalFactOf = (fact: Exclude<MutableFact, MutableLocalFact>, base: RawBase): RawEntityFact =>
-  fact.kind === 'namespace' ? rawNamespaceFactOf(fact, base) : rawImportFactOf(fact, base)
-const rawFactOf = (fact: MutableFact): RawEntityFact => {
-  const base = rawBaseOf(fact); return fact.kind === 'local' ? rawLocalFactOf(fact, base) : rawNonLocalFactOf(fact, base)
-}
+const rawFactMatch = pipe(
+  Match.fn((_base: RawBase, fact: MutableFact) => fact),
+  Match.discriminatorsExhaustive('kind')({
+    local: (fact, base) => rawLocalFactOf(fact, base),
+    import: (fact, base) => rawImportFactOf(fact, base),
+    namespace: (fact, base) => rawNamespaceFactOf(fact, base),
+  }),
+)
+const rawFactOf = (fact: MutableFact): RawEntityFact =>
+  rawFactMatch(rawBaseOf(fact), fact)
 const consumedIdsOf = (indexData: ExtractionIndex): ReadonlySet<string> => {
   const ids = new Set<string>()
   indexData.namespaceExports.forEach((entries) => entries.forEach((entry) => ids.add(entry.entityId)))

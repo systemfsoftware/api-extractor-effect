@@ -114,7 +114,7 @@ const nonEmptyTextLeaf = (text: string): FlatResult =>
   text === '' ? { pieces: [], skipGapAfter: false } : { pieces: [{ kind: 'text', text }], skipGapAfter: false }
 const identifierLeaf = (node: Node, text: string, context: CutContext): FlatResult => {
   const targetId = context.identifierTargets.get(node)
-  return targetId === undefined ? textLeaf(text) : { pieces: [{ kind: 'ref', targetId, originalName: text }], skipGapAfter: false }
+  return targetId === undefined ? textLeaf(text) : { pieces: [{ kind: 'ref', entityId: targetId, originalName: text }], skipGapAfter: false }
 }
 type ExportSpecifierNode = Node & { readonly propertyName?: Node; readonly name: Node }
 const isExportSpecifier = (node: Node): node is ExportSpecifierNode => node.kind === SyntaxKind.ExportSpecifier
@@ -134,7 +134,7 @@ const namespaceExportResultFor = (
   node: ExportSpecifierNode, context: CutContext, target: NamespaceExportTarget,
 ): FlatResult => ({
   pieces: [{
-    kind: 'namespaceExport', targetId: target.targetId, originalName: textOf(target.targetNode, context.sourceFile),
+    kind: 'namespaceExport', entityId: target.targetId, originalName: textOf(target.targetNode, context.sourceFile),
     exportedName: textOf(node.name, context.sourceFile),
   }],
   skipGapAfter: false,
@@ -160,7 +160,7 @@ const importTypeTargetResult = (
   node: ImportTypeNode, target: { readonly targetId: string; readonly nestedQualifier: string }, context: CutContext, mode: CutMode,
 ): FlatResult => ({
   pieces: [{
-    kind: 'importType', targetId: target.targetId, nestedQualifier: target.nestedQualifier, typeArguments: importTypePieces(node, context, mode),
+    kind: 'importType', entityId: target.targetId, nestedQualifier: target.nestedQualifier, typeArguments: importTypePieces(node, context, mode),
   }],
   skipGapAfter: false,
 })
@@ -197,7 +197,7 @@ const specialAfterJSDoc = (node: Node, context: CutContext, mode: CutMode, paren
 }
 const specialFlatten = (node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined): SpecialResult =>
   isJSDoc(node) ? { result: skipped } : specialAfterJSDoc(node, context, mode, parentKind)
-const flattenAfterNamespaceExport = (
+const flattenWithSpecials = (
   node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined,
 ): FlatResult => {
   const special = specialFlatten(node, context, mode, parentKind)
@@ -206,7 +206,7 @@ const flattenAfterNamespaceExport = (
 const flattenNode = (node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined): FlatResult => {
   const namespaceExport = namespaceExportResult(node, context, mode)
   if (namespaceExport !== undefined) return namespaceExport
-  return flattenAfterNamespaceExport(node, context, mode, parentKind)
+  return flattenWithSpecials(node, context, mode, parentKind)
 }
 
 const kindOrDefault = (node: Node): DeclarationKind => declarationKindOfNode(node) ?? 'entryPoint'

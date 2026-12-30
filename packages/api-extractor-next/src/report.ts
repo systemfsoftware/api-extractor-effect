@@ -1,7 +1,8 @@
-import { Order } from 'effect'
+import { Match, Order, pipe } from 'effect'
 import { makeWriter, type Writer } from './indented-writer.js'
 import type { ApiModel, ChildPiece, Declaration, Entity, Piece } from './model.js'
 import { sortKeyOf } from './ordering.js'
+import { entityIdsOfPieces } from './piece-ids.js'
 import { exportLinesOf, importLineOf, synopsisOf } from './report-lines.js'
 
 type ReportContext = { readonly entityNames: ReadonlyMap<string, string> }
@@ -12,14 +13,10 @@ type RenderState = {
   readonly lastSeparator: string
   sortIndex: number
 }
-type NonTextPiece = Exclude<Piece, { readonly kind: 'text' }>
-type AfterBracePiece = Exclude<NonTextPiece, { readonly kind: 'brace' }>
-type AfterRefPiece = Exclude<AfterBracePiece, { readonly kind: 'ref' }>
-type AfterNamespaceExportPiece = Exclude<AfterRefPiece, { readonly kind: 'namespaceExport' }>
 const INLINE_KINDS: ReadonlySet<string> = new Set(['class', 'enum', 'function', 'interface', 'namespace', 'typeAlias'])
 
 const isChildPiece = (piece: Piece): piece is ChildPiece => piece.kind === 'child'
-const isIncludedDeclaration = (declaration: Declaration): boolean => !declaration.private
+const isIncludedDeclaration = (declaration: { readonly private: boolean }): boolean => !declaration.private
 const isSortableIncludedChild = (piece: ChildPiece): boolean => piece.sortable && isIncludedDeclaration(piece.declaration)
 const sortedIncludedChildren = (content: ReadonlyArray<Piece>): ReadonlyArray<ChildPiece> =>
   content.filter(isChildPiece).filter(isSortableIncludedChild)
@@ -72,16 +69,18 @@ const renderOrderedChild = (writer: Writer, state: RenderState, inlineExport: bo
 const renderChildPiece = (writer: Writer, piece: ChildPiece, state: RenderState, inlineExport: boolean): void => {
   if (isIncludedDeclaration(piece.declaration)) renderSelectedChild(writer, piece, state, inlineExport)
 }
-const renderAfterImportType = (writer: Writer, piece: AfterNamespaceExportPiece, state: RenderState, inlineExport: boolean): void =>
-  piece.kind === 'importType' ? renderImportTypePiece(writer, piece, state) : renderChildPiece(writer, piece, state, inlineExport)
-const renderAfterNamespaceExport = (writer: Writer, piece: AfterRefPiece, state: RenderState, inlineExport: boolean): void =>
-  piece.kind === 'namespaceExport' ? renderNamespaceExportPiece(writer, piece, state) : renderAfterImportType(writer, piece, state, inlineExport)
-const renderAfterRef = (writer: Writer, piece: AfterBracePiece, state: RenderState, inlineExport: boolean): void =>
-  piece.kind === 'ref' ? renderRefPiece(writer, piece, state) : renderAfterNamespaceExport(writer, piece, state, inlineExport)
-const renderAfterBrace = (writer: Writer, piece: NonTextPiece, state: RenderState, inlineExport: boolean): void =>
-  piece.kind === 'brace' ? renderBracePiece(writer, piece) : renderAfterRef(writer, piece, state, inlineExport)
-const renderPiece = (writer: Writer, piece: Piece, state: RenderState, inlineExport: boolean): void =>
-  piece.kind === 'text' ? renderTextPiece(writer, piece) : renderAfterBrace(writer, piece, state, inlineExport)
+const renderPieceMatch = pipe(
+  Match.fn((_writer: Writer, _state: RenderState, _inlineExport: boolean, piece: Piece) => piece),
+  Match.discriminatorsExhaustive('kind')({
+    text: (piece, writer) => renderTextPiece(writer, piece),
+    brace: (piece, writer) => renderBracePiece(writer, piece),
+    ref: (piece, writer, state) => renderRefPiece(writer, piece, state),
+    namespaceExport: (piece, writer, state) => renderNamespaceExportPiece(writer, piece, state),
+    importType: (piece, writer, state) => renderImportTypePiece(writer, piece, state),
+    child: (piece, writer, state, inlineExport) => renderChildPiece(writer, piece, state, inlineExport),
+  }),
+)
+const renderPiece = (writer: Writer, piece: Piece, state: RenderState, inlineExport: boolean): void => renderPieceMatch(writer, state, inlineExport, piece)
 const separatorAt = (pieces: ReadonlyArray<ChildPiece>, index: number): string => {
   const piece = pieces[index]
   return piece === undefined ? '' : piece.separator
@@ -162,47 +161,25 @@ const renderEntity = (writer: Writer, entity: Entity, context: ReportContext): v
   writeExportLines(writer, entity)
   writer.ensureSkippedLine()
 }
-const collectImportTypeIds = (piece: Extract<Piece, { readonly kind: 'importType' }>, ids: Set<string>): void => {
-  ids.add(piece.entityId); piece.typeArguments.forEach((argument) => collectPieceEntityIds(argument, ids))
+const entityUsedIdsOf = (entity: Entity): ReadonlyArray<string> => {
+  const namespaceExports = entity.namespaceExports
+  if (namespaceExports !== undefined) return namespaceExports.map((item) => item.entityId)
+  const content = entity.declarations
+    .filter(isIncludedDeclaration)
+    .flatMap((declaration) => declaration.content)
+  return entityIdsOfPieces(isIncludedDeclaration)(content)
 }
-const collectIncludedDeclarationIds = (declaration: Declaration, ids: Set<string>): void => {
-  if (isIncludedDeclaration(declaration)) collectPieceEntityIds(declaration.content, ids)
-}
-const collectPieceEntityIdAfterImportType = (piece: Exclude<Piece, { readonly kind: 'ref' | 'namespaceExport' | 'importType' }>, ids: Set<string>): void => {
-  if (piece.kind === 'child') collectIncludedDeclarationIds(piece.declaration, ids)
-}
-const collectPieceEntityIdAfterNamespace = (piece: Exclude<Piece, { readonly kind: 'ref' | 'namespaceExport' }>, ids: Set<string>): void =>
-  piece.kind === 'importType' ? collectImportTypeIds(piece, ids) : collectPieceEntityIdAfterImportType(piece, ids)
-const addEntityId = (ids: Set<string>, id: string): void => { ids.add(id) }
-const collectPieceEntityIdAfterRef = (piece: Exclude<Piece, { readonly kind: 'ref' }>, ids: Set<string>): void =>
-  piece.kind === 'namespaceExport' ? addEntityId(ids, piece.entityId) : collectPieceEntityIdAfterNamespace(piece, ids)
-const collectPieceEntityId = (piece: Piece, ids: Set<string>): void =>
-  piece.kind === 'ref' ? addEntityId(ids, piece.entityId) : collectPieceEntityIdAfterRef(piece, ids)
-const collectPieceEntityIds = (pieces: ReadonlyArray<Piece>, ids: Set<string>): void => {
-  pieces.forEach((piece) => collectPieceEntityId(piece, ids))
-}
-const collectNamespaceExportIds = (namespaceExports: NonNullable<Entity['namespaceExports']>, ids: Set<string>): void => {
-  namespaceExports.forEach((item) => ids.add(item.entityId))
-}
-const collectDeclarationUsedIds = (declarations: ReadonlyArray<Declaration>, ids: Set<string>): void => {
-  declarations.filter(isIncludedDeclaration).forEach((declaration) => collectPieceEntityIds(declaration.content, ids))
-}
-const collectNonNamespaceUsedImportIds = (entity: Entity, ids: Set<string>): void => {
-  if (entity.importInfo === undefined) collectDeclarationUsedIds(entity.declarations, ids)
-}
-const collectEntityContentUsedImportIds = (entity: Entity, ids: Set<string>): void => {
-  if (entity.namespaceExports !== undefined) collectNamespaceExportIds(entity.namespaceExports, ids)
-  else collectNonNamespaceUsedImportIds(entity, ids)
-}
-const collectConsumableEntityUsedImportIds = (entity: Entity, ids: Set<string>): void => {
+const collectUsedIdsOfConsumableEntity = (entity: Entity, ids: Set<string>): void => {
   if (exportLinesOf(entity).length > 0) ids.add(entity.id)
-  collectEntityContentUsedImportIds(entity, ids)
+  entityUsedIdsOf(entity).forEach((id) => ids.add(id))
 }
-const collectEntityUsedImportIds = (entity: Entity, ids: Set<string>): void => {
-  if (entity.consumable) collectConsumableEntityUsedImportIds(entity, ids)
+const collectUsedIdsOfEntity = (entity: Entity, ids: Set<string>): void => {
+  if (entity.consumable) collectUsedIdsOfConsumableEntity(entity, ids)
 }
 const usedImportIdsOf = (model: ApiModel): ReadonlySet<string> => {
-  const ids = new Set<string>(); model.entities.forEach((entity) => collectEntityUsedImportIds(entity, ids)); return ids
+  const ids = new Set<string>()
+  model.entities.forEach((entity) => collectUsedIdsOfEntity(entity, ids))
+  return ids
 }
 const writeUsedImportLine = (writer: Writer, entity: Entity, usedImportIds: ReadonlySet<string>, importInfo: NonNullable<Entity['importInfo']>): void => {
   if (usedImportIds.has(entity.id)) writer.writeLine(importLineOf({ info: importInfo, nameForEmit: entity.nameForEmit }))

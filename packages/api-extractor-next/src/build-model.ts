@@ -1,4 +1,4 @@
-import { Order } from 'effect'
+import { Match, Order, pipe } from 'effect'
 import { effectiveDoc, parseDoc } from './doc.js'
 import { printedRanksOf } from './listing/printed.js'
 import type {
@@ -24,21 +24,27 @@ const buildChildPiece = (raw: RawChildPiece, parentTag: ReleaseTag, packageName:
 const buildImportTypePiece = (
   raw: Extract<RawPiece, { readonly kind: 'importType' }>, parentTag: ReleaseTag, packageName: string,
 ): Piece => ({
-  kind: 'importType', entityId: raw.targetId, nestedQualifier: raw.nestedQualifier,
+  kind: 'importType', entityId: raw.entityId, nestedQualifier: raw.nestedQualifier,
   typeArguments: raw.typeArguments.map((argument) => argument.map((piece) => buildPiece(piece, parentTag, packageName))),
 })
-type NonChildRawPiece = Exclude<RawPiece, RawChildPiece>
-type LeafRawPiece = Extract<RawPiece, { readonly kind: 'text' | 'brace' | 'ref' }>
-const buildLeafPiece = (raw: LeafRawPiece): Piece =>
-  raw.kind === 'ref' ? { kind: 'ref', entityId: raw.targetId, originalName: raw.originalName } : raw
-const buildNamespaceExportPiece = (raw: Extract<NonChildRawPiece, { readonly kind: 'namespaceExport' }>): Piece =>
-  ({ kind: 'namespaceExport', entityId: raw.targetId, originalName: raw.originalName, exportedName: raw.exportedName })
-const buildAfterImportTypePiece = (raw: Exclude<NonChildRawPiece, { readonly kind: 'importType' }>): Piece =>
-  raw.kind === 'namespaceExport' ? buildNamespaceExportPiece(raw) : buildLeafPiece(raw)
-const buildNonChildPiece = (raw: NonChildRawPiece, parentTag: ReleaseTag, packageName: string): Piece =>
-  raw.kind === 'importType' ? buildImportTypePiece(raw, parentTag, packageName) : buildAfterImportTypePiece(raw)
+const buildPieceMatch = pipe(
+  Match.fn((_parentTag: ReleaseTag, _packageName: string, raw: RawPiece) => raw),
+  Match.discriminatorsExhaustive('kind')({
+    text: (raw) => raw,
+    brace: (raw) => raw,
+    ref: (raw): Piece => ({ kind: 'ref', entityId: raw.entityId, originalName: raw.originalName }),
+    namespaceExport: (raw): Piece => ({
+      kind: 'namespaceExport',
+      entityId: raw.entityId,
+      originalName: raw.originalName,
+      exportedName: raw.exportedName,
+    }),
+    importType: (raw, parentTag, packageName) => buildImportTypePiece(raw, parentTag, packageName),
+    child: (raw, parentTag, packageName) => buildChildPiece(raw, parentTag, packageName),
+  }),
+)
 const buildPiece = (raw: RawPiece, parentTag: ReleaseTag, packageName: string): Piece =>
-  raw.kind === 'child' ? buildChildPiece(raw, parentTag, packageName) : buildNonChildPiece(raw, parentTag, packageName)
+  buildPieceMatch(parentTag, packageName, raw)
 
 const higherTag = (highest: ReleaseTag, candidate: ReleaseTag): ReleaseTag =>
   tagRank(candidate) > tagRank(highest) ? candidate : highest
@@ -145,17 +151,19 @@ const buildImportEntity = (
   const declarations = raw.declarations.map((declaration) => buildDeclaration(declaration, undefined, packageName))
   return { ...common, kind: 'import', declarations, maxEffectiveReleaseTag: maxTag(declarations), ...namespaceExportsField(namespaceExports) }
 }
-const buildNonLocalEntity = (
-  raw: Exclude<RawEntityFact, { readonly kind: 'local' }>,
-  common: EntityCommon, namespaceExports: NamespaceExports | undefined, packageName: string,
-): Entity =>
-  raw.kind === 'namespace' ? buildNamespaceEntity(common, namespaceExports) : buildImportEntity(raw, common, namespaceExports, packageName)
+const buildEntityMatch = pipe(
+  Match.fn((_common: EntityCommon, _namespaceExports: NamespaceExports | undefined, _packageName: string, raw: RawEntityFact) => raw),
+  Match.discriminatorsExhaustive('kind')({
+    local: (raw, common, namespaceExports, packageName) => buildLocalEntity(raw, common, namespaceExports, packageName),
+    namespace: (_raw, common, namespaceExports) => buildNamespaceEntity(common, namespaceExports),
+    import: (raw, common, namespaceExports, packageName) => buildImportEntity(raw, common, namespaceExports, packageName),
+  }),
+)
 const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: string, consumable: boolean): Entity => {
   const exportNames = sortedUnique(raw.exportNames)
   const common = entityCommonOf(raw, packageName, nameForEmit, exportNames, consumable)
   const namespaceExports = namespaceExportsOf(raw)
-  if (raw.kind === 'local') return buildLocalEntity(raw, common, namespaceExports, packageName)
-  return buildNonLocalEntity(raw, common, namespaceExports, packageName)
+  return buildEntityMatch(common, namespaceExports, packageName, raw)
 }
 const nameAt = (names: ReadonlyArray<string>, index: number, fallback: string): string => names[index] ?? fallback
 

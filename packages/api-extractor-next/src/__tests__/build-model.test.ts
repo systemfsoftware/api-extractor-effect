@@ -27,7 +27,7 @@ const facts: ExtractionFacts = {
           comment: '/** A small documented interface. */',
           content: [
             { kind: 'text', text: 'interface ' },
-            { kind: 'ref', targetId: 'local:1', originalName: 'Example' },
+            { kind: 'ref', entityId: 'local:1', originalName: 'Example' },
             { kind: 'text', text: ' ' },
             { kind: 'brace', text: '{' },
             { kind: 'text', text: '\n    ' },
