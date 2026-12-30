@@ -57,7 +57,10 @@ const singleExportName = (entity: RawEntityFact): string | undefined => {
   const single = entity.exportNames[0]
   return single === undefined ? undefined : namedSingleExport(single, entity.exportNames.length)
 }
-const idealNameOf = (entity: RawEntityFact): string => singleExportName(entity) ?? entity.localName
+const namedImportName = (entity: RawEntityFact): string | undefined =>
+  entity.importInfo?.importKind === 'named' ? namedSingleFor(entity.importInfo.exportName) : undefined
+const idealNameOf = (entity: RawEntityFact): string =>
+  singleExportName(entity) ?? namedImportName(entity) ?? entity.localName
 const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
   [...new Set(values)].sort((left, right) => Order.String(left, right))
 const canonicalReferenceOf = (entity: RawEntityFact, packageName: string, nameForEmit: string): string => {
