@@ -39,9 +39,9 @@ describe('extractReport on invalid entry modules', (it) => {
       entryPoint: 'index.ts',
       exportName: 'Missing',
       modulePath: 'not-installed',
+      message:
+        'Entry point "index.ts" exports "Missing" from "not-installed", but the target could not be resolved. Fix the module path or export a declared symbol.',
     })
-    yield* expect({ namesFix: error.message.includes('Fix the module path or export a declared symbol.') })
-      .toEqual({ namesFix: true })
   })
 
   it('Should_FailWithEntryPointNotModule_When_EntryHasNoModuleSymbol', function* ({ expect }) {
@@ -49,8 +49,8 @@ describe('extractReport on invalid entry modules', (it) => {
     yield* expect(error).toMatchObject({
       _tag: 'EntryPointNotModule',
       entryPoint: 'index.ts',
+      message:
+        'Entry point "index.ts" is not a module. Add an export to the entry point or point entryPoint at a module file.',
     })
-    yield* expect({ namesFix: error.message.includes('Add an export to the entry point') })
-      .toEqual({ namesFix: true })
   })
 })
