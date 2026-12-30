@@ -203,13 +203,13 @@ describe('formatApiReport on repeated and global names', (it) => {
     }).toEqual({ hasInterface: true, hasConst: true, interfaceBeforeConst: true })
   })
 
-  it('Should_NotSuffixFunction_When_GlobalFunctionNameExists', function* ({ expect }) {
+  it('Should_RenameExportedFunction_When_ReportRefersToGlobalFunction', function* ({ expect }) {
     const report = formatApiReport(buildModel(globalFunctionFacts(['Function'])))
     yield* expect({
-      declaration: report.includes('export type Function = string;'),
-      renamed: report.includes('Function_2'),
+      declaration: report.includes('type Function_2 = string;'),
+      exportLine: report.includes('export { Function_2 as Function }'),
       globalUse: report.includes('type UsesBuiltin = Function;'),
-    }).toEqual({ declaration: true, renamed: false, globalUse: true })
+    }).toEqual({ declaration: true, exportLine: true, globalUse: true })
   })
 
   it('Should_KeepExportedFunction_When_ReportDoesNotReferToGlobalFunction', function* ({ expect }) {

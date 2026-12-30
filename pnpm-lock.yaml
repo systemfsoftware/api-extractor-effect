@@ -407,8 +407,8 @@ importers:
         version: 7.1.2
     devDependencies:
       '@systemfsoftware/oxlint-config-recommended':
-        specifier: 11.0.0-beta.8
-        version: 11.0.0-beta.8(@effect/tsgo@0.70.0)(effect@4.2.1)(oxlint-tsgolint@7.0.2007)(oxlint@1.93.0(oxlint-tsgolint@7.0.2007))(typescript@7.1.2)
+        specifier: 11.0.0-beta.10
+        version: 11.0.0-beta.10(@effect/tsgo@0.70.0)(effect@4.2.1)(oxlint-tsgolint@7.0.2007)(oxlint@1.93.0(oxlint-tsgolint@7.0.2007))(typescript@7.1.2)
       '@systemfsoftware/tsconfig':
         specifier: 'catalog:'
         version: 2.3.3
@@ -3168,8 +3168,8 @@ packages:
       oxlint-tsgolint: 7.0.2007
       typescript: '>=5.0.0'
 
-  '@systemfsoftware/oxlint-config-recommended@11.0.0-beta.8':
-    resolution: {integrity: sha512-2r/qN1e3ssVBN+LyUw5joWHOpdRbJcVZLtYuHnlDyZXrZYJiKFMvl358nysSXgWOtwD3E24GuDcPk8BuM0b2mg==}
+  '@systemfsoftware/oxlint-config-recommended@11.0.0-beta.10':
+    resolution: {integrity: sha512-cvt44+4CpRA7Udbtzo6IsBcpnkUB9Z0DPNVBiBhVBFvF9N1+Fa3j9A7/N6hfVOGbVa2NAIwih9bFpeyMqltxGw==}
     engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
     peerDependencies:
       '@effect/tsgo': 0.70.0
@@ -7110,7 +7110,7 @@ snapshots:
     transitivePeerDependencies:
       - vite-plus
 
-  '@systemfsoftware/oxlint-config-recommended@11.0.0-beta.8(@effect/tsgo@0.70.0)(effect@4.2.1)(oxlint-tsgolint@7.0.2007)(oxlint@1.93.0(oxlint-tsgolint@7.0.2007))(typescript@7.1.2)':
+  '@systemfsoftware/oxlint-config-recommended@11.0.0-beta.10(@effect/tsgo@0.70.0)(effect@4.2.1)(oxlint-tsgolint@7.0.2007)(oxlint@1.93.0(oxlint-tsgolint@7.0.2007))(typescript@7.1.2)':
     dependencies:
       '@effect/tsgo': 0.70.0
       '@systemfsoftware/oxlint-config-cell-architecture': 8.0.0-beta.3(effect@4.2.1)(oxlint-tsgolint@7.0.2007)(oxlint@1.93.0(oxlint-tsgolint@7.0.2007))(typescript@7.1.2)

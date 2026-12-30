@@ -11,18 +11,30 @@ export type OutputDifference = DifferenceSide & {
   readonly output: OutputName
 }
 
-const SIDE_LIMIT = 160
+const CONTEXT_CHARS = 80
 
 export const singleLineOf = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-export const clippedSideOf = (text: string): string => {
-  const line = singleLineOf(text)
-  const shown = line === '' ? '<empty>' : line
-  return shown.length <= SIDE_LIMIT ? shown : `${shown.slice(0, SIDE_LIMIT - 1)}…`
+const firstDifferenceIndex = (left: string, right: string): number => {
+  const limit = Math.min(left.length, right.length)
+  let index = 0
+  while (index < limit && left[index] === right[index]) index += 1
+  return index
 }
 
-export const formatOutputDifference = (difference: OutputDifference): string =>
-  `${difference.package} · ${difference.output} · ${singleLineOf(difference.piece)} · ours: ${clippedSideOf(difference.ours)} · Microsoft: ${clippedSideOf(difference.microsoft)}`
+const excerptAround = (line: string, index: number): string => {
+  if (line === '') return '<empty>'
+  const start = Math.max(0, index - CONTEXT_CHARS)
+  const end = Math.min(line.length, index + CONTEXT_CHARS)
+  return `${start > 0 ? '…' : ''}${line.slice(start, end)}${end < line.length ? '…' : ''}`
+}
+
+export const formatOutputDifference = (difference: OutputDifference): string => {
+  const ours = singleLineOf(difference.ours)
+  const microsoft = singleLineOf(difference.microsoft)
+  const index = firstDifferenceIndex(ours, microsoft)
+  return `${difference.package} · ${difference.output} · ${singleLineOf(difference.piece)} · first difference at character ${index} · ours: ${excerptAround(ours, index)} · Microsoft: ${excerptAround(microsoft, index)}`
+}
 
 export const formatRemoveKnownDifference = (difference: {
   readonly package: string

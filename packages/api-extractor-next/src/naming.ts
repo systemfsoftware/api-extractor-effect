@@ -1,4 +1,8 @@
-export type NameEntry = { readonly idealName: string; readonly exportNames: ReadonlyArray<string> }
+export type NameEntry = {
+  readonly idealName: string
+  readonly exportNames: ReadonlyArray<string>
+  readonly declared?: boolean
+}
 export type AssignNamesRequest = { readonly entries: ReadonlyArray<NameEntry>; readonly globalNames: ReadonlyArray<string> }
 
 const idealOf = (entry: NameEntry): string => {
@@ -6,21 +10,31 @@ const idealOf = (entry: NameEntry): string => {
   return first === undefined ? entry.idealName : first
 }
 const candidateOf = (base: string, suffix: number): string => (suffix === 1 ? base : `${base}_${suffix}`)
-const isBlocked = (candidate: string, used: ReadonlySet<string>): boolean =>
-  candidate === 'default' || used.has(candidate)
-const freeName = (base: string, suffix: number, used: ReadonlySet<string>): string => {
+const isTaken = (candidate: string, used: ReadonlySet<string>, globals: ReadonlySet<string>): boolean =>
+  used.has(candidate) || globals.has(candidate)
+const isBlocked = (candidate: string, used: ReadonlySet<string>, globals: ReadonlySet<string>): boolean =>
+  candidate === 'default' || isTaken(candidate, used, globals)
+const freeName = (base: string, suffix: number, used: ReadonlySet<string>, globals: ReadonlySet<string>): string => {
   const candidate = candidateOf(base, suffix)
-  return isBlocked(candidate, used) ? freeName(base, suffix + 1, used) : candidate
+  return isBlocked(candidate, used, globals) ? freeName(base, suffix + 1, used, globals) : candidate
 }
-const isFreeIdeal = (entry: NameEntry, ideal: string): boolean =>
-  entry.exportNames.includes(ideal) && ideal !== 'default'
-const chosenNameOf = (entry: NameEntry, ideal: string, used: ReadonlySet<string>): string =>
-  isFreeIdeal(entry, ideal) ? ideal : freeName(ideal, 1, used)
+const exportedAndNotGlobal = (entry: NameEntry, ideal: string, globals: ReadonlySet<string>): boolean =>
+  entry.exportNames.includes(ideal) && !globals.has(ideal)
+const isFreeIdeal = (entry: NameEntry, ideal: string, globals: ReadonlySet<string>): boolean =>
+  exportedAndNotGlobal(entry, ideal, globals) && ideal !== 'default'
+const NO_GLOBALS: ReadonlySet<string> = new Set()
+const globalsFor = (entry: NameEntry, globals: ReadonlySet<string>): ReadonlySet<string> =>
+  entry.declared === false ? NO_GLOBALS : globals
+const chosenNameOf = (entry: NameEntry, ideal: string, used: ReadonlySet<string>, globals: ReadonlySet<string>): string => {
+  const applicableGlobals = globalsFor(entry, globals)
+  return isFreeIdeal(entry, ideal, applicableGlobals) ? ideal : freeName(ideal, 1, used, applicableGlobals)
+}
 
 export const assignNames = (request: AssignNamesRequest): ReadonlyArray<string> => {
   const used = new Set(request.entries.flatMap((entry) => [...entry.exportNames]))
+  const globals = new Set(request.globalNames)
   return request.entries.reduce<ReadonlyArray<string>>((names, entry) => {
-    const chosen = chosenNameOf(entry, idealOf(entry), used)
+    const chosen = chosenNameOf(entry, idealOf(entry), used, globals)
     used.add(chosen)
     return [...names, chosen]
   }, [])

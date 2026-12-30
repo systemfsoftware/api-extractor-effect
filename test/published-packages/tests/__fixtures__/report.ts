@@ -5,6 +5,7 @@ const EXPORT_DECLARATION =
   /^export\s+(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:class|interface|type|function|const|let|var|enum|namespace|module)\s+([A-Za-z_$][\w$]*|"[^"]+")/
 const EXPORT_LIST = /^export\s*\{\s*(?:([A-Za-z_$][\w$]*)\s+as\s+)?([A-Za-z_$][\w$]*)\s*\}/
 const LOCAL_DECLARATION = /^declare\s+(?:abstract\s+)?(?:class|interface|type|function|const|let|var|enum|namespace|module)\s+([A-Za-z_$][\w$]*)/
+const UNEXPORTED_DECLARATION = /^(?:abstract\s+)?(?:class|interface|type|function|const|let|var|enum|namespace|module)\s+([A-Za-z_$][\w$]*)/
 
 const codeLinesOf = (text: string): ReadonlyArray<string> => {
   const lines = text.split('\n').map((line) => line.replace(/\r$/, ''))
@@ -34,7 +35,7 @@ const blocksOf = (lines: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<str
 
 const quotedNameOf = (name: string): string => name.replace(/^"|"$/g, '')
 
-const itemNameOf = (block: ReadonlyArray<string>): string | undefined => {
+const exportedNameOf = (block: ReadonlyArray<string>): string | undefined => {
   for (const line of block) {
     const trimmed = line.trim()
     if (/^export\s+default\b/.test(trimmed)) return 'default'
@@ -42,7 +43,16 @@ const itemNameOf = (block: ReadonlyArray<string>): string | undefined => {
     if (declaration?.[1] !== undefined) return quotedNameOf(declaration[1])
     const exportList = EXPORT_LIST.exec(trimmed)
     if (exportList?.[2] !== undefined) return exportList[2]
-    const local = LOCAL_DECLARATION.exec(trimmed)
+  }
+  return undefined
+}
+
+const itemNameOf = (block: ReadonlyArray<string>): string | undefined => {
+  const exported = exportedNameOf(block)
+  if (exported !== undefined) return exported
+  for (const line of block) {
+    const trimmed = line.trim()
+    const local = LOCAL_DECLARATION.exec(trimmed) ?? UNEXPORTED_DECLARATION.exec(trimmed)
     if (local?.[1] !== undefined) return `local:${local[1]}`
   }
   if (block.every((line) => line.trim().startsWith('//'))) return 'warnings'

@@ -6,6 +6,7 @@ import type {
   RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
 } from './model.js'
 import { assignNames } from './naming.js'
+import { entityIdsOfPieces } from './piece-ids.js'
 import { sortKeyOf } from './ordering.js'
 
 const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, beta: 2, public: 3 }
@@ -58,16 +59,10 @@ const singleExportName = (entity: RawEntityFact): string | undefined => {
   const single = entity.exportNames[0]
   return single === undefined ? undefined : namedSingleExport(single, entity.exportNames.length)
 }
-const isNamedImportInfo = (info: ImportInfo | undefined): info is ImportInfo =>
-  info !== undefined && info.importKind === 'named'
-const namedImportName = (entity: RawEntityFact): string | undefined => {
-  const info = entity.importInfo
-  return isNamedImportInfo(info) ? namedSingleFor(info.exportName) : undefined
-}
-const exportedOrImportedName = (entity: RawEntityFact): string | undefined =>
-  singleExportName(entity) ?? namedImportName(entity)
+const namedImportName = (entity: RawEntityFact): string | undefined =>
+  entity.importInfo?.importKind === 'named' ? namedSingleFor(entity.importInfo.exportName) : undefined
 const idealNameOf = (entity: RawEntityFact): string =>
-  exportedOrImportedName(entity) ?? entity.localName
+  singleExportName(entity) ?? namedImportName(entity) ?? entity.localName
 const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
   [...new Set(values)].sort((left, right) => Order.String(left, right))
 const existingAnd = (left: boolean, right: boolean): boolean => left && right
@@ -254,21 +249,23 @@ const reachableIdsOf = (facts: ExtractionFacts): ReadonlyArray<string> => {
   return reachable.filter((id) => printableFactAt(context, id))
 }
 
+const isIncludedDeclaration = (declaration: { readonly private: boolean }): boolean => !declaration.private
+const isConsumable = (entity: RawEntityFact): boolean => entity.exportNames.length > 0 || entity.consumed === true
+const visibleEntityIdsOf = (entities: ReadonlyArray<RawEntityFact>): ReadonlySet<string> => {
+  const ids = new Set<string>()
+  for (const entity of entities) {
+    if (!isConsumable(entity)) continue
+    ids.add(entity.id)
+    entity.namespaceExports?.forEach((item) => ids.add(item.targetId))
+    const declarations = entity.declarations.filter(isIncludedDeclaration)
+    entityIdsOfPieces(isIncludedDeclaration)(declarations.flatMap((declaration) => declaration.content))
+      .forEach((id) => ids.add(id))
+  }
+  return ids
+}
 const rankOfEntity = (rankOfId: ReadonlyMap<string, number>, id: string): ReadonlyArray<number> => {
   const rank = rankOfId.get(id)
   return rank === undefined ? [] : [rank]
-}
-const buildEntityRank = (
-  facts: ExtractionFacts, names: ReadonlyArray<string>, printedRanks: ReadonlySet<number>,
-  entityIndex: number, rank: number,
-): ReadonlyArray<Entity> => {
-  const entity = facts.entities[entityIndex]
-  if (entity === undefined) return []
-  return [
-    buildEntity(
-      entity, facts.packageName, nameAt(names, entityIndex, entity.localName), printedRanks.has(rank),
-    ),
-  ]
 }
 const rankEntryAt = (facts: ExtractionFacts, rankOfId: Map<string, number>, entityIndex: number, rank: number): void => {
   const entity = facts.entities[entityIndex]
@@ -278,19 +275,32 @@ const sortKeyAt = (sortKeys: ReadonlyArray<string>, index: number): string => so
 const compareSortKeys = (sortKeys: ReadonlyArray<string>) =>
   (left: number, right: number): number => Order.String(sortKeyAt(sortKeys, left), sortKeyAt(sortKeys, right))
 export const buildModel = (facts: ExtractionFacts): ApiModel => {
-  const entries = facts.entities.map((entity) => ({ idealName: idealNameOf(entity), exportNames: entity.exportNames }))
+  const reachableIds = reachableIdsOf(facts)
+  const reachableSet = new Set(reachableIds)
+  const visibleIds = visibleEntityIdsOf(facts.entities)
+  const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id) || reachableSet.has(entity.id))
+  const entries = namedEntities.map((entity) => ({
+    idealName: idealNameOf(entity),
+    exportNames: entity.exportNames,
+    declared: isConsumable(entity) || entity.importInfo !== undefined,
+  }))
   const names = assignNames({ entries, globalNames: facts.globalNames })
-  const sortKeys = facts.entities.map((entity, index) => sortKeyOf(nameAt(names, index, entity.localName)))
+  const nameById = new Map(namedEntities.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
+  const nameOf = (entity: RawEntityFact): string => nameById.get(entity.id) ?? entity.localName
+  const sortKeys = facts.entities.map((entity) => sortKeyOf(nameOf(entity)))
   const order = facts.entities.map((_, index) => index).sort(compareSortKeys(sortKeys))
   const rankOfId = new Map<string, number>()
   order.forEach((entityIndex, rank) => rankEntryAt(facts, rankOfId, entityIndex, rank))
-  const reachableRanks = reachableIdsOf(facts)
+  const reachableRanks = reachableIds
     .flatMap((id) => rankOfEntity(rankOfId, id))
     .sort((left, right) => left - right)
   const printedRanks = new Set(printedRanksOf(reachableRanks))
-  const entities = order.flatMap((entityIndex, rank) =>
-    buildEntityRank(facts, names, printedRanks, entityIndex, rank),
-  )
+  const entities = order.flatMap((entityIndex, rank): ReadonlyArray<Entity> => {
+    const entity = facts.entities[entityIndex]
+    return entity === undefined
+      ? []
+      : [buildEntity(entity, facts.packageName, nameOf(entity), printedRanks.has(rank))]
+  })
   return {
     packageName: facts.packageName, entryPoint: facts.entryPoint, entities,
     starExportedExternalModulePaths: starPathsOf(facts.starExportedExternalModulePaths),
