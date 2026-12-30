@@ -11,31 +11,31 @@ const topLevelExportList = /^export\s*\{\s*[^}]+\}\s*;?$/
 const aliasTargetsOf = (metadata: NamespaceEntryMetadata): ReadonlyMap<string, string> =>
   new Map(metadata.aliases.map(({ alias, name }) => [alias, alias.startsWith('__member_') ? alias.slice('__member_'.length) : name]))
 
-const aliasReplacerCache = new WeakMap<ReadonlyMap<string, string>, {
+const replacerCache = new WeakMap<ReadonlyMap<string, string>, {
   readonly pattern: RegExp
   readonly targets: ReadonlyMap<string, string>
 } | undefined>()
 
-const aliasReplacerOf = (aliasTargets: ReadonlyMap<string, string>): {
+const replacerOf = (mapping: ReadonlyMap<string, string>): {
   readonly pattern: RegExp
   readonly targets: ReadonlyMap<string, string>
 } | undefined => {
-  if (aliasReplacerCache.has(aliasTargets)) return aliasReplacerCache.get(aliasTargets)
-  const pairs = [...aliasTargets.entries()]
-    .filter(([alias, target]) => alias !== target)
+  if (replacerCache.has(mapping)) return replacerCache.get(mapping)
+  const pairs = [...mapping.entries()]
+    .filter(([from, to]) => from !== to)
     .sort((left, right) => right[0].length - left[0].length)
   const replacer = pairs.length === 0
     ? undefined
     : {
-        pattern: new RegExp(`(?<![\\w$])(${pairs.map(([alias]) => escapeRegex(alias)).join('|')})(?![\\w$])`, 'g'),
+        pattern: new RegExp(`(?<![\\w$])(${pairs.map(([from]) => escapeRegex(from)).join('|')})(?![\\w$])`, 'g'),
         targets: new Map(pairs),
       }
-  aliasReplacerCache.set(aliasTargets, replacer)
+  replacerCache.set(mapping, replacer)
   return replacer
 }
 
 const replaceAliases = (text: string, aliasTargets: ReadonlyMap<string, string>): string => {
-  const replacer = aliasReplacerOf(aliasTargets)
+  const replacer = replacerOf(aliasTargets)
   if (replacer === undefined) return text
   return text.replace(replacer.pattern, (match) => replacer.targets.get(match) ?? match)
 }
@@ -175,11 +175,9 @@ const namespaceExportRenamesOf = (
 }
 
 const replaceQualifiedAliases = (text: string, renames: ReadonlyMap<string, string>): string => {
-  const sorted = [...renames.entries()].sort((left, right) => right[0].length - left[0].length)
-  return sorted.reduce((current, [key, target]) => {
-    const pattern = new RegExp(`(?<![\\w$])${escapeRegex(key)}(?![\\w$])`, 'g')
-    return current.replace(pattern, target)
-  }, text)
+  const replacer = replacerOf(renames)
+  if (replacer === undefined) return text
+  return text.replace(replacer.pattern, (match) => replacer.targets.get(match) ?? match)
 }
 
 const normalizeBlockRaw = (
@@ -524,6 +522,140 @@ const sharedPrefixLength = (left: string, right: string): number => {
   return index
 }
 
+type KnownImportBinding = { readonly identity: string; readonly local: string; readonly context: PairContext }
+
+const importBindingsOf = (line: string): ReadonlyArray<KnownImportBinding> => {
+  const sourceFile = ts.createSourceFile('import.ts', line, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const statement = sourceFile.statements[0]
+  if (
+    statement === undefined || !ts.isImportDeclaration(statement) || statement.importClause === undefined
+    || statement.moduleSpecifier === undefined || !ts.isStringLiteral(statement.moduleSpecifier)
+  ) {
+    return []
+  }
+  const moduleName = statement.moduleSpecifier.text
+  const bindings: Array<KnownImportBinding> = []
+  if (statement.importClause.name !== undefined) {
+    bindings.push({ identity: `default\0${moduleName}`, local: statement.importClause.name.text, context: 'value' })
+  }
+  const namedBindings = statement.importClause.namedBindings
+  if (namedBindings !== undefined) {
+    if (ts.isNamespaceImport(namedBindings)) {
+      bindings.push({ identity: `namespace\0${moduleName}`, local: namedBindings.name.text, context: 'namespace' })
+    } else {
+      namedBindings.elements.forEach((element) => {
+        bindings.push({
+          identity: `named\0${moduleName}\0${(element.propertyName ?? element.name).text}`,
+          local: element.name.text,
+          context: 'value',
+        })
+      })
+    }
+  }
+  return bindings
+}
+
+const importIdentitiesOf = (lines: ReadonlyArray<string>): Map<string, ReadonlyArray<KnownImportBinding>> => {
+  const byIdentity = new Map<string, Array<KnownImportBinding>>()
+  for (const line of lines) {
+    for (const binding of importBindingsOf(line)) {
+      const bindings = byIdentity.get(binding.identity) ?? []
+      if (!bindings.some((existing) => existing.local === binding.local)) bindings.push(binding)
+      byIdentity.set(binding.identity, bindings)
+    }
+  }
+  return byIdentity
+}
+
+const declaredBlocksOf = (input: {
+  readonly report: string
+  readonly aliasTargets: ReadonlyMap<string, string>
+  readonly qualifiedRenames: ReadonlyMap<string, string>
+  readonly acceptedCanonicalNames?: ReadonlySet<string>
+}): ReadonlyArray<{ readonly name: string; readonly canonicalName: string; readonly key: string }> =>
+  reportBlocksOf(input.report).blocks.flatMap((block) => {
+    if (block.name.startsWith('local:') || block.name === 'warnings' || /^block \d+$/.test(block.name)) return []
+    const canonicalName = input.aliasTargets.get(block.name) ?? block.name
+    if (input.acceptedCanonicalNames !== undefined && !input.acceptedCanonicalNames.has(canonicalName)) return []
+    return [{
+      name: block.name,
+      canonicalName,
+      key: normalizeBlockRaw(block.text, input.aliasTargets, input.qualifiedRenames),
+    }]
+  })
+
+const seedKnownPairs = (input: {
+  readonly oursReport: string
+  readonly namespaceReport: string
+  readonly aliasTargets: ReadonlyMap<string, string>
+  readonly qualifiedRenames: ReadonlyMap<string, string>
+  readonly oursToTheirs: Map<string, string>
+  readonly theirsToOurs: Map<string, string>
+}): void => {
+  const addPair = (context: PairContext, ours: string, theirs: string): void => {
+    const oursKey = pairKey(context, ours)
+    const theirsKey = pairKey(context, theirs)
+    const existingOurs = input.oursToTheirs.get(oursKey)
+    const existingTheirs = input.theirsToOurs.get(theirsKey)
+    if ((existingOurs !== undefined && existingOurs !== theirs) || (existingTheirs !== undefined && existingTheirs !== ours)) return
+    input.oursToTheirs.set(oursKey, theirs)
+    input.theirsToOurs.set(theirsKey, ours)
+  }
+  const pairImportLocals = (
+    context: PairContext,
+    oursLocals: ReadonlyArray<string>,
+    theirsLocals: ReadonlyArray<string>,
+  ): void => {
+    const oursRemaining: Array<string> = []
+    const theirsRemaining = [...theirsLocals]
+    for (const name of oursLocals) {
+      const index = theirsRemaining.indexOf(name)
+      if (index === -1) {
+        oursRemaining.push(name)
+        continue
+      }
+      addPair(context, name, name)
+      theirsRemaining.splice(index, 1)
+    }
+    while (oursRemaining.length > 0 && theirsRemaining.length > 0) {
+      const ours = oursRemaining.shift()
+      const theirs = theirsRemaining.shift()
+      if (ours !== undefined && theirs !== undefined) addPair(context, ours, theirs)
+    }
+  }
+  const oursImports = importIdentitiesOf(reportBlocksOf(input.oursReport).imports)
+  const namespaceImports = importIdentitiesOf(reportBlocksOf(input.namespaceReport).imports)
+  oursImports.forEach((oursBindings, identity) => {
+    const theirsBindings = namespaceImports.get(identity)
+    if (theirsBindings === undefined) return
+    const context = oursBindings[0]?.context
+    if (context === undefined || theirsBindings[0]?.context !== context) return
+    pairImportLocals(context, oursBindings.map((binding) => binding.local), theirsBindings.map((binding) => binding.local))
+  })
+  const oursDeclared = declaredBlocksOf({
+    report: input.oursReport,
+    aliasTargets: input.aliasTargets,
+    qualifiedRenames: input.qualifiedRenames,
+  })
+  const declaredByKey = new Map<string, Array<string>>()
+  declaredBlocksOf({
+    report: input.namespaceReport,
+    aliasTargets: input.aliasTargets,
+    qualifiedRenames: input.qualifiedRenames,
+    acceptedCanonicalNames: new Set(oursDeclared.map((block) => block.canonicalName)),
+  }).forEach((block) => {
+    const key = `${block.canonicalName}\0${block.key}`
+    const names = declaredByKey.get(key) ?? []
+    if (!names.includes(block.name)) names.push(block.name)
+    declaredByKey.set(key, names)
+  })
+  oursDeclared.forEach((block) => {
+    const theirsNames = declaredByKey.get(`${block.canonicalName}\0${block.key}`)
+    if (theirsNames === undefined) return
+    for (const theirs of theirsNames) addPair('value', block.name, theirs)
+  })
+}
+
 export const namespaceMatchedDifferencesOf = (input: {
   readonly differences: ReadonlyArray<DifferenceSide>
   readonly oursReport: string
@@ -589,6 +721,14 @@ export const namespaceMatchedDifferencesOf = (input: {
     (namespaceByKey.get(`${ours.kind}\0${ours.key}`) ?? []).filter((item) => !matchedMs.has(item.index))
   const oursToTheirs = new Map<string, string>()
   const theirsToOurs = new Map<string, string>()
+  seedKnownPairs({
+    oursReport: input.oursReport,
+    namespaceReport: input.namespaceReport,
+    aliasTargets,
+    qualifiedRenames,
+    oursToTheirs,
+    theirsToOurs,
+  })
   const matchedOurs = new Map<number, number>()
   const conflicts = new Map<number, { readonly theirs: NamespaceMatchItem; readonly conflict: string }>()
   const consumeMatch = (oursIndex: number, theirs: NamespaceMatchItem, check: Extract<MatchCheck, { readonly ok: true }>): void => {
