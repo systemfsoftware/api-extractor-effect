@@ -1,0 +1,1312 @@
+{
+  "schema": "bend-freeze/v2",
+  "status": "baking",
+  "first_registered_at": "2026-12-30T12:32:09.398Z",
+  "laws_sha256": "e9eea5b8a1543bb3b010c7b227068c0eea05e98ab40c8e307ef82d6042a4b232",
+  "bake": {
+    "min_soak_hours": 168,
+    "min_clean_runs": 5,
+    "min_workload_runs": 10,
+    "started_at": "2026-12-30T15:27:47.234Z",
+    "started_commit": "1f27bc41f71e481c235171834c7e5b07bbdb2b4b"
+  },
+  "freeze": null,
+  "declarations": [
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "NameEntry",
+      "text": "type NameEntry is Data: NameEntry{ideal: Nat, exports: +List<Nat>, declared: Bool, forbidden: +List<Nat>, candidates: +List<Nat>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "AssignNamesRequest",
+      "text": "type AssignNamesRequest is Data: AssignNamesRequest{entries: +List<NameEntry>, globals: +List<Nat>, default_token: Nat}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_if",
+      "text": "def add_if(cond: Bool, +n: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "choose_nat",
+      "text": "def choose_nat(cond: Bool, +a: Nat, +b: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "empty_entry",
+      "text": "def empty_entry() -> NameEntry:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "nat_list_length_loop",
+      "text": "def nat_list_length_loop(+items: +List<Nat>, +acc: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "list_length",
+      "text": "def list_length(+items: +List<Nat>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "nat_list_count_loop",
+      "text": "def nat_list_count_loop(+items: +List<Nat>, +token: Nat, +acc: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "list_count",
+      "text": "def list_count(+items: +List<Nat>, +token: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "list_contains",
+      "text": "def list_contains(+items: +List<Nat>, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "prepend_all",
+      "text": "def prepend_all(+items: +List<Nat>, +acc: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "entry_at_loop",
+      "text": "def entry_at_loop(+entries: +List<NameEntry>, +index: Nat) -> NameEntry:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "entry_at",
+      "text": "def entry_at(+request: AssignNamesRequest, +index: Nat) -> NameEntry:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "ideal_of_entry",
+      "text": "def ideal_of_entry(+entry: NameEntry) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidates_of_entry",
+      "text": "def candidates_of_entry(+entry: NameEntry) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "entry_count_loop",
+      "text": "def entry_count_loop(+entries: +List<NameEntry>, +acc: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "entry_count",
+      "text": "def entry_count(+request: AssignNamesRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "ideal_at",
+      "text": "def ideal_at(+request: AssignNamesRequest, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "export_name_used_loop",
+      "text": "def export_name_used_loop(+entries: +List<NameEntry>, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "export_name_used",
+      "text": "def export_name_used(+request: AssignNamesRequest, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "parts_allow",
+      "text": "def parts_allow(+declared: Bool, +forbidden: +List<Nat>, +globals: +List<Nat>, +default_token: Nat, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "entry_allows",
+      "text": "def entry_allows(+entry: NameEntry, +globals: +List<Nat>, +default_token: Nat, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "name_allowed",
+      "text": "def name_allowed(+request: AssignNamesRequest, +index: Nat, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "ideal_free_entry",
+      "text": "def ideal_free_entry( +ideal: Nat, +exports: +List<Nat>, +declared: Bool, +forbidden: +List<Nat>, +globals: +List<Nat>, +default_token: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "ideal_free_request_entry",
+      "text": "def ideal_free_request_entry(+entry: NameEntry, +globals: +List<Nat>, +default_token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "ideal_is_free",
+      "text": "def ideal_is_free(+request: AssignNamesRequest, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "name_at",
+      "text": "def name_at(+names: +List<Nat>, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "collect_exports_loop",
+      "text": "def collect_exports_loop(+entries: +List<NameEntry>, +acc: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidate_free_parts",
+      "text": "def candidate_free_parts( +declared: Bool, +forbidden: +List<Nat>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +token: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "first_free_in",
+      "text": "def first_free_in( +candidates: +List<Nat>, +declared: Bool, +forbidden: +List<Nat>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, ) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "choose_name_for",
+      "text": "def choose_name_for( +entry: NameEntry, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, ) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "assign_loop",
+      "text": "def assign_loop( +entries: +List<NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +acc: +List<Nat>, ) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "assign_names",
+      "text": "def assign_names(+request: AssignNamesRequest) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "chosen_at",
+      "text": "def chosen_at(+request: AssignNamesRequest, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "chosen_before_loop",
+      "text": "def chosen_before_loop(+request: AssignNamesRequest, +countdown: Nat, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "chosen_before",
+      "text": "def chosen_before(+request: AssignNamesRequest, +index: Nat, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "used_before",
+      "text": "def used_before(+request: AssignNamesRequest, +index: Nat, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidate_is_free",
+      "text": "def candidate_is_free(+request: AssignNamesRequest, +index: Nat, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidate_at",
+      "text": "def candidate_at(+request: AssignNamesRequest, +index: Nat, +position: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "earlier_candidates_blocked",
+      "text": "def earlier_candidates_blocked(+request: AssignNamesRequest, +index: Nat, +position: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "scan_candidates",
+      "text": "def scan_candidates(+request: AssignNamesRequest, +index: Nat, +candidates: +List<Nat>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "first_free_candidate",
+      "text": "def first_free_candidate(+request: AssignNamesRequest, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "export_owner_count_loop",
+      "text": "def export_owner_count_loop(+entries: +List<NameEntry>, +token: Nat, +acc: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "export_owner_count",
+      "text": "def export_owner_count(+request: AssignNamesRequest, +token: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "export_owned_twice",
+      "text": "def export_owned_twice(+request: AssignNamesRequest, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "exports_list_unique",
+      "text": "def exports_list_unique(+request: AssignNamesRequest, +items: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "exports_unique_loop",
+      "text": "def exports_unique_loop(+request: AssignNamesRequest, +entries: +List<NameEntry>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "exports_unique",
+      "text": "def exports_unique(+request: AssignNamesRequest) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidates_distinct_list",
+      "text": "def candidates_distinct_list(+items: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "blocked_in_candidates",
+      "text": "def blocked_in_candidates(+request: AssignNamesRequest, +index: Nat, +items: +List<Nat>, +acc: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "entry_ready",
+      "text": "def entry_ready(+request: AssignNamesRequest, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "names_ready_loop",
+      "text": "def names_ready_loop(+request: AssignNamesRequest, +remaining: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "names_ready",
+      "text": "def names_ready(+request: AssignNamesRequest) -> Bool:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "discBool",
+      "text": "def discBool(b: Bool) -> Type:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "noFalseTrue",
+      "text": "def noFalseTrue(e: {False{} == True{} : Bool}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "absurdFalseTrue",
+      "text": "def absurdFalseTrue(-A: Type, e: {False{} == True{} : Bool}) -> A:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "falseEqTrueElim",
+      "text": "def falseEqTrueElim(b: Bool, h: {b == False{} : Bool}, g: {b == True{} : Bool}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_false",
+      "text": "def or_false(x: Bool) -> {Bool.or(x, False{}) == x : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "false_or",
+      "text": "def false_or(x: Bool) -> {Bool.or(False{}, x) == x : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_true_right",
+      "text": "def or_true_right(x: Bool) -> {Bool.or(x, True{}) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_assoc",
+      "text": "def or_assoc(a: Bool, +b: Bool, +c: Bool) -> {Bool.or(Bool.or(a, b), c) == Bool.or(a, Bool.or(b, c)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_comm",
+      "text": "def or_comm(a: Bool, +b: Bool) -> {Bool.or(a, b) == Bool.or(b, a) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "and_true",
+      "text": "def and_true(a: Bool) -> {Bool.and(a, True{}) == a : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "and_left",
+      "text": "def and_left(a: Bool, b: Bool) -> {Bool.and(a, b) == True{} : Bool} -> {a == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "and_right",
+      "text": "def and_right(a: Bool, b: Bool) -> {Bool.and(a, b) == True{} : Bool} -> {b == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "and_intro",
+      "text": "def and_intro(a: Bool, b: Bool) -> {a == True{} : Bool} -> {b == True{} : Bool} -> {Bool.and(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "and_false_right",
+      "text": "def and_false_right(a: Bool) -> {Bool.and(a, False{}) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "not_true_false",
+      "text": "def not_true_false(b: Bool) -> {b == True{} : Bool} -> {Bool.not(b) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "not_false_true",
+      "text": "def not_false_true(b: Bool) -> {b == False{} : Bool} -> {Bool.not(b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_or",
+      "text": "def pick_or(c: Bool, +b: Bool) -> {Bool.pick(Unit -> Bool, c, _ => True{}, _ => b)(Unit{}) == Bool.or(c, b) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "add_zero",
+      "text": "def add_zero(a: Nat) -> {Nat.add(a, 0n) == a : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "add_succ_right",
+      "text": "def add_succ_right(a: Nat, -b: Nat) -> {Nat.add(a, 1n+b) == 1n+Nat.add(a, b) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "add_assoc",
+      "text": "def add_assoc(a: Nat, -b: Nat, -c: Nat) -> {Nat.add(Nat.add(a, b), c) == Nat.add(a, Nat.add(b, c)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "add_comm",
+      "text": "def add_comm(a: Nat, +b: Nat) -> {Nat.add(a, b) == Nat.add(b, a) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "append_nat",
+      "text": "def append_nat(+xs: +List<Nat>, +ys: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "append_nil_right",
+      "text": "def append_nil_right(+xs: +List<Nat>) -> {append_nat(xs, Nil{}) == xs : +List<Nat>}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "append_assoc",
+      "text": "def append_assoc(+xs: +List<Nat>, +ys: +List<Nat>, +zs: +List<Nat>) -> {append_nat(append_nat(xs, ys), zs) == append_nat(xs, append_nat(ys, zs)) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "reverse_go_append",
+      "text": "def reverse_go_append(+xs: +List<Nat>, +acc: +List<Nat>) -> {List.reverse.go(&2, Nat, xs, acc) == append_nat(List.reverse.go(&2, Nat, xs, Nil{}), acc) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "reverse_cons",
+      "text": "def reverse_cons(+x: Nat, +xs: +List<Nat>) -> {List.reverse(&2, Nat, x <> xs) == append_nat(List.reverse(&2, Nat, xs), x <> Nil{}) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "len_loop",
+      "text": "def len_loop(+xs: +List<Nat>, +acc: Nat) -> {Core.nat_list_length_loop(xs, acc) == Nat.add(acc, Core.list_length(xs)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "list_length_cons",
+      "text": "def list_length_cons(+x: Nat, +rest: +List<Nat>) -> {Core.list_length(x <> rest) == Nat.add(1n, Core.list_length(rest)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "list_length_append",
+      "text": "def list_length_append(+xs: +List<Nat>, +ys: +List<Nat>) -> {Core.list_length(append_nat(xs, ys)) == Nat.add(Core.list_length(xs), Core.list_length(ys)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "rev_go_len",
+      "text": "def rev_go_len(+xs: +List<Nat>, +acc: +List<Nat>) -> {Core.list_length(List.reverse.go(&2, Nat, xs, acc)) == Nat.add(Core.list_length(acc), Core.list_length(xs)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "reverse_length",
+      "text": "def reverse_length(+xs: +List<Nat>) -> {Core.list_length(List.reverse(&2, Nat, xs)) == Core.list_length(xs) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "list_contains_cons",
+      "text": "def list_contains_cons(+x: Nat, +rest: +List<Nat>, +tok: Nat) -> {Core.list_contains(x <> rest, tok) == Bool.or(Nat.is_eq(x, tok), Core.list_contains(rest, tok)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_assoc_eq",
+      "text": "def or_assoc_eq(a: Bool, +b: Bool, +c: Bool) -> {Bool.or(a, Bool.or(b, c)) == Bool.or(Bool.or(a, b), c) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "contains_append",
+      "text": "def contains_append(+xs: +List<Nat>, +ys: +List<Nat>, +tok: Nat) -> {Core.list_contains(append_nat(xs, ys), tok) == Bool.or(Core.list_contains(xs, tok), Core.list_contains(ys, tok)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "contains_prepend_all",
+      "text": "def contains_prepend_all(+xs: +List<Nat>, +acc: +List<Nat>, +tok: Nat) -> {Core.list_contains(Core.prepend_all(xs, acc), tok) == Bool.or(Core.list_contains(xs, tok), Core.list_contains(acc, tok)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "contains_collect_exports",
+      "text": "def contains_collect_exports(+entries: +List<Core.NameEntry>, +acc: +List<Nat>, +tok: Nat) -> {Core.list_contains(Core.collect_exports_loop(entries, acc), tok) == Bool.or(Core.export_name_used_loop(entries, tok), Core.list_contains(acc, tok)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "entry_count_shift",
+      "text": "def entry_count_shift(+entries: +List<Core.NameEntry>, +acc: Nat) -> {Core.entry_count_loop(entries, acc) == Nat.add(acc, Core.entry_count_loop(entries, 0n)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "entry_count_cons",
+      "text": "def entry_count_cons(+entry: Core.NameEntry, +rest: +List<Core.NameEntry>) -> {Core.entry_count_loop(entry <> rest, 0n) == Nat.add(1n, Core.entry_count_loop(rest, 0n)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "fold_names",
+      "text": "def fold_names(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "fold_choice",
+      "text": "def fold_choice(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat) -> Nat:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "assign_loop_decompose",
+      "text": "def assign_loop_decompose(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +acc: +List<Nat>) -> {Core.assign_loop(entries, globals, default_token, used, acc) == append_nat(List.reverse(&2, Nat, acc), Core.assign_loop(entries, globals, default_token, used, Nil{})) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "assign_loop_cons",
+      "text": "def assign_loop_cons(+entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>) -> {Core.assign_loop(entry <> rest, globals, default_token, used, Nil{}) == Core.choose_name_for(entry, globals, default_token, used) <> Core.assign_loop(rest, globals, default_token, Core.choose_name_for(entry, globals, default_token, used) <> used, Nil{}) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "name_at_fold",
+      "text": "def name_at_fold(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat) -> {Core.name_at(Core.assign_loop(entries, globals, default_token, used, Nil{}), idx) == fold_choice(entries, globals, default_token, used, idx) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "choice_or_before",
+      "text": "def choice_or_before(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +count: Nat, +tok: Nat) -> Bool:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "choice_or_before_cons",
+      "text": "def choice_or_before_cons(+entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +p: Nat, +tok: Nat) -> {choice_or_before(entry <> rest, globals, default_token, used, 1n+p, tok) == Bool.or(Nat.is_eq(Core.choose_name_for(entry, globals, default_token, used), tok), choice_or_before(rest, globals, default_token, Core.choose_name_for(entry, globals, default_token, used) <> used, p, tok)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "nb_cong",
+      "text": "def nb_cong(+a: Nat, +b: Nat, +tok: Nat, +e: {a == b : Nat}) -> {Nat.is_eq(a, tok) == Nat.is_eq(b, tok) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_idem",
+      "text": "def or_idem(b: Bool) -> {Bool.or(b, b) == b : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_swap",
+      "text": "def or_swap(a: Bool, +b: Bool, +c: Bool) -> {Bool.or(a, Bool.or(b, c)) == Bool.or(b, Bool.or(a, c)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "choice_or_before_eq_chosen_before",
+      "text": "def choice_or_before_eq_chosen_before(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +tok: Nat) -> {choice_or_before(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx, tok) == Core.chosen_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "fold_used",
+      "text": "def fold_used(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "prefix_has",
+      "text": "def prefix_has(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +count: Nat, +tok: Nat) -> Bool:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "used_contains_prefix",
+      "text": "def used_contains_prefix(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +count: Nat, +tok: Nat) -> {Core.list_contains(fold_used(entries, globals, default_token, used, count), tok) == Bool.or(Core.list_contains(used, tok), prefix_has(entries, globals, default_token, used, count, tok)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "le_zero",
+      "text": "def le_zero(+count: Nat, +h: {Nat.is_le(count, 0n) == True{} : Bool}) -> {count == 0n : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_to_le",
+      "text": "def lt_to_le(+a: Nat, +b: Nat, +h: {Nat.is_lt(a, b) == True{} : Bool}) -> {Nat.is_le(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "prefix_eq_choice_or_before",
+      "text": "def prefix_eq_choice_or_before(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +count: Nat, +tok: Nat, +h: {Nat.is_le(count, Core.entry_count_loop(entries, 0n)) == True{} : Bool}) -> {prefix_has(entries, globals, default_token, used, count, tok) == choice_or_before(entries, globals, default_token, used, count, tok) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "used_before_fold",
+      "text": "def used_before_fold(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +tok: Nat) -> {Core.used_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok) == Bool.or(Core.export_name_used_loop(entries, tok), Core.chosen_before_loop(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok)) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "collect_exports_contains",
+      "text": "def collect_exports_contains(+entries: +List<Core.NameEntry>, +tok: Nat) -> {Core.list_contains(Core.collect_exports_loop(entries, Nil{}), tok) == Core.export_name_used_loop(entries, tok) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "fold_used_membership",
+      "text": "def fold_used_membership(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +tok: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}) -> {Core.list_contains(fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx), tok) == Core.used_before(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "declared_of_entry",
+      "text": "def declared_of_entry(+entry: Core.NameEntry) -> Bool:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "forbidden_of_entry",
+      "text": "def forbidden_of_entry(+entry: Core.NameEntry) -> +List<Nat>:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "entry_allows_parts",
+      "text": "def entry_allows_parts(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +tok: Nat) -> {Core.entry_allows(entry, globals, default_token, tok) == Core.parts_allow(declared_of_entry(entry), forbidden_of_entry(entry), globals, default_token, tok) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_and",
+      "text": "def pick_and(c: Bool, +b: Bool) -> {Bool.pick(Unit -> Bool, c, _ => b, _ => False{})(Unit{}) == Bool.and(c, b) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_nat_cong",
+      "text": "def pick_nat_cong(c: Bool, +first: Nat, +next1: Nat, +next2: Nat, +ih: {next1 == next2 : Nat}) -> {Bool.pick(Unit -> Nat, c, _ => first, _ => next1)(Unit{}) == Bool.pick(Unit -> Nat, c, _ => first, _ => next2)(Unit{}) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_rest",
+      "text": "def lt_rest(+entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +p: Nat, +h: {Nat.is_lt(1n+p, Core.entry_count_loop(entry <> rest, 0n)) == True{} : Bool}) -> {Nat.is_lt(p, Core.entry_count_loop(rest, 0n)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "fold_choice_entry",
+      "text": "def fold_choice_entry(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}) -> {fold_choice(entries, globals, default_token, used, idx) == Core.choose_name_for(Core.entry_at_loop(entries, idx), globals, default_token, fold_used(entries, globals, default_token, used, idx)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "candidate_free_matches",
+      "text": "def candidate_free_matches(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +tok: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}) -> {Core.candidate_free_parts(declared_of_entry(Core.entry_at_loop(entries, idx)), forbidden_of_entry(Core.entry_at_loop(entries, idx)), globals, default_token, fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx), tok) == Core.candidate_is_free(Core.AssignNamesRequest{entries, globals, default_token}, idx, tok) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "first_free_in_scan_list",
+      "text": "def first_free_in_scan_list(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +cands: +List<Nat>) -> {Core.first_free_in(cands, declared_of_entry(Core.entry_at_loop(entries, idx)), forbidden_of_entry(Core.entry_at_loop(entries, idx)), globals, default_token, fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx)) == Core.scan_candidates(Core.AssignNamesRequest{entries, globals, default_token}, idx, cands) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "first_free_in_scan",
+      "text": "def first_free_in_scan(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}) -> {Core.first_free_in(Core.candidates_of_entry(Core.entry_at_loop(entries, idx)), declared_of_entry(Core.entry_at_loop(entries, idx)), forbidden_of_entry(Core.entry_at_loop(entries, idx)), globals, default_token, fold_used(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx)) == Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "assign_loop_len",
+      "text": "def assign_loop_len(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +acc: +List<Nat>) -> {Core.list_length(Core.assign_loop(entries, globals, default_token, used, acc)) == Nat.add(Core.list_length(acc), Core.entry_count_loop(entries, 0n)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ideal_free_fold_choice",
+      "text": "def ideal_free_fold_choice(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat, +h: {Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token) == True{} : Bool}) -> {fold_choice(entries, globals, default_token, used, idx) == Core.ideal_of_entry(Core.entry_at_loop(entries, idx)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_zero_cons",
+      "text": "def lt_zero_cons(+entry: Core.NameEntry, +rest: +List<Core.NameEntry>) -> {Nat.is_lt(0n, Core.entry_count_loop(entry <> rest, 0n)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_false_rest",
+      "text": "def lt_false_rest(+entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +p: Nat, +h: {Nat.is_lt(1n+p, Core.entry_count_loop(entry <> rest, 0n)) == False{} : Bool}) -> {Nat.is_lt(p, Core.entry_count_loop(rest, 0n)) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "fold_choice_past",
+      "text": "def fold_choice_past(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +idx: Nat, +h: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == False{} : Bool}) -> {fold_choice(entries, globals, default_token, used, idx) == 0n : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "candidates_at_past",
+      "text": "def candidates_at_past(+entries: +List<Core.NameEntry>, +idx: Nat, +h: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == False{} : Bool}) -> {Core.candidates_of_entry(Core.entry_at_loop(entries, idx)) == Nil{} : +List<Nat>}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "first_free_candidate_past",
+      "text": "def first_free_candidate_past(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +h: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == False{} : Bool}) -> {Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx) == 0n : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "choose_name_for_blocked",
+      "text": "def choose_name_for_blocked(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +h: {Core.ideal_free_request_entry(entry, globals, default_token) == False{} : Bool}) -> {Core.choose_name_for(entry, globals, default_token, used) == Core.first_free_in(Core.candidates_of_entry(entry), declared_of_entry(entry), forbidden_of_entry(entry), globals, default_token, used) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ideal_blocked_choice_bool",
+      "text": "def ideal_blocked_choice_bool(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +h_ideal: {Core.ideal_is_free(Core.AssignNamesRequest{entries, globals, default_token}, idx) == False{} : Bool}, +b: Bool, +hb: {b == Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) : Bool}) -> {fold_choice(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx) == Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, idx) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "absurdTrueFalse",
+      "text": "def absurdTrueFalse(-A: Type, e: {True{} == False{} : Bool}) -> A:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "not_lt_zero",
+      "text": "def not_lt_zero(+n: Nat, +h: {Nat.is_lt(n, 0n) == True{} : Bool}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "eq_of_lt_succ_not_lt",
+      "text": "def eq_of_lt_succ_not_lt(+idx: Nat, +p: Nat, +hlt: {Nat.is_lt(idx, Nat.add(1n, p)) == True{} : Bool}, +hn: {Nat.is_lt(idx, p) == False{} : Bool}) -> {idx == p : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ready_loop_step",
+      "text": "def ready_loop_step(+request: Core.AssignNamesRequest, +p: Nat, +hready: {Core.names_ready_loop(request, 1n+p) == True{} : Bool}) -> {Bool.and(Core.entry_ready(request, p), Core.names_ready_loop(request, p)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "count_pred",
+      "text": "def count_pred(n: Nat) -> Nat:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ready_entry_loop",
+      "text": "def ready_entry_loop(+request: Core.AssignNamesRequest, +count: Nat, +idx: Nat, +hready: {Core.names_ready_loop(request, count) == True{} : Bool}, +hlt: {Nat.is_lt(idx, count) == True{} : Bool}, +c: Bool, +hc: {c == Nat.is_lt(idx, count_pred(count)) : Bool}) -> {Core.entry_ready(request, idx) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "entry_ready_of_names_ready",
+      "text": "def entry_ready_of_names_ready(+request: Core.AssignNamesRequest, +idx: Nat, +hready: {Core.names_ready(request) == True{} : Bool}, +hlt: {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}) -> {Core.entry_ready(request, idx) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "add_if_shift",
+      "text": "def add_if_shift(cond: Bool, +acc: Nat) -> {Core.add_if(cond, acc) == Nat.add(acc, Core.add_if(cond, 0n)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "blocked_shift",
+      "text": "def blocked_shift(+request: Core.AssignNamesRequest, +idx: Nat, +items: +List<Nat>, +acc: Nat) -> {Core.blocked_in_candidates(request, idx, items, acc) == Nat.add(acc, Core.blocked_in_candidates(request, idx, items, 0n)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "blocked_cons_eq",
+      "text": "def blocked_cons_eq(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +rest: +List<Nat>, +hf: {Core.candidate_is_free(request, idx, c) == False{} : Bool}) -> {Core.blocked_in_candidates(request, idx, c <> rest, 0n) == Core.blocked_in_candidates(request, idx, rest, 1n) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ge_succ_cancel",
+      "text": "def ge_succ_cancel(+a: Nat, +b: Nat, +h: {Nat.is_ge(Nat.add(1n, a), Nat.add(1n, b)) == True{} : Bool}) -> {Nat.is_ge(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "candidate_free_name_allowed",
+      "text": "def candidate_free_name_allowed(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +hfree: {Core.candidate_is_free(request, idx, c) == True{} : Bool}) -> {Core.name_allowed(request, idx, c) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_allowed_step",
+      "text": "def scan_allowed_step(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +rest: +List<Nat>, +hge: {Nat.is_ge(Core.list_length(c <> rest), Nat.add(2n, Core.blocked_in_candidates(request, idx, c <> rest, 0n))) == True{} : Bool}, +b: Bool, +hb: {b == Core.candidate_is_free(request, idx, c) : Bool}, rec: {Nat.is_ge(Core.list_length(rest), Nat.add(2n, Core.blocked_in_candidates(request, idx, rest, 0n))) == True{} : Bool} -> {Core.name_allowed(request, idx, Core.scan_candidates(request, idx, rest)) == True{} : Bool}) -> {Core.name_allowed(request, idx, Core.scan_candidates(request, idx, c <> rest)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_branch_true",
+      "text": "def pick_branch_true(c: Bool, +x: Bool, +h: {Bool.pick(Unit -> Bool, c, _ => x, _ => False{})(Unit{}) == True{} : Bool}) -> {x == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "not_true_to_false",
+      "text": "def not_true_to_false(b: Bool, +h: {Bool.not(b) == True{} : Bool}) -> {b == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_free_step",
+      "text": "def scan_free_step(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +rest: +List<Nat>, +hge: {Nat.is_ge(Core.list_length(c <> rest), Nat.add(2n, Core.blocked_in_candidates(request, idx, c <> rest, 0n))) == True{} : Bool}, +b: Bool, +hb: {b == Core.candidate_is_free(request, idx, c) : Bool}, rec: {Nat.is_ge(Core.list_length(rest), Nat.add(2n, Core.blocked_in_candidates(request, idx, rest, 0n))) == True{} : Bool} -> {Core.candidate_is_free(request, idx, Core.scan_candidates(request, idx, rest)) == True{} : Bool}) -> {Core.candidate_is_free(request, idx, Core.scan_candidates(request, idx, c <> rest)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_free_strong",
+      "text": "def scan_free_strong(+request: Core.AssignNamesRequest, +idx: Nat, +candidates: +List<Nat>, +hge: {Nat.is_ge(Core.list_length(candidates), Nat.add(2n, Core.blocked_in_candidates(request, idx, candidates, 0n))) == True{} : Bool}) -> {Core.candidate_is_free(request, idx, Core.scan_candidates(request, idx, candidates)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_allowed_strong",
+      "text": "def scan_allowed_strong(+request: Core.AssignNamesRequest, +idx: Nat, +candidates: +List<Nat>, +hge: {Nat.is_ge(Core.list_length(candidates), Nat.add(2n, Core.blocked_in_candidates(request, idx, candidates, 0n))) == True{} : Bool}) -> {Core.name_allowed(request, idx, Core.scan_candidates(request, idx, candidates)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_true_false",
+      "text": "def pick_true_false(b: Bool) -> {Bool.pick(Unit -> Bool, b, _ => True{}, _ => False{})(Unit{}) == b : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "entry_ready_parts",
+      "text": "def entry_ready_parts(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat) -> {Core.entry_ready(Core.AssignNamesRequest{entries, globals, default_token}, idx) == Bool.and(Core.candidates_distinct_list(Core.candidates_of_entry(Core.entry_at_loop(entries, idx))), Nat.is_ge(Core.list_length(Core.candidates_of_entry(Core.entry_at_loop(entries, idx))), Nat.add(2n, Core.blocked_in_candidates(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.candidates_of_entry(Core.entry_at_loop(entries, idx)), 0n)))) : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "choose_name_for_free",
+      "text": "def choose_name_for_free(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +used: +List<Nat>, +h: {Core.ideal_free_request_entry(entry, globals, default_token) == True{} : Bool}) -> {Core.choose_name_for(entry, globals, default_token, used) == Core.ideal_of_entry(entry) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ideal_free_allow",
+      "text": "def ideal_free_allow(+entry: Core.NameEntry, +globals: +List<Nat>, +default_token: Nat, +h: {Core.ideal_free_request_entry(entry, globals, default_token) == True{} : Bool}) -> {Core.parts_allow(declared_of_entry(entry), forbidden_of_entry(entry), globals, default_token, Core.ideal_of_entry(entry)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "choose_allowed_bool",
+      "text": "def choose_allowed_bool(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +hready: {Core.names_ready(Core.AssignNamesRequest{entries, globals, default_token}) == True{} : Bool}, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +b: Bool, +hb: {b == Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token) : Bool}) -> {Core.name_allowed(Core.AssignNamesRequest{entries, globals, default_token}, idx, fold_choice(entries, globals, default_token, Core.collect_exports_loop(entries, Nil{}), idx)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_false_left_elim",
+      "text": "def or_false_left_elim(a: Bool, +b: Bool, +h: {Bool.or(a, b) == False{} : Bool}) -> {a == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "or_false_right_elim",
+      "text": "def or_false_right_elim(a: Bool, b: Bool, +h: {Bool.or(a, b) == False{} : Bool}) -> {b == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_succ_right",
+      "text": "def lt_succ_right(+a: Nat, +b: Nat, +h: {Nat.is_lt(a, b) == True{} : Bool}) -> {Nat.is_lt(a, Nat.add(1n, b)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_succ_self",
+      "text": "def lt_succ_self(+n: Nat) -> {Nat.is_lt(n, Nat.add(1n, n)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_head_true_eq",
+      "text": "def scan_head_true_eq(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +rest: +List<Nat>, +h: {Core.candidate_is_free(request, idx, c) == True{} : Bool}) -> {Core.scan_candidates(request, idx, c <> rest) == c : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_head_false_eq",
+      "text": "def scan_head_false_eq(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +rest: +List<Nat>, +h: {Core.candidate_is_free(request, idx, c) == False{} : Bool}) -> {Core.scan_candidates(request, idx, c <> rest) == Core.scan_candidates(request, idx, rest) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_zero_head_bool",
+      "text": "def scan_zero_head_bool(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +rest: +List<Nat>, +hno: {Core.list_contains(c <> rest, 0n) == False{} : Bool}, +hzero: {Core.scan_candidates(request, idx, c <> rest) == 0n : Nat}, +b: Bool, +hb: {b == Core.candidate_is_free(request, idx, c) : Bool}) -> {b == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_zero_not_free_at",
+      "text": "def scan_zero_not_free_at(+request: Core.AssignNamesRequest, +idx: Nat, +cands: +List<Nat>, +pos: Nat, +hno: {Core.list_contains(cands, 0n) == False{} : Bool}, +hzero: {Core.scan_candidates(request, idx, cands) == 0n : Nat}, +hlt: {Nat.is_lt(pos, Core.list_length(cands)) == True{} : Bool}) -> {Core.candidate_is_free(request, idx, Core.name_at(cands, pos)) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "earlier_from_scan_zero",
+      "text": "def earlier_from_scan_zero(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +pos: Nat, +hmeasure: {Nat.is_lt(pos, Nat.add(1n, Core.list_length(Core.candidates_of_entry(Core.entry_at_loop(entries, idx))))) == True{} : Bool}, +hno: {Core.list_contains(Core.candidates_of_entry(Core.entry_at_loop(entries, idx)), 0n) == False{} : Bool}, +hzero: {Core.scan_candidates(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.candidates_of_entry(Core.entry_at_loop(entries, idx))) == 0n : Nat}) -> {Core.earlier_candidates_blocked(Core.AssignNamesRequest{entries, globals, default_token}, idx, pos) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "nat_eq_refl",
+      "text": "def nat_eq_refl(+n: Nat) -> {Nat.is_eq(n, n) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "distinct_head_bool",
+      "text": "def distinct_head_bool(+c: Nat, +rest: +List<Nat>, +b: Bool, +hb: {b == Core.list_contains(rest, c) : Bool}, +hdist: {Core.candidates_distinct_list(c <> rest) == True{} : Bool}) -> {b == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "distinct_head_not_contains",
+      "text": "def distinct_head_not_contains(+c: Nat, +rest: +List<Nat>, +hdist: {Core.candidates_distinct_list(c <> rest) == True{} : Bool}) -> {Core.list_contains(rest, c) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "distinct_rest",
+      "text": "def distinct_rest(+c: Nat, +rest: +List<Nat>, +hdist: {Core.candidates_distinct_list(c <> rest) == True{} : Bool}) -> {Core.candidates_distinct_list(rest) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "name_at_in_list",
+      "text": "def name_at_in_list(+cands: +List<Nat>, +pos: Nat, +hlt: {Nat.is_lt(pos, Core.list_length(cands)) == True{} : Bool}) -> {Core.list_contains(cands, Core.name_at(cands, pos)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_target_head_false",
+      "text": "def scan_target_head_false(+request: Core.AssignNamesRequest, +idx: Nat, +c: Nat, +rest: +List<Nat>, +t: Nat, +hdist: {Core.candidates_distinct_list(c <> rest) == True{} : Bool}, +htarget: {Nat.is_lt(1n+t, Core.list_length(c <> rest)) == True{} : Bool}, +hscan: {Core.scan_candidates(request, idx, c <> rest) == Core.name_at(rest, t) : Nat}, +b: Bool, +hb: {b == Core.candidate_is_free(request, idx, c) : Bool}) -> {b == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "scan_target_not_free_below",
+      "text": "def scan_target_not_free_below(+request: Core.AssignNamesRequest, +idx: Nat, +cands: +List<Nat>, +target: Nat, +q: Nat, +hdist: {Core.candidates_distinct_list(cands) == True{} : Bool}, +htarget: {Nat.is_lt(target, Core.list_length(cands)) == True{} : Bool}, +hscan: {Core.scan_candidates(request, idx, cands) == Core.name_at(cands, target) : Nat}, +hq: {Nat.is_lt(q, target) == True{} : Bool}) -> {Core.candidate_is_free(request, idx, Core.name_at(cands, q)) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "earlier_before_scan_target",
+      "text": "def earlier_before_scan_target(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +target: Nat, +hdist: {Core.candidates_distinct_list(Core.candidates_of_entry(Core.entry_at_loop(entries, idx))) == True{} : Bool}, +htarget: {Nat.is_lt(target, Core.list_length(Core.candidates_of_entry(Core.entry_at_loop(entries, idx)))) == True{} : Bool}, +hscan: {Core.scan_candidates(Core.AssignNamesRequest{entries, globals, default_token}, idx, Core.candidates_of_entry(Core.entry_at_loop(entries, idx))) == Core.name_at(Core.candidates_of_entry(Core.entry_at_loop(entries, idx)), target) : Nat}, +limit: Nat, +hlimit: {Nat.is_lt(limit, Nat.add(1n, target)) == True{} : Bool}) -> {Core.earlier_candidates_blocked(Core.AssignNamesRequest{entries, globals, default_token}, idx, limit) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "nat_eq_true_eq",
+      "text": "def nat_eq_true_eq(+a: Nat, +b: Nat, +h: {Nat.is_eq(a, b) == True{} : Bool}) -> {a == b : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "bool_false_of_not_true",
+      "text": "def bool_false_of_not_true(+b: Bool, hnot: ({b == True{} : Bool} -> Empty)) -> {b == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "nat_eq_false_of_ne",
+      "text": "def nat_eq_false_of_ne(+a: Nat, +b: Nat, hne: ({a == b : Nat} -> Empty)) -> {Nat.is_eq(a, b) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "owner_count_shift",
+      "text": "def owner_count_shift(+entries: +List<Core.NameEntry>, +tok: Nat, +acc: Nat) -> {Core.export_owner_count_loop(entries, tok, acc) == Nat.add(acc, Core.export_owner_count_loop(entries, tok, 0n)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "exports_of_entry",
+      "text": "def exports_of_entry(+entry: Core.NameEntry) -> +List<Nat>:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "owner_count_cons_zero",
+      "text": "def owner_count_cons_zero(+entry: Core.NameEntry, +rest: +List<Core.NameEntry>, +tok: Nat) -> {Core.export_owner_count_loop(entry <> rest, tok, 0n) == Nat.add(Core.add_if(Core.list_contains(exports_of_entry(entry), tok), 0n), Core.export_owner_count_loop(rest, tok, 0n)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "owner_count_positive_step",
+      "text": "def owner_count_positive_step(cond: Bool, +n: Nat, +hpos: {Nat.is_le(n, 0n) == False{} : Bool}) -> {Nat.is_le(Nat.add(Core.add_if(cond, 0n), n), 0n) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "owner_count_positive_loop",
+      "text": "def owner_count_positive_loop(+entries: +List<Core.NameEntry>, +tok: Nat, +idx: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +hcontains: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), tok) == True{} : Bool}) -> {Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 0n) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "le_one_false_succ",
+      "text": "def le_one_false_succ(+n: Nat, +h: {Nat.is_le(n, 1n) == False{} : Bool}) -> {Nat.is_le(Nat.add(1n, n), 1n) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "le_one_false_positive",
+      "text": "def le_one_false_positive(+n: Nat, +hpos: {Nat.is_le(n, 0n) == False{} : Bool}) -> {Nat.is_le(Nat.add(1n, n), 1n) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "le_one_false_add_if",
+      "text": "def le_one_false_add_if(cond: Bool, +n: Nat, +h: {Nat.is_le(n, 1n) == False{} : Bool}) -> {Nat.is_le(Nat.add(Core.add_if(cond, 0n), n), 1n) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "owner_count_two_false",
+      "text": "def owner_count_two_false(+entries: +List<Core.NameEntry>, +tok: Nat, +i: Nat, +j: Nat, +hlti: {Nat.is_lt(i, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +hltj: {Nat.is_lt(j, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +hi: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, i)), tok) == True{} : Bool}, +hj: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, j)), tok) == True{} : Bool}) -> {Nat.is_le(Core.export_owner_count_loop(entries, tok, 0n), 1n) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_branch_cond",
+      "text": "def pick_branch_cond(c: Bool, +x: Bool, +h: {Bool.pick(Unit -> Bool, c, _ => x, _ => False{})(Unit{}) == True{} : Bool}) -> {c == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_true_true",
+      "text": "def pick_true_true(c: Bool) -> {Bool.pick(Unit -> Bool, c, _ => True{}, _ => True{})(Unit{}) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "pick_branch_true_right",
+      "text": "def pick_branch_true_right(c: Bool, +x: Bool, +h: {x == True{} : Bool}) -> {Bool.pick(Unit -> Bool, c, _ => True{}, _ => x)(Unit{}) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "exports_list_unique_contains_step",
+      "text": "def exports_list_unique_contains_step(+request: Core.AssignNamesRequest, +x: Nat, +rest: +List<Nat>, +tok: Nat, +c: Bool, +hc: {c == Nat.is_le(Core.export_owner_count(request, x), 1n) : Bool}, +b: Bool, +hb: {b == Nat.is_eq(x, tok) : Bool}, +h_unique: {Core.exports_list_unique(request, x <> rest) == True{} : Bool}, +h_contains: {Core.list_contains(x <> rest, tok) == True{} : Bool}, rec: {Core.exports_list_unique(request, rest) == True{} : Bool} -> {Core.list_contains(rest, tok) == True{} : Bool} -> {Nat.is_le(Core.export_owner_count(request, tok), 1n) == True{} : Bool}) -> {Nat.is_le(Core.export_owner_count(request, tok), 1n) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "exports_list_unique_contains",
+      "text": "def exports_list_unique_contains(+request: Core.AssignNamesRequest, +items: +List<Nat>, +tok: Nat, +h_unique: {Core.exports_list_unique(request, items) == True{} : Bool}, +h_contains: {Core.list_contains(items, tok) == True{} : Bool}) -> {Nat.is_le(Core.export_owner_count(request, tok), 1n) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "exports_unique_entry_loop",
+      "text": "def exports_unique_entry_loop(+request: Core.AssignNamesRequest, +entries: +List<Core.NameEntry>, +idx: Nat, +h_unique: {Core.exports_unique_loop(request, entries) == True{} : Bool}, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}) -> {Core.exports_list_unique(request, exports_of_entry(Core.entry_at_loop(entries, idx))) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "exports_unique_entry",
+      "text": "def exports_unique_entry(+request: Core.AssignNamesRequest, +idx: Nat, +hxu: {Core.exports_unique(request) == True{} : Bool}, +hlt: {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}) -> {Core.exports_list_unique(request, exports_of_entry(Core.entry_at(request, idx))) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "export_used_of_entry_contains",
+      "text": "def export_used_of_entry_contains(+entries: +List<Core.NameEntry>, +idx: Nat, +tok: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +hcontains: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), tok) == True{} : Bool}) -> {Core.export_name_used_loop(entries, tok) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "exports_unique_no_two",
+      "text": "def exports_unique_no_two(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +i: Nat, +j: Nat, +tok: Nat, +hxu: {Core.exports_unique(Core.AssignNamesRequest{entries, globals, default_token}) == True{} : Bool}, +hlti: {Nat.is_lt(i, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +hltj: {Nat.is_lt(j, Core.entry_count_loop(entries, 0n)) == True{} : Bool}, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +hi: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, i)), tok) == True{} : Bool}, +hj: {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, j)), tok) == True{} : Bool}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ideal_free_chosen_eq",
+      "text": "def ideal_free_chosen_eq(+request: Core.AssignNamesRequest, +idx: Nat, +h: {Core.ideal_is_free(request, idx) == True{} : Bool}) -> {Core.chosen_at(request, idx) == Core.ideal_at(request, idx) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ideal_free_exports_loop",
+      "text": "def ideal_free_exports_loop(+entries: +List<Core.NameEntry>, +globals: +List<Nat>, +default_token: Nat, +idx: Nat, +h: {Core.ideal_free_request_entry(Core.entry_at_loop(entries, idx), globals, default_token) == True{} : Bool}) -> {Core.list_contains(exports_of_entry(Core.entry_at_loop(entries, idx)), Core.ideal_of_entry(Core.entry_at_loop(entries, idx))) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "ideal_free_exports",
+      "text": "def ideal_free_exports(+request: Core.AssignNamesRequest, +idx: Nat, +h: {Core.ideal_is_free(request, idx) == True{} : Bool}) -> {Core.list_contains(exports_of_entry(Core.entry_at(request, idx)), Core.ideal_at(request, idx)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "blocked_chosen_used_false",
+      "text": "def blocked_chosen_used_false(+request: Core.AssignNamesRequest, +idx: Nat, +hready: {Core.names_ready(request) == True{} : Bool}, +hlt: {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}, +hideal: {Core.ideal_is_free(request, idx) == False{} : Bool}) -> {Core.used_before(request, idx, Core.chosen_at(request, idx)) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "export_used_false_of_used_before",
+      "text": "def export_used_false_of_used_before(+request: Core.AssignNamesRequest, +idx: Nat, +tok: Nat, +hused: {Core.used_before(request, idx, tok) == False{} : Bool}) -> {Core.export_name_used(request, tok) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "chosen_before_false_loop",
+      "text": "def chosen_before_false_loop(+request: Core.AssignNamesRequest, +idx: Nat, +tok: Nat, +hused: {Core.used_before(request, idx, tok) == False{} : Bool}) -> {Core.chosen_before_loop(request, idx, tok) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "export_used_true_of_entry_contains_req",
+      "text": "def export_used_true_of_entry_contains_req(+request: Core.AssignNamesRequest, +idx: Nat, +tok: Nat, +hlt: {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}, +hcontains: {Core.list_contains(exports_of_entry(Core.entry_at(request, idx)), tok) == True{} : Bool}) -> {Core.export_name_used(request, tok) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "exports_unique_no_two_req",
+      "text": "def exports_unique_no_two_req(+request: Core.AssignNamesRequest, +i: Nat, +j: Nat, +tok: Nat, +hxu: {Core.exports_unique(request) == True{} : Bool}, +hlti: {Nat.is_lt(i, Core.entry_count(request)) == True{} : Bool}, +hltj: {Nat.is_lt(j, Core.entry_count(request)) == True{} : Bool}, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +hi: {Core.list_contains(exports_of_entry(Core.entry_at(request, i)), tok) == True{} : Bool}, +hj: {Core.list_contains(exports_of_entry(Core.entry_at(request, j)), tok) == True{} : Bool}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "chosen_before_of_equal_at",
+      "text": "def chosen_before_of_equal_at(+request: Core.AssignNamesRequest, +i: Nat, +j: Nat, +tok: Nat, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +heq: {Core.chosen_at(request, i) == tok : Nat}, +b: Bool, +hb: {b == Nat.is_lt(i, count_pred(j)) : Bool}) -> {Core.chosen_before_loop(request, j, tok) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "chosen_pair_distinct",
+      "text": "def chosen_pair_distinct(+request: Core.AssignNamesRequest, +i: Nat, +j: Nat, +bi: Bool, +bj: Bool, +hbi: {bi == Core.ideal_is_free(request, i) : Bool}, +hbj: {bj == Core.ideal_is_free(request, j) : Bool}, +hready: {Core.names_ready(request) == True{} : Bool}, +hlti: {Nat.is_lt(i, Core.entry_count(request)) == True{} : Bool}, +hltj: {Nat.is_lt(j, Core.entry_count(request)) == True{} : Bool}, +hij: {Nat.is_lt(i, j) == True{} : Bool}, +hxu: {Core.exports_unique(request) == True{} : Bool}) -> {Nat.is_eq(Core.chosen_at(request, i), Core.chosen_at(request, j)) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "count_shift",
+      "text": "def count_shift(+items: +List<Nat>, +tok: Nat, +acc: Nat) -> {Core.nat_list_count_loop(items, tok, acc) == Nat.add(acc, Core.list_count(items, tok)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "list_count_cons",
+      "text": "def list_count_cons(+x: Nat, +rest: +List<Nat>, +tok: Nat) -> {Core.list_count(x <> rest, tok) == Nat.add(Core.add_if(Nat.is_eq(x, tok), 0n), Core.list_count(rest, tok)) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_zero_list_cons",
+      "text": "def lt_zero_list_cons(+x: Nat, +rest: +List<Nat>) -> {Nat.is_lt(0n, Core.list_length(x <> rest)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_succ_len_cons",
+      "text": "def lt_succ_len_cons(+x: Nat, +rest: +List<Nat>, +q: Nat, +hq: {Nat.is_lt(q, Core.list_length(rest)) == True{} : Bool}) -> {Nat.is_lt(Nat.add(1n, q), Core.list_length(x <> rest)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "count_zero_shift_no_match",
+      "text": "def count_zero_shift_no_match(+x: Nat, +rest: +List<Nat>, +tok: Nat, hno: @q:Nat -> {Nat.is_lt(q, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, q) == tok : Nat} -> Empty, q: Nat, hltq: {Nat.is_lt(q, Core.list_length(rest)) == True{} : Bool}, heqrest: {Core.name_at(rest, q) == tok : Nat}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "count_zero_no_match_go",
+      "text": "def count_zero_no_match_go(+xs: +List<Nat>, +tok: Nat, hno: @q:Nat -> {Nat.is_lt(q, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, q) == tok : Nat} -> Empty, +b: Bool, +hb: {b == Nat.is_eq(Core.name_at(xs, 0n), tok) : Bool}) -> {Core.list_count(xs, tok) == 0n : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "count_zero_of_no_match",
+      "text": "def count_zero_of_no_match(+xs: +List<Nat>, +tok: Nat, hno: @q:Nat -> {Nat.is_lt(q, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, q) == tok : Nat} -> Empty) -> {Core.list_count(xs, tok) == 0n : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "lt_zero_succ",
+      "text": "def lt_zero_succ(+q: Nat) -> {Nat.is_lt(0n, Nat.add(1n, q)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "dup_tail_no_match",
+      "text": "def dup_tail_no_match(+x: Nat, +rest: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, j) == tok : Nat} -> Empty, xeq: {x == tok : Nat}, q: Nat, hltq: {Nat.is_lt(q, Core.list_length(rest)) == True{} : Bool}, heqrest: {Core.name_at(rest, q) == tok : Nat}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "dup_shift_i",
+      "text": "def dup_shift_i(+x: Nat, +rest: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(x <> rest)) == True{} : Bool} -> {Core.name_at(x <> rest, j) == tok : Nat} -> Empty, i: Nat, hlti: {Nat.is_lt(i, Core.list_length(rest)) == True{} : Bool}, hi: {Core.name_at(rest, i) == tok : Nat}, j: Nat, hltij: {Nat.is_lt(i, j) == True{} : Bool}, hltj: {Nat.is_lt(j, Core.list_length(rest)) == True{} : Bool}, hj: {Core.name_at(rest, j) == tok : Nat}) -> Empty:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "list_count_lt_two_go",
+      "text": "def list_count_lt_two_go(+xs: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, j) == tok : Nat} -> Empty, +b: Bool, +hb: {b == Nat.is_eq(Core.name_at(xs, 0n), tok) : Bool}) -> {Nat.is_lt(Core.list_count(xs, tok), 2n) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "list_count_lt_two_of_no_later_dup",
+      "text": "def list_count_lt_two_of_no_later_dup(+xs: +List<Nat>, +tok: Nat, hdup: @i:Nat -> {Nat.is_lt(i, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, i) == tok : Nat} -> @j:Nat -> {Nat.is_lt(i, j) == True{} : Bool} -> {Nat.is_lt(j, Core.list_length(xs)) == True{} : Bool} -> {Core.name_at(xs, j) == tok : Nat} -> Empty) -> {Nat.is_lt(Core.list_count(xs, tok), 2n) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "assign_names_length",
+      "text": "def assign_names_length(+request: Core.AssignNamesRequest) -> {Core.list_length(Core.assign_names(request)) == Core.entry_count(request) : Nat}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "bound_for_assign",
+      "text": "def bound_for_assign(+request: Core.AssignNamesRequest, +idx: Nat, +h: {Nat.is_lt(idx, Core.list_length(Core.assign_names(request))) == True{} : Bool}) -> {Nat.is_lt(idx, Core.entry_count(request)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofAux.bend",
+      "kind": "def",
+      "name": "assign_names_dup_no_match",
+      "text": "def assign_names_dup_no_match(+request: Core.AssignNamesRequest, +tok: Nat, +hready: {Core.names_ready(request) == True{} : Bool}, +hxu: {Core.exports_unique(request) == True{} : Bool}, i: Nat, hli: {Nat.is_lt(i, Core.list_length(Core.assign_names(request))) == True{} : Bool}, hiTok: {Core.name_at(Core.assign_names(request), i) == tok : Nat}, j: Nat, hij: {Nat.is_lt(i, j) == True{} : Bool}, hlj: {Nat.is_lt(j, Core.list_length(Core.assign_names(request))) == True{} : Bool}, hjTok: {Core.name_at(Core.assign_names(request), j) == tok : Nat}) -> Empty:"
+    }
+  ]
+}
