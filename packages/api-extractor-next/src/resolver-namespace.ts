@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import type { Symbol } from 'typescript/async'
 import type { CompilerFailure } from './errors.schema.js'
-import type { ExportEntityIdResolver, NamespaceExportFact, ModuleResolution, ResolverState } from './resolver-types.js'
+import type { ExportResolver, NamespaceExportFact, ModuleResolution, ResolverState } from './resolver-types.js'
 
 type NamespaceContext = Pick<
   ResolverState,
@@ -25,29 +25,32 @@ const externalNamespaceMember = (
   return { exportName: member.name, entityId: descriptor.key }
 }
 const localNamespaceMember = (
-  resolveEntityId: ExportEntityIdResolver, member: Symbol,
+  context: NamespaceContext, resolveExport: ExportResolver, member: Symbol,
 ): Effect.Effect<NamespaceExportFact, CompilerFailure> =>
-  resolveEntityId(member).pipe(Effect.map((entityId) => ({ exportName: member.name, entityId })))
+  resolveExport(member).pipe(Effect.map((resolution) =>
+    resolution.kind === 'entity'
+      ? { exportName: member.name, entityId: resolution.entityId }
+      : externalNamespaceMember(context, resolution.modulePath, member)))
 const namespaceMember = (
-  context: NamespaceContext, resolveEntityId: ExportEntityIdResolver, modulePath: string | undefined, member: Symbol,
+  context: NamespaceContext, resolveExport: ExportResolver, modulePath: string | undefined, member: Symbol,
 ): Effect.Effect<NamespaceExportFact, CompilerFailure> =>
   modulePath === undefined
-    ? localNamespaceMember(resolveEntityId, member)
+    ? localNamespaceMember(context, resolveExport, member)
     : Effect.succeed(externalNamespaceMember(context, modulePath, member))
 const namespaceExportsOf = (
-  context: NamespaceContext, resolveEntityId: ExportEntityIdResolver, resolution: ModuleResolution,
+  context: NamespaceContext, resolveExport: ExportResolver, resolution: ModuleResolution,
 ): Effect.Effect<ReadonlyArray<NamespaceExportFact>, CompilerFailure> =>
   context.compiler.exportsOf(resolution.moduleSymbol).pipe(
     Effect.flatMap((members) =>
-      Effect.forEach(members, (member) => namespaceMember(context, resolveEntityId, resolution.modulePath, member)),
+      Effect.forEach(members, (member) => namespaceMember(context, resolveExport, resolution.modulePath, member)),
     ),
   )
 const namespaceExportsFor = (
-  context: NamespaceContext, resolution: ModuleResolution, id: string, resolveEntityId: ExportEntityIdResolver,
+  context: NamespaceContext, resolution: ModuleResolution, id: string, resolveExport: ExportResolver,
 ): Effect.Effect<ReadonlyArray<NamespaceExportFact>, CompilerFailure> => {
   const cached = context.namespaceExports.get(id)
   if (cached !== undefined) return Effect.succeed(cached)
-  return namespaceExportsOf(context, resolveEntityId, resolution).pipe(
+  return namespaceExportsOf(context, resolveExport, resolution).pipe(
     Effect.tap((entries) => Effect.sync(() => { context.namespaceExports.set(id, entries) })),
   )
 }
@@ -55,7 +58,7 @@ export const registerModuleEntity = (input: {
   readonly context: NamespaceContext
   readonly resolution: ModuleResolution
   readonly hint: string
-  readonly resolveEntityId: ExportEntityIdResolver
+  readonly resolveEntityId: ExportResolver
 }): Effect.Effect<string, CompilerFailure> => {
   const id = namespaceIdOf(input.resolution)
   rememberNamespaceIdentity(input.context, id, input.hint)

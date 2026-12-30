@@ -28,7 +28,14 @@ export type Resolution =
   | { readonly kind: 'import'; readonly descriptorKey: string }
   | ModuleResolution
   | UnresolvedResolution
-export type ExportEntityIdResolver = (symbol: Symbol) => Effect.Effect<string, CompilerFailure>
+export type ExternalStarTarget = {
+  readonly modulePath: string
+  readonly exportSymbolIds: ReadonlySet<number>
+}
+export type ExportResolution =
+  | { readonly kind: 'entity'; readonly entityId: string }
+  | { readonly kind: 'externalStar'; readonly modulePath: string }
+export type ExportResolver = (symbol: Symbol) => Effect.Effect<ExportResolution, CompilerFailure>
 export type IdentifierEntityIdResolver = (symbol: Symbol) => Effect.Effect<string | undefined, CompilerFailure>
 export type ResolverState = {
   readonly compiler: CompilerMethods
@@ -37,6 +44,7 @@ export type ResolverState = {
   readonly boundaryByNode: ReadonlyMap<Node, SpecifierInfo>
   readonly entryPoint: string
   readonly entrySourceFile: SourceFile
+  readonly externalStars: ReadonlyArray<ExternalStarTarget>
   readonly resolutionMemo: Map<number, Resolution>
   readonly namespaceExports: Map<string, ReadonlyArray<NamespaceExportFact>>
   readonly namespaceNames: Map<string, string>

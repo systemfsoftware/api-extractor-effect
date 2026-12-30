@@ -3,14 +3,14 @@ import { SymbolFlags, type NodeHandle, type Symbol } from 'typescript/async'
 import { SyntaxKind, type Declaration } from 'typescript/ast'
 import { UnresolvedExport, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type {
-  ExportEntityIdResolver, IdentifierEntityIdResolver, Resolution, ResolverState, UnresolvedResolution,
+  ExportResolution, ExportResolver, IdentifierEntityIdResolver, Resolution, ResolverState, UnresolvedResolution,
 } from './resolver-types.js'
 import { registerModuleEntity } from './resolver-namespace.js'
 import type { SpecifierInfo } from './syntax-imports.js'
 
 export type SymbolResolver = {
   readonly identifierEntityIdOf: IdentifierEntityIdResolver
-  readonly exportEntityIdOf: ExportEntityIdResolver
+  readonly exportResolutionOf: ExportResolver
 }
 type Search = { readonly chain: Array<Symbol>; readonly seen: Set<number> }
 
@@ -168,13 +168,15 @@ const entityIdOfResolved = (
   state: ResolverState,
   resolution: Exclude<Resolution, UnresolvedResolution>,
   hint: string,
-  resolveEntityId: ExportEntityIdResolver,
+  resolveEntityId: ExportResolver,
 ): Effect.Effect<string, CompilerFailure> => {
   if (resolution.kind === 'module') {
     return registerModuleEntity({ context: state, resolution, hint, resolveEntityId })
   }
   return Effect.succeed(nonModuleEntityId(resolution))
 }
+const externalStarModuleOf = (state: ResolverState, symbol: Symbol): string | undefined =>
+  state.externalStars.find((star) => star.exportSymbolIds.has(symbol.id))?.modulePath
 const unresolvedExportError = (
   state: ResolverState, symbol: Symbol, resolution: UnresolvedResolution,
 ): Effect.Effect<never, CompilerFailure> => {
@@ -188,20 +190,27 @@ const unresolvedExportError = (
 
 export const makeSymbolResolver = (state: ResolverState): SymbolResolver => {
   const resolutionOf = (symbol: Symbol): Effect.Effect<Resolution, ExtractFailure> => resolutionOfSymbol(state, symbol)
-  const exportEntityIdOf: ExportEntityIdResolver = (symbol) =>
+  const exportResolutionOf: ExportResolver = (symbol) =>
     resolutionOf(symbol).pipe(
-      Effect.flatMap((resolution) =>
-        resolution.kind === 'unresolved'
+      Effect.flatMap((resolution): Effect.Effect<ExportResolution, CompilerFailure> => {
+        if (resolution.kind !== 'unresolved') {
+          return entityIdOfResolved(state, resolution, symbol.name, exportResolutionOf).pipe(
+            Effect.map((entityId) => ({ kind: 'entity', entityId })),
+          )
+        }
+        const modulePath = externalStarModuleOf(state, symbol)
+        return modulePath === undefined
           ? unresolvedExportError(state, symbol, resolution)
-          : entityIdOfResolved(state, resolution, symbol.name, exportEntityIdOf)),
+          : Effect.succeed({ kind: 'externalStar', modulePath })
+      }),
     )
   const identifierEntityIdOf: IdentifierEntityIdResolver = (symbol) =>
     resolutionOf(symbol).pipe(
       Effect.flatMap((resolution) =>
         resolution.kind === 'unresolved'
           ? Effect.undefined
-          : entityIdOfResolved(state, resolution, symbol.name, exportEntityIdOf)),
+          : entityIdOfResolved(state, resolution, symbol.name, exportResolutionOf)),
     )
-  return { identifierEntityIdOf, exportEntityIdOf }
+  return { identifierEntityIdOf, exportResolutionOf }
 }
 
