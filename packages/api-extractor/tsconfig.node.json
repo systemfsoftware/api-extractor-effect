@@ -18,7 +18,6 @@
   "include": [
     "src",
     "oxlint.config.ts",
-    "stryker.config.ts",
     "tsdown.config.ts",
     "vitest.config.ts"
   ]

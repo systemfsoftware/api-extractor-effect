@@ -2,7 +2,7 @@ import { Effect, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
-const cliPath = new URL('../../../../packages/api-extractor-next/dist/cli.mjs', import.meta.url).pathname
+const cliPath = new URL('../../../../packages/api-extractor/dist/cli.mjs', import.meta.url).pathname
 
 export interface CliResult {
   readonly exitCode: number
