@@ -199,7 +199,7 @@ describe('formatApiReport on repeated and global names', (it) => {
     yield* expect({
       hasInterface: interfaceIndex >= 0,
       hasConst: constIndex >= 0,
-      interfaceBeforeConst: interfaceIndex >= 0 && constIndex > interfaceIndex,
+      interfaceBeforeConst: constIndex > interfaceIndex,
     }).toEqual({ hasInterface: true, hasConst: true, interfaceBeforeConst: true })
   })
 
