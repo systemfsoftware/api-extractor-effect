@@ -5,3 +5,9 @@
     - pnpm-versioning
     - remaining-upstream-parity
     - upstream-message-parity
+"@systemfsoftware/api-extractor@0.2.4":
+  dir: packages/api-extractor
+  intents:
+    - library-without-test-folders
+    - silent-goats-join
+    - trim-unused-imports-761
