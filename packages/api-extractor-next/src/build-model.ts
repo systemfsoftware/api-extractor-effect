@@ -55,15 +55,17 @@ const singleExportName = (entity: RawEntityFact): string | undefined => {
 const idealNameOf = (entity: RawEntityFact): string => singleExportName(entity) ?? entity.localName
 const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
   [...new Set(values)].sort((left, right) => Order.String(left, right))
+const existingAnd = (left: boolean, right: boolean): boolean => left && right
+const mergeStarTypeOnly = (existing: boolean | undefined, next: boolean): boolean =>
+  existing === undefined ? next : existingAnd(existing, next)
+const setStarPathFlag = (byPath: Map<string, boolean>, item: StarExportPath): void => {
+  byPath.set(item.path, mergeStarTypeOnly(byPath.get(item.path), item.typeOnly))
+}
+const starPathOfEntry = ([path, typeOnly]: readonly [string, boolean]): StarExportPath => ({ path, typeOnly })
 const starPathsOf = (paths: ReadonlyArray<StarExportPath>): ReadonlyArray<StarExportPath> => {
   const byPath = new Map<string, boolean>()
-  paths.forEach((item) => {
-    const existing = byPath.get(item.path)
-    byPath.set(item.path, existing === undefined ? item.typeOnly : existing && item.typeOnly)
-  })
-  return [...byPath.entries()]
-    .map(([path, typeOnly]) => ({ path, typeOnly }))
-    .sort((left, right) => Order.String(left.path, right.path))
+  paths.forEach((item) => setStarPathFlag(byPath, item))
+  return Array.from(byPath.entries()).map(starPathOfEntry).sort((left, right) => Order.String(left.path, right.path))
 }
 const canonicalReferenceOf = (entity: RawEntityFact, packageName: string, nameForEmit: string): string => {
   const info = entity.importInfo
