@@ -182,6 +182,7 @@ describe('extractOutputs on import meaning', (it) => {
       [
         '/** @public */',
         "export type T = { a: typeof import('./lib.js'); b: import('./lib.js').L }",
+        "export * as lib from './lib.js'",
         "export { L as LocalL } from './lib.js'",
         '',
       ].join('\n'),
@@ -196,6 +197,74 @@ describe('extractOutputs on import meaning', (it) => {
     }).toEqual({ namespace: true, typeofUse: true, singleQuotedRelative: false, doubleQuotedRelative: false })
   })
 
+  it('Should_WriteExportedMemberByName_When_ModuleObjectIsNotExported', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      "import * as lib from './lib.js'\nexport { H } from './lib.js'\nexport type T = { a: lib.H }\n",
+      [['lib.d.ts', 'export interface H { h: 1 }\nexport interface Secret { s: 1 }\n']],
+    )
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      reportType: report.includes('export type T = { a: H }'),
+      rollupType: rollup.includes('export declare type T = { a: H }'),
+      noNamespace: !text.includes('namespace lib'),
+      noSecret: !text.includes('Secret'),
+    }).toEqual({ reportType: true, rollupType: true, noNamespace: true, noSecret: true })
+  })
+
+  it('Should_WriteExportedMemberByName_When_NestedImportTypeMemberIsExported', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      "export { H } from './inner.js'\nexport type T = { a: import('./lib.js').ns.H }\n",
+      [
+        ['lib.d.ts', "export * as ns from './inner.js'\n"],
+        ['inner.d.ts', 'export interface H { h: 1 }\n'],
+      ],
+    )
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      reportType: report.includes('export type T = { a: H }'),
+      rollupType: rollup.includes('export declare type T = { a: H }'),
+      noNamespace: !text.includes('namespace ns'),
+    }).toEqual({ reportType: true, rollupType: true, noNamespace: true })
+  })
+
+  it('Should_WriteExportedMemberByName_When_TypeofModuleMemberIsExported', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      "import * as lib from './lib.js'\nexport { v } from './lib.js'\nexport type T = { a: typeof lib.v }\n",
+      [['lib.d.ts', 'export declare const v: 1\n']],
+    )
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      reportType: report.includes('export type T = { a: typeof v }'),
+      rollupType: rollup.includes('export declare type T = { a: typeof v }'),
+      noNamespace: !text.includes('namespace lib'),
+    }).toEqual({ reportType: true, rollupType: true, noNamespace: true })
+  })
+
+  it('Should_KeepModuleObjectMember_When_EntryExportsModuleObject', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      "import * as lib from './lib.js'\nexport { lib }\nexport type T = { a: lib.H }\n",
+      [['lib.d.ts', 'export interface H { h: 1 }\n']],
+    )
+    yield* expect({
+      reportType: report.includes('export type T = { a: lib.H }'),
+      rollupType: rollup.includes('export declare type T = { a: lib.H }'),
+      reportNamespace: report.includes('declare namespace lib'),
+      rollupNamespace: rollup.includes('export declare namespace lib'),
+    }).toEqual({ reportType: true, rollupType: true, reportNamespace: true, rollupNamespace: true })
+  })
+
+  it('Should_FailWithMissingExport_When_HeritageUsesUnexportedModuleMember', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "import * as lib from './lib.js'\nexport declare class C extends lib.B {}\nexport {}\n",
+      [['lib.d.ts', 'export declare class B { b: 1 }\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'B',
+      declaration: 'C',
+    })
+  })
+
   it('Should_FailWithMissingExport_When_LocalImportTypeMemberIsNotExported', function* ({ expect }) {
     const error = yield* dtsErrorOf(
       "/** @public */\nexport type T = { b: import('./lib.js').L }\n",
@@ -205,6 +274,64 @@ describe('extractOutputs on import meaning', (it) => {
       _tag: 'MissingExport',
       typeName: 'L',
       declaration: 'T.b',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_LocalImportTypeNestedMemberIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "/** @public */\nexport type T = { a: import('./lib.js').ns.H }\nexport {}\n",
+      [
+        ['lib.d.ts', "export * as ns from './inner.js'\n"],
+        ['inner.d.ts', 'export interface H { h: 1 }\n'],
+      ],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'H',
+      declaration: 'T.a',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_IdentifierModuleMemberNestedIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "import * as lib from './lib.js'\nexport type T = { a: lib.ns.H }\nexport {}\n",
+      [
+        ['lib.d.ts', "export * as ns from './inner.js'\n"],
+        ['inner.d.ts', 'export interface H { h: 1 }\n'],
+      ],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'H',
+      declaration: 'T.a',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_TypeofModuleObjectIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "import * as lib from './lib.js'\nexport type T = { a: typeof lib }\nexport {}\n",
+      [['lib.d.ts', 'export declare const v: 1\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'lib',
+      declaration: 'T.a',
+      message:
+        'The public API reaches type "lib" through declaration "T.a" in entry point "index.d.ts", but the entry point does not export it. Add `export * as lib from \'./lib.js\'` to the entry point.',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_TypeofImportTypeModuleIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "/** @public */\nexport type T = { a: typeof import('./lib.js') }\nexport {}\n",
+      [['lib.d.ts', 'export declare const v: 1\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'lib',
+      declaration: 'T.a',
+      message:
+        'The public API reaches type "lib" through declaration "T.a" in entry point "index.d.ts", but the entry point does not export it. Add `export * as lib from \'./lib.js\'` to the entry point.',
     })
   })
 
@@ -246,6 +373,42 @@ describe('extractOutputs on import meaning', (it) => {
       renamedImport: true, noOriginalImport: true, typeParamUse: true,
       inferUse: true, mappedUse: true, paramUse: true,
     })
+  })
+
+  it('Should_RenameExportedAlias_When_NestedConditionalInferBindsInOuterCheck', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      [
+        "import { Real } from './lib.js'",
+        'export { Real as X }',
+        'export type T<A, B> = A extends (B extends 1 ? infer X : never) ? [X, Real] : never',
+        '',
+      ].join('\n'),
+      [['lib.d.ts', 'export interface Real { r: 1 }\nexport interface Other { X: 1 }\n']],
+    )
+    yield* expect({
+      reportType: report.includes('export type T<A, B> = A extends (B extends 1 ? infer X : never) ? [X, X_2] : never'),
+      rollupType: rollup.includes('export declare type T<A, B> = A extends (B extends 1 ? infer X : never) ? [X, X_2] : never'),
+      reportAlias: report.includes('export { X_2 as X }'),
+      rollupAlias: rollup.includes('export { X_2 as X };'),
+    }).toEqual({ reportType: true, rollupType: true, reportAlias: true, rollupAlias: true })
+  })
+
+  it('Should_KeepExportedAliasFree_When_InferIsInNestedConditionalExtends', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      [
+        "import { Real } from './lib.js'",
+        'export { Real as X }',
+        'export type T<A, B> = A extends (B extends infer X ? never : B) ? Real : never',
+        '',
+      ].join('\n'),
+      [['lib.d.ts', 'export interface Real { r: 1 }\nexport interface Other { X: 1 }\n']],
+    )
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      reportType: report.includes('export type T<A, B> = A extends (B extends infer X ? never : B) ? X : never'),
+      rollupType: rollup.includes('export declare type T<A, B> = A extends (B extends infer X ? never : B) ? X : never'),
+      noRenamed: !text.includes('X_2'),
+    }).toEqual({ reportType: true, rollupType: true, noRenamed: true })
   })
 
   it('Should_RenameAliasedImport_When_TypeParamShadowsItTwoLevelsDeep', function* ({ expect }) {

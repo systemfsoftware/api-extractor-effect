@@ -4,6 +4,7 @@ import type {
   ApiModel, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
   RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
 } from './model.js'
+import { inlineUnexportedModuleMembers } from './module-member-output.js'
 import { assignNames } from './naming.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import { sortKeyOf } from './ordering.js'
@@ -17,6 +18,10 @@ const isConstField = (isConst: true | undefined): { readonly isConst?: true } =>
   isConst === undefined ? {} : { isConst }
 const heritageField = (heritage: true | undefined): { readonly heritage?: true } =>
   heritage === undefined ? {} : { heritage }
+const qualifierField = (qualifier: true | undefined): { readonly qualifier?: true } =>
+  qualifier === undefined ? {} : { qualifier }
+const modulePathField = (modulePath: string | undefined): { readonly modulePath?: string } =>
+  modulePath === undefined ? {} : { modulePath }
 const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
   doc === undefined ? {} : { packageDocumentation: doc }
 const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined, packageName: string): Declaration => {
@@ -43,7 +48,8 @@ const buildPieceMatch = pipe(
     text: (raw) => raw,
     brace: (raw) => raw,
     ref: (raw): Piece => ({
-      kind: 'ref', entityId: raw.entityId, originalName: raw.originalName, ...heritageField(raw.heritage),
+      kind: 'ref', entityId: raw.entityId, originalName: raw.originalName,
+      ...heritageField(raw.heritage), ...qualifierField(raw.qualifier),
     }),
     namespaceExport: (raw): Piece => ({
       kind: 'namespaceExport',
@@ -143,7 +149,8 @@ const entityCommonOf = (
 ) => {
   const typeOnlyExportNames = typeOnlyNamesOf(raw, exportNames)
   return {
-    id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), exportNames, typeOnlyExportNames,
+    id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), ...modulePathField(raw.modulePath),
+    exportNames, typeOnlyExportNames,
     references: raw.references, nameForEmit, rollupNameForEmit, sortKey: sortKeyOf(nameForEmit),
     canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
     consumable,
@@ -288,7 +295,8 @@ const rankEntryAt = (facts: ExtractionFacts, rankOfId: Map<string, number>, enti
 const sortKeyAt = (sortKeys: ReadonlyArray<string>, index: number): string => sortKeys[index] ?? ''
 const compareSortKeys = (sortKeys: ReadonlyArray<string>) =>
   (left: number, right: number): number => Order.String(sortKeyAt(sortKeys, left), sortKeyAt(sortKeys, right))
-export const buildModel = (facts: ExtractionFacts): ApiModel => {
+export const buildModel = (inputFacts: ExtractionFacts): ApiModel => {
+  const facts = inlineUnexportedModuleMembers(inputFacts)
   const reachableIds = reachableIdsOf(facts)
   const reachableSet = new Set(reachableIds)
   const visibleIds = visibleEntityIdsOf(facts.entities)

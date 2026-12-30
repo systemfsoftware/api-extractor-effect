@@ -77,7 +77,7 @@ const localImportTypeTargetOf = (
       const hint = moduleNamespaceNameOf(source.use.modulePath) || source.use.localName
       const targetId = yield* registerModuleEntity({
         context: state,
-        resolution: { kind: 'module', moduleSymbol, namespaceExport: true },
+        resolution: { kind: 'module', moduleSymbol, namespaceExport: true, exportPath: source.use.modulePath },
         hint,
         resolveEntityId: resolveExport,
       })

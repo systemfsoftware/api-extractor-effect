@@ -52,6 +52,7 @@ const resolverStateOf = (
   resolutionMemo: new Map(),
   namespaceExports: new Map(),
   namespaceNames: new Map(),
+  namespaceModulePaths: new Map(),
 })
 
 const relabelEntryFailure = (error: CompilerFailure, entryPoint: string): CompilerFailure => {
@@ -127,5 +128,6 @@ export const buildExtractionIndex = (input: {
       externalStarPaths,
       namespaceExports: state.namespaceExports,
       namespaceNames: state.namespaceNames,
+      namespaceModulePaths: state.namespaceModulePaths,
     }
   })

@@ -8,6 +8,7 @@ export type MissingExportFinding = {
   readonly emittedName: string
   readonly localName: string
   readonly sourceFile: string
+  readonly modulePath?: string
 }
 
 type ReferenceUse = {
@@ -15,6 +16,8 @@ type ReferenceUse = {
   readonly name: string
   readonly path: ReadonlyArray<string>
   readonly heritageOwner?: string
+  readonly qualifier?: true
+  readonly nestedQualifier?: string
 }
 
 type ContentUse = {
@@ -24,6 +27,12 @@ type ContentUse = {
 
 const heritageOwnerField = (heritageOwner: string | undefined): { readonly heritageOwner?: string } =>
   heritageOwner === undefined ? {} : { heritageOwner }
+const qualifierField = (qualifier: true | undefined): { readonly qualifier?: true } =>
+  qualifier === undefined ? {} : { qualifier }
+const nestedQualifierField = (nestedQualifier: string): { readonly nestedQualifier?: string } =>
+  nestedQualifier === '' ? {} : { nestedQualifier }
+const modulePathField = (modulePath: string | undefined): { readonly modulePath?: string } =>
+  modulePath === undefined ? {} : { modulePath }
 const contentUseOf = (
   declarations: ReadonlyArray<Declaration>,
   rootPath: ReadonlyArray<string>,
@@ -40,6 +49,7 @@ const contentUseOf = (
       references.push({
         entityId: piece.entityId, name: piece.originalName, path,
         ...heritageOwnerField(piece.heritage === true ? owner : undefined),
+        ...qualifierField(piece.qualifier),
       })
       return
     }
@@ -49,7 +59,10 @@ const contentUseOf = (
       return
     }
     if (piece.kind === 'importType') {
-      references.push({ entityId: piece.entityId, name: '', path })
+      references.push({
+        entityId: piece.entityId, name: '', path,
+        ...nestedQualifierField(piece.nestedQualifier),
+      })
       piece.typeArguments.forEach((argument) => visitPieces(argument, path, owner))
       return
     }
@@ -93,6 +106,23 @@ const exportedIdsOf = (
   return exported
 }
 
+const nestedReferenceOf = (
+  reference: ReferenceUse, byId: ReadonlyMap<string, Entity>,
+): ReferenceUse => {
+  const nested = reference.nestedQualifier
+  if (nested === undefined) return reference
+  const segments = nested.split('.').filter((segment) => segment !== '')
+  let currentId = reference.entityId
+  let name = reference.name
+  for (const segment of segments) {
+    const member = byId.get(currentId)?.namespaceExports?.find((item) => item.exportName === segment)
+    if (member === undefined) return reference
+    currentId = member.entityId
+    name = segment
+  }
+  return { ...reference, entityId: currentId, name }
+}
+
 const isHeritageBaseReference = (reference: ReferenceUse, target: Entity | undefined): boolean => {
   if (reference.heritageOwner === undefined || target === undefined) return false
   return target.kind === 'local' &&
@@ -109,7 +139,7 @@ const findingsForEntry = (
   const entryPoint = entryLabelOf(model, entry)
   const isMissing = (id: string): boolean => {
     const entity = byId.get(id)
-    return entity !== undefined && entity.kind !== 'import' && entity.kind !== 'namespace' && !exported.has(id)
+    return entity !== undefined && entity.kind !== 'import' && !exported.has(id)
   }
   const findings: Array<MissingExportFinding> = []
   const seenFindings = new Set<string>()
@@ -123,16 +153,21 @@ const findingsForEntry = (
     visited.add(id)
     const entity = byId.get(id)
     if (entity === undefined) continue
-    entity.namespaceExports?.forEach((item) => {
-      if (!visited.has(item.entityId)) queue.push(item.entityId)
-    })
+    if (entity.kind !== 'namespace' || exported.has(entity.id)) {
+      entity.namespaceExports?.forEach((item) => {
+        if (!visited.has(item.entityId)) queue.push(item.entityId)
+      })
+    }
     const use = contentUseOf(entity.declarations, [entity.nameForEmit], false)
-    use.references.forEach((reference) => {
+    use.references.forEach((rawReference) => {
+      const reference = nestedReferenceOf(rawReference, byId)
       const target = byId.get(reference.entityId)
+      const intermediateModuleObject = rawReference.qualifier === true && target?.kind === 'namespace'
       if (
+        !intermediateModuleObject &&
         reference.entityId !== entity.id &&
         isMissing(reference.entityId) &&
-        !isHeritageBaseReference(reference, target)
+        !isHeritageBaseReference(rawReference, target)
       ) {
         const declaration = reference.path.join('.')
         const key = `${reference.entityId}|${declaration}`
@@ -149,10 +184,13 @@ const findingsForEntry = (
             emittedName,
             localName: target?.localName ?? emittedName,
             sourceFile,
+            ...modulePathField(target?.kind === 'namespace' ? target.modulePath : undefined),
           })
         }
       }
-      if (reference.entityId !== entity.id && !visited.has(reference.entityId)) queue.push(reference.entityId)
+      if (reference.entityId !== entity.id && !visited.has(reference.entityId)) {
+        queue.push(reference.entityId)
+      }
     })
   }
   return findings

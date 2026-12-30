@@ -1,6 +1,6 @@
 export declare interface L { l: 1 }
 
-declare namespace lib {
+export declare namespace lib {
     export { v, L };
 }
 
