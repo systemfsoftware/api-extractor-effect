@@ -1,6 +1,7 @@
-import type { ApiModel, Declaration, Entity, Piece } from './model.js'
+import type { ApiModel, Declaration, Entity, EntryPointFacts, Piece } from './model.js'
 
 export type MissingExportFinding = {
+  readonly entryPoint: string
   readonly typeName: string
   readonly declaration: string
   readonly entityId: string
@@ -67,10 +68,13 @@ const contentUseOf = (
 const entityByIdOf = (model: ApiModel): ReadonlyMap<string, Entity> =>
   new Map(model.entities.map((entity) => [entity.id, entity]))
 
-const exportedIdsOf = (model: ApiModel, byId: ReadonlyMap<string, Entity>): ReadonlySet<string> => {
+const exportedIdsOf = (
+  model: ApiModel, byId: ReadonlyMap<string, Entity>, entry: EntryPointFacts,
+): ReadonlySet<string> => {
+  const seedIds = new Set(entry.entryExports.map((item) => item.entityId))
   const exported = new Set<string>()
   const queue: Array<string> = model.entities
-    .filter((entity) => entity.exportNames.length > 0)
+    .filter((entity) => seedIds.has(entity.id))
     .map((entity) => entity.id)
   while (queue.length > 0) {
     const id = queue.pop()
@@ -96,9 +100,13 @@ const isHeritageBaseReference = (reference: ReferenceUse, target: Entity | undef
     target.declarations.some((declaration) => declaration.kind === 'variable' && declaration.isConst === true)
 }
 
-export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFinding> => {
-  const byId = entityByIdOf(model)
-  const exported = exportedIdsOf(model, byId)
+const entryLabelOf = (model: ApiModel, entry: EntryPointFacts): string =>
+  model.entries.length === 1 ? model.entryPoint : entry.exportPath
+const findingsForEntry = (
+  model: ApiModel, byId: ReadonlyMap<string, Entity>, entry: EntryPointFacts,
+): ReadonlyArray<MissingExportFinding> => {
+  const exported = exportedIdsOf(model, byId, entry)
+  const entryPoint = entryLabelOf(model, entry)
   const isMissing = (id: string): boolean => {
     const entity = byId.get(id)
     return entity !== undefined && entity.kind !== 'import' && entity.kind !== 'namespace' && !exported.has(id)
@@ -134,6 +142,7 @@ export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFi
           const firstDeclarationId = target?.declarations[0]?.id ?? ''
           const sourceFile = firstDeclarationId.replace(/:\d+$/, '')
           findings.push({
+            entryPoint,
             typeName: reference.name === '' ? emittedName : reference.name,
             declaration,
             entityId: reference.entityId,
@@ -146,5 +155,21 @@ export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFi
       if (reference.entityId !== entity.id && !visited.has(reference.entityId)) queue.push(reference.entityId)
     })
   }
+  return findings
+}
+
+export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFinding> => {
+  const byId = entityByIdOf(model)
+  const findings: Array<MissingExportFinding> = []
+  const seenFindings = new Set<string>()
+  model.entries.forEach((entry) => {
+    findingsForEntry(model, byId, entry).forEach((finding) => {
+      const key = `${finding.entryPoint}|${finding.entityId}|${finding.declaration}`
+      if (!seenFindings.has(key)) {
+        seenFindings.add(key)
+        findings.push(finding)
+      }
+    })
+  })
   return findings
 }

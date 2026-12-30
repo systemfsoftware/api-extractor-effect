@@ -80,13 +80,12 @@ const exportedImportAliasOf = (sourceFile: SourceFile): ImportEqualsDeclaration 
     statement.moduleReference.kind !== SyntaxKind.ExternalModuleReference,
   )
 const exportedImportAliasError = (
-  state: ResolverState, declaration: ImportEqualsDeclaration,
+  sourceFile: SourceFile, declaration: ImportEqualsDeclaration, entryPoint: string,
 ): Effect.Effect<never, CompilerFailure> => {
-  const sourceFile = state.entrySourceFile
   const name = declaration.name.getText(sourceFile)
   const reference = declaration.moduleReference.getText(sourceFile)
   return Effect.fail(UnwritableDeclaration.make({
-    entryPoint: state.entryPoint,
+    entryPoint,
     declaration: name,
     reason: `an exported import alias is not supported; write it as \`export type ${name} = ${reference}\``,
   }))
@@ -157,9 +156,11 @@ const candidateNamesOf = (
   annotations: EntryExportAnnotations, entries: ReadonlyArray<StarNames>,
 ): ReadonlyArray<string> =>
   uniqueStrings([...annotations.explicit.map((annotation) => annotation.name), ...entries.flatMap((entry) => entry.names)])
-const entryTypeOnlyNamesOf = (state: ResolverState): Effect.Effect<ReadonlyArray<string>, ExtractFailure> =>
+const entryTypeOnlyNamesOf = (
+  state: ResolverState, sourceFile: SourceFile,
+): Effect.Effect<ReadonlyArray<string>, ExtractFailure> =>
   Effect.gen(function* () {
-    const annotations = entryExportAnnotationsOf(state.entrySourceFile)
+    const annotations = entryExportAnnotationsOf(sourceFile)
     const entries = yield* starNamesOf(state, annotations.stars)
     const sets = typeOnlySetsOf(entries)
     const explicit = explicitMapOf(annotations.explicit)
@@ -193,22 +194,26 @@ const entryExportsForModule = (
     Effect.map((entries) => entries.flat()),
   )
 const entryExportsForSymbol = (
-  input: { readonly state: ResolverState; readonly resolveExport: ExportResolver },
+  input: { readonly state: ResolverState; readonly resolveExport: ExportResolver; readonly entryPoint: string },
   moduleSymbol: Symbol | undefined, typeOnlyNames: ReadonlyArray<string>,
 ): Effect.Effect<ReadonlyArray<EntryExportFact>, CompilerFailure> =>
   moduleSymbol === undefined
-    ? Effect.fail(EntryPointNotModule.make({ entryPoint: input.state.entryPoint }))
+    ? Effect.fail(EntryPointNotModule.make({ entryPoint: input.entryPoint }))
     : entryExportsForModule(input.state, moduleSymbol, input.resolveExport, typeOnlyNames)
 
 export const entryExportsOf = (input: {
   readonly state: ResolverState
   readonly resolveExport: ExportResolver
+  readonly sourceFile: SourceFile
+  readonly entryPoint: string
 }): Effect.Effect<ReadonlyArray<EntryExportFact>, CompilerFailure> =>
   Effect.gen(function* () {
-    const exportedAlias = exportedImportAliasOf(input.state.entrySourceFile)
-    if (exportedAlias !== undefined) return yield* exportedImportAliasError(input.state, exportedAlias)
-    const typeOnlyNames = yield* entryTypeOnlyNamesOf(input.state)
-    const moduleSymbol = yield* input.state.compiler.symbolAt(input.state.entrySourceFile)
+    const exportedAlias = exportedImportAliasOf(input.sourceFile)
+    if (exportedAlias !== undefined) {
+      return yield* exportedImportAliasError(input.sourceFile, exportedAlias, input.entryPoint)
+    }
+    const typeOnlyNames = yield* entryTypeOnlyNamesOf(input.state, input.sourceFile)
+    const moduleSymbol = yield* input.state.compiler.symbolAt(input.sourceFile)
     return yield* entryExportsForSymbol(input, moduleSymbol, typeOnlyNames)
   })
 
@@ -218,12 +223,16 @@ const starTargetOf = (
   compiler.symbolAt(star.moduleSpecifier).pipe(
     Effect.flatMap((symbol) =>
       symbol === undefined
-        ? Effect.succeed({ modulePath: star.modulePath, typeOnly: star.isTypeOnly, exportSymbolIds: new Set<number>() })
+        ? Effect.succeed({
+          modulePath: star.modulePath, typeOnly: star.isTypeOnly,
+          exportSymbolIds: new Set<number>(), sourceFile: star.sourceFile.fileName,
+        })
         : compiler.exportsOf(symbol).pipe(
           Effect.map((symbols) => ({
             modulePath: star.modulePath,
             typeOnly: star.isTypeOnly,
             exportSymbolIds: new Set(symbols.map((item) => item.id)),
+            sourceFile: star.sourceFile.fileName,
           })),
         ),
     ),

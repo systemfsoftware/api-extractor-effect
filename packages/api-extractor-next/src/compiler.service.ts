@@ -2,11 +2,12 @@ import { Failure } from '@systemfsoftware/effect-machine'
 import { Context, Effect, Layer, Path, type Scope } from 'effect'
 import { API, SymbolFlags, type Checker, type NodeHandle, type Program, type Project, type Symbol } from 'typescript/async'
 import { isStringLiteralLikeNode, type Node, type SourceFile, type StringLiteralLikeNode } from 'typescript/ast'
-import { EntryPointNotFound, ExtractFailure, type CompilerFailure } from './errors.schema.js'
-import type { ExtractReportRequest } from './request.schema.js'
+import { EntryPointNotFound, ExtractFailure, PackageExportsMismatch, type CompilerFailure } from './errors.schema.js'
+import type { CompilerRequest, PackageEntryPoint } from './request.schema.js'
 
+export type CompilerEntrySource = PackageEntryPoint & { readonly sourceFile: SourceFile }
 export type CompilerSources = {
-  readonly entrySourceFile: SourceFile
+  readonly entries: ReadonlyArray<CompilerEntrySource>
   readonly files: ReadonlyArray<SourceFile>
 }
 export type CompilerMethods = {
@@ -23,7 +24,7 @@ type OpenedProgram = {
   readonly program: Program
   readonly project: Project
   readonly checker: Checker
-  readonly entrySourceFile: SourceFile
+  readonly entrySources: ReadonlyArray<CompilerEntrySource>
   readonly projectFolder: string
 }
 
@@ -31,7 +32,7 @@ export class Compiler extends Context.Service<Compiler, CompilerMethods>()(
   '@systemfsoftware/api-extractor-next/compiler.service/Compiler',
 ) {
   static readonly layer = (
-    request: ExtractReportRequest,
+    request: CompilerRequest,
   ): Layer.Layer<Compiler, CompilerFailure, Path.Path> => Layer.effect(Compiler, openCompiler(request))
 }
 
@@ -48,17 +49,26 @@ const closeApiBestEffort = (api: API): Effect.Effect<void> =>
   )
 
 const isDefinedSource = (sourceFile: SourceFile | undefined): sourceFile is SourceFile => sourceFile !== undefined
+const missingEntryFailure = (entry: PackageEntryPoint): CompilerFailure => {
+  const missing = EntryPointNotFound.make({ entryPoint: entry.label })
+  return entry.declaredInExports
+    ? PackageExportsMismatch.make({
+      detail: `package.json "exports" entry "${entry.exportPath}" points to "${entry.entryPoint}", which was not found in the TypeScript program`,
+      change: `Add "${entry.entryPoint}" to tsconfig.json or correct the "types" path for "${entry.exportPath}" in package.json "exports".`,
+    })
+    : missing
+}
 const entrySourceFileOf = (input: {
   readonly program: Program
   readonly entryPath: string
-  readonly entryPoint: string
+  readonly entry: PackageEntryPoint
 }): Effect.Effect<SourceFile, CompilerFailure> =>
   attempt('read entry source file', () => input.program.getSourceFile(input.entryPath)).pipe(
-    Effect.filterOrFail(isDefinedSource, () => EntryPointNotFound.make({ entryPoint: input.entryPoint })),
+    Effect.filterOrFail(isDefinedSource, () => missingEntryFailure(input.entry)),
   )
 
 function openCompiler(
-  request: ExtractReportRequest,
+  request: CompilerRequest,
 ): Effect.Effect<CompilerMethods, CompilerFailure, Path.Path | Scope.Scope> {
   return Effect.gen(function* () {
     const path = yield* Path.Path
@@ -68,18 +78,20 @@ function openCompiler(
     )
     const projectFolder = path.resolve(request.projectFolder)
     const configPath = path.resolve(request.projectFolder, request.tsconfigFilePath)
-    const entryPath = path.resolve(request.projectFolder, request.entryPoint)
     const parsed = yield* attempt('read tsconfig', () => api.parseConfigFile(configPath))
     const program = yield* Effect.acquireRelease(
       attempt('create TypeScript program', () => api.createProgram(parsed.fileNames, parsed.options)),
       closeProgramBestEffort,
     )
-    const entrySourceFile = yield* entrySourceFileOf({
-      program, entryPath, entryPoint: request.entryPoint,
-    })
+    const entrySources = yield* Effect.forEach(request.entries, (entry) => {
+      const entryPath = path.resolve(request.projectFolder, entry.entryPoint)
+      return entrySourceFileOf({ program, entryPath, entry }).pipe(
+        Effect.map((sourceFile) => ({ ...entry, sourceFile })),
+      )
+    }, { concurrency: 1 })
     const project = program.getProject()
     const opened: OpenedProgram = {
-      program, project, checker: project.checker, entrySourceFile, projectFolder,
+      program, project, checker: project.checker, entrySources, projectFolder,
     }
     return yield* makeCompilerMethods(opened)
   })
@@ -100,7 +112,7 @@ const sourceFilesOf = (opened: OpenedProgram): Effect.Effect<CompilerSources, Ex
     const localNames = names.map(String).filter((filePath) => isPackageFile(filePath, opened.projectFolder))
     const files = yield* Effect.forEach(localNames, (filePath) =>
       attempt('read source file', () => opened.program.getSourceFile(filePath)), { concurrency: 8 })
-    return { entrySourceFile: opened.entrySourceFile, files: files.filter(isDefinedSource) }
+    return { entries: opened.entrySources, files: files.filter(isDefinedSource) }
   })
 
 const isGlobalDeclarationPath = (path: string): boolean =>
@@ -109,9 +121,12 @@ const hasGlobalDeclaration = (symbol: Symbol): boolean =>
   symbol.declarations.some((declaration) => isGlobalDeclarationPath(String(declaration.path)))
 const GLOBAL_NAME_FLAGS = SymbolFlags.Value | SymbolFlags.Type | SymbolFlags.Namespace
 const namesInScopeOf = (opened: OpenedProgram): Effect.Effect<ReadonlyArray<string>, ExtractFailure> =>
-  attempt('read names in scope', () =>
-    opened.checker.getSymbolsInScope(opened.entrySourceFile, GLOBAL_NAME_FLAGS)).pipe(
-    Effect.map((symbols) => symbols.filter(hasGlobalDeclaration).map((symbol) => symbol.name)),
+  Effect.forEach(opened.entrySources, (entry) =>
+    attempt('read names in scope', () =>
+      opened.checker.getSymbolsInScope(entry.sourceFile, GLOBAL_NAME_FLAGS)).pipe(
+      Effect.map((symbols) => symbols.filter(hasGlobalDeclaration).map((symbol) => symbol.name)),
+    )).pipe(
+    Effect.map((names) => [...new Set(names.flat())]),
   )
 
 const resolveStringModulePath = (

@@ -1,15 +1,19 @@
 import { Effect } from 'effect'
 import type { Node } from 'typescript/ast'
-import { Compiler, type CompilerMethods, type CompilerSources } from './compiler.service.js'
+import { Compiler, type CompilerEntrySource, type CompilerMethods, type CompilerSources } from './compiler.service.js'
 import { makeDescriptorTable } from './descriptors.js'
-import type { CompilerFailure } from './errors.schema.js'
+import {
+  EntryPointNotModule, UnresolvedExport, UnwritableDeclaration, type CompilerFailure,
+} from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
 import {
   entryExportsOf, externalStarTargetsOf, identifierTargetsOf, starExportPathsOf,
 } from './resolver-entry.js'
 import { importTypeTargetsOf } from './resolver-import-type.js'
 import { makeSymbolResolver } from './resolver-symbol.js'
-import type { ExtractionIndex, ExternalStarTarget, ResolverState } from './resolver-types.js'
+import type {
+  EntryPointIndex, ExtractionIndex, ExternalStarTarget, ResolverState,
+} from './resolver-types.js'
 import { importSyntaxOf, type SpecifierInfo, type StarExportInfo } from './syntax-imports.js'
 
 export type { ExtractionIndex, NamespaceExportFact } from './resolver-types.js'
@@ -34,7 +38,6 @@ const localPathsOf = (files: ReadonlyArray<import('typescript/ast').SourceFile>)
   new Set(files.map((sourceFile) => sourceFile.fileName))
 const resolverStateOf = (
   compiler: CompilerMethods,
-  loaded: CompilerSources,
   syntax: CollectedSyntax,
   entryPoint: string,
   localPaths: ReadonlySet<string>,
@@ -45,12 +48,48 @@ const resolverStateOf = (
   localPaths,
   boundaryByNode: syntax.boundaryByNode,
   entryPoint,
-  entrySourceFile: loaded.entrySourceFile,
   externalStars,
   resolutionMemo: new Map(),
   namespaceExports: new Map(),
   namespaceNames: new Map(),
 })
+
+const relabelEntryFailure = (error: CompilerFailure, entryPoint: string): CompilerFailure => {
+  if (error._tag === 'EntryPointNotModule') return EntryPointNotModule.make({ entryPoint })
+  if (error._tag === 'UnresolvedExport') {
+    return UnresolvedExport.make({
+      entryPoint, exportName: error.exportName, modulePath: error.modulePath,
+    })
+  }
+  if (error._tag === 'UnwritableDeclaration') {
+    return UnwritableDeclaration.make({
+      entryPoint, declaration: error.declaration, reason: error.reason,
+    })
+  }
+  return error
+}
+
+const entryIndexesOf = (
+  state: ResolverState,
+  entries: ReadonlyArray<CompilerEntrySource>,
+  externalStars: ReadonlyArray<ExternalStarTarget>,
+  resolveExport: Parameters<typeof entryExportsOf>[0]['resolveExport'],
+): Effect.Effect<ReadonlyArray<EntryPointIndex>, CompilerFailure> =>
+  Effect.forEach(entries, (entry) =>
+    entryExportsOf({
+      state, resolveExport, sourceFile: entry.sourceFile, entryPoint: entry.label,
+    }).pipe(
+      Effect.mapError((error) => relabelEntryFailure(error, entry.label)),
+      Effect.map((entryExports) => ({
+        exportPath: entry.exportPath,
+        entryPoint: entry.entryPoint,
+        label: entry.label,
+        entryExports,
+        starExportedExternalModulePaths: starExportPathsOf(
+          externalStars.filter((star) => star.sourceFile === entry.sourceFile.fileName),
+        ),
+      })),
+    ), { concurrency: 1 })
 
 export const buildExtractionIndex = (input: {
   readonly loaded: CompilerSources
@@ -64,9 +103,10 @@ export const buildExtractionIndex = (input: {
     const externalStars = yield* externalStarTargetsOf({
       compiler, localPaths, starExports: syntax.starExports,
     })
-    const state = resolverStateOf(compiler, input.loaded, syntax, input.entryPoint, localPaths, externalStars)
+    const state = resolverStateOf(compiler, syntax, input.entryPoint, localPaths, externalStars)
     const resolver = makeSymbolResolver(state)
-    const entryExports = yield* entryExportsOf({ state, resolveExport: resolver.exportResolutionOf })
+    const entries = yield* entryIndexesOf(state, input.loaded.entries, externalStars, resolver.exportResolutionOf)
+    const entryExports = entries.flatMap((entry) => entry.entryExports)
     const externalStarPaths = starExportPathsOf(externalStars)
     const importTypeTargets = yield* importTypeTargetsOf({
       state, files: input.loaded.files, resolveExport: resolver.exportResolutionOf,
@@ -83,6 +123,7 @@ export const buildExtractionIndex = (input: {
       identifierTargets,
       importTypeTargets,
       entryExports,
+      entries,
       externalStarPaths,
       namespaceExports: state.namespaceExports,
       namespaceNames: state.namespaceNames,
