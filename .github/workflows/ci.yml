@@ -22,6 +22,6 @@ jobs:
     with:
       commitlint: false
       changeset: true
-      fast: export TURBO_SCM_BASE="$BASE" TURBO_SCM_HEAD="$HEAD" && pnpm exec turbo run typecheck lint --affected && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
-      full: pnpm lint && pnpm typecheck && pnpm build && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && pnpm test && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
+      fast: export TURBO_SCM_BASE="$BASE" TURBO_SCM_HEAD="$HEAD" && pnpm lint:fallow && pnpm exec turbo run typecheck lint --affected && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
+      full: pnpm lint:fallow && pnpm lint && pnpm typecheck && pnpm build && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && pnpm test && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
 
