@@ -1,0 +1,1 @@
+The declaration "declare module 'virtual:x';" in "amb.d.ts" is a global declaration in a script file, and a declaration rollup is a module where it would not be global. Ship it as its own declaration file beside the rollup, or move it into a declaration file that is a module.
