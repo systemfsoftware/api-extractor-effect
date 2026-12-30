@@ -22,7 +22,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/tsgo": "catalog:",
     "@microsoft/api-extractor": "catalog:",
-    "@microsoft/api-extractor-model": "7.33.17",
+    "@microsoft/api-extractor-model": "7.33.20",
     "@systemfsoftware/api-extractor": "workspace:^",
     "@systemfsoftware/effect-gherkin-spec": "catalog:",
     "@systemfsoftware/oxlint-config-recommended": "catalog:",
