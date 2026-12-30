@@ -3,7 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast'
 import { Compiler, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
-import type { ExtractFailure } from './errors.schema.js'
+import type { CompilerFailure, ExtractFailure } from './errors.schema.js'
 import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
@@ -108,9 +108,9 @@ const localFactOf = (state: FactState, id: string): MutableLocalFact => {
 }
 const namespaceExportsField = (namespaceExports: ReadonlyArray<NamespaceExportFact> | undefined): { readonly namespaceExports?: ReadonlyArray<NamespaceExportFact> } =>
   namespaceExports === undefined ? {} : { namespaceExports }
-const importFactOf = (state: FactState, id: string): MutableFact | undefined => {
+const importFactOf = (state: FactState, id: string): MutableFact => {
   const descriptor = state.indexData.descriptors.get(id)
-  if (descriptor === undefined) return undefined
+  if (descriptor === undefined) return brokenInvariant(`import entity ${id} has no descriptor`)
   return registerFact(state, {
     id, kind: 'import', localName: descriptor.localName,
     importInfo: {
@@ -133,18 +133,17 @@ const namespaceFactOf = (state: FactState, id: string): MutableNamespaceFact => 
   declarations: [], exportNames: [], references: [],
   namespaceExports: namespaceExportsOf(state.indexData.namespaceExports, id), consumed: false,
 })
-const importOrNamespaceFactOf = (state: FactState, id: string): MutableFact | undefined =>
+const importOrNamespaceFactOf = (state: FactState, id: string): MutableFact =>
   id.startsWith('namespace:') ? namespaceFactOf(state, id) : importFactOf(state, id)
-const createFact = (state: FactState, id: string): MutableFact | undefined =>
+const createFact = (state: FactState, id: string): MutableFact =>
   id.startsWith('local:') ? localFactOf(state, id) : importOrNamespaceFactOf(state, id)
-const ensureFact = (state: FactState, id: string): MutableFact | undefined =>
+const ensureFact = (state: FactState, id: string): MutableFact =>
   state.factsById.get(id) ?? createFact(state, id)
 const addExportName = (fact: MutableFact, exportName: string): void => {
   if (!fact.exportNames.includes(exportName)) fact.exportNames.push(exportName)
 }
 const addEntryExport = (state: FactState, entry: { readonly exportName: string; readonly entityId: string }): void => {
-  const fact = ensureFact(state, entry.entityId)
-  if (fact !== undefined) addExportName(fact, entry.exportName)
+  addExportName(ensureFact(state, entry.entityId), entry.exportName)
 }
 const visitFact = (state: FactState, visited: Set<string>, id: string): void => {
   if (visited.has(id)) return
@@ -157,7 +156,6 @@ const visitNamespaceExports = (state: FactState, visited: Set<string>, fact: Mut
 }
 const visitNewFact = (state: FactState, visited: Set<string>, id: string): void => {
   const fact = ensureFact(state, id)
-  if (fact === undefined) return
   visited.add(id)
   fact.references.forEach((reference) => visitFact(state, visited, reference))
   visitNamespaceExports(state, visited, fact)
@@ -216,10 +214,12 @@ const assembleFacts = (input: {
 const factsFromIndexes = (input: {
   readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
-}): Effect.Effect<ExtractionFacts, ExtractFailure, Compiler> =>
+}): Effect.Effect<ExtractionFacts, CompilerFailure, Compiler> =>
   Effect.gen(function* () {
     const compiler = yield* Compiler
-    const indexData = yield* buildExtractionIndex({ loaded: input.loaded, indexes: input.indexes })
+    const indexData = yield* buildExtractionIndex({
+      loaded: input.loaded, indexes: input.indexes, entryPoint: input.request.entryPoint,
+    })
     const state = createFactState(input.indexes, indexData)
     includeEntryExports(state)
     const globalNames = yield* compiler.namesInScope
@@ -241,7 +241,7 @@ const indexSources = (
   )
 export const extractFactsFromLoaded = (input: {
   readonly request: ExtractReportRequest; readonly loaded: CompilerSources
-}): Effect.Effect<ExtractionFacts, ExtractFailure, Compiler> =>
+}): Effect.Effect<ExtractionFacts, CompilerFailure, Compiler> =>
   indexSources(input.loaded).pipe(
     Effect.flatMap((indexes) => factsFromIndexes({ request: input.request, loaded: input.loaded, indexes })),
   )

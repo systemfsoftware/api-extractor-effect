@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import type { Node } from 'typescript/ast'
 import { Compiler, type CompilerMethods, type CompilerSources } from './compiler.service.js'
 import { makeDescriptorTable } from './descriptors.js'
-import type { ExtractFailure } from './errors.schema.js'
+import type { CompilerFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
 import { identifierTargetsOf, entryExportsOf, importTypeTargetsOf, starExportPathsOf } from './resolver-entry.js'
 import { makeSymbolResolver } from './resolver-symbol.js'
@@ -30,12 +30,13 @@ const collectSyntax = (files: ReadonlyArray<import('typescript/ast').SourceFile>
 const localPathsOf = (files: ReadonlyArray<import('typescript/ast').SourceFile>): ReadonlySet<string> =>
   new Set(files.map((sourceFile) => sourceFile.fileName))
 const resolverStateOf = (
-  compiler: CompilerMethods, loaded: CompilerSources, syntax: CollectedSyntax,
+  compiler: CompilerMethods, loaded: CompilerSources, syntax: CollectedSyntax, entryPoint: string,
 ): ResolverState => ({
   compiler,
   descriptors: makeDescriptorTable(),
   localPaths: localPathsOf(loaded.files),
   boundaryByNode: syntax.boundaryByNode,
+  entryPoint,
   entrySourceFile: loaded.entrySourceFile,
   resolutionMemo: new Map(),
   namespaceExports: new Map(),
@@ -45,18 +46,19 @@ const resolverStateOf = (
 export const buildExtractionIndex = (input: {
   readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
-}): Effect.Effect<ExtractionIndex, ExtractFailure, Compiler> =>
+  readonly entryPoint: string
+}): Effect.Effect<ExtractionIndex, CompilerFailure, Compiler> =>
   Effect.gen(function* () {
     const compiler = yield* Compiler
     const syntax = collectSyntax(input.loaded.files)
-    const state = resolverStateOf(compiler, input.loaded, syntax)
+    const state = resolverStateOf(compiler, input.loaded, syntax, input.entryPoint)
     const resolver = makeSymbolResolver(state)
-    const entryExports = yield* entryExportsOf({ state, resolveEntityId: resolver.entityIdOf })
+    const entryExports = yield* entryExportsOf({ state, resolveEntityId: resolver.exportEntityIdOf })
     const externalStarPaths = yield* starExportPathsOf({ state, starExports: syntax.starExports })
     const importTypeTargets = yield* importTypeTargetsOf({ state, files: input.loaded.files })
     const identifierTargets = yield* identifierTargetsOf({
       indexes: [...input.indexes.values()],
-      resolveEntityId: resolver.entityIdOf,
+      resolveEntityId: resolver.identifierEntityIdOf,
     })
     return {
       indexes: input.indexes,

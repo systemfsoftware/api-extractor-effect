@@ -24,4 +24,35 @@ export class EntryPointNotFound extends EntryPointNotFoundBase {
   }
 }
 
-export type CompilerFailure = ExtractFailure | EntryPointNotFound
+const EntryPointNotModuleBase: Schema.Class<
+  EntryPointNotModule,
+  Schema.TaggedStruct<'EntryPointNotModule', { readonly entryPoint: Schema.String }>,
+  Cause.YieldableError
+> = Schema.TaggedError<EntryPointNotModule>()('EntryPointNotModule', { entryPoint: Schema.String })
+
+export class EntryPointNotModule extends EntryPointNotModuleBase {
+  override get message(): string {
+    return `Entry point "${this.entryPoint}" is not a module. Add an export to the entry point or point entryPoint at a module file.`
+  }
+}
+
+const UnresolvedExportBase: Schema.Class<
+  UnresolvedExport,
+  Schema.TaggedStruct<
+    'UnresolvedExport',
+    { readonly entryPoint: Schema.String; readonly exportName: Schema.String; readonly modulePath: Schema.String }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<UnresolvedExport>()('UnresolvedExport', {
+  entryPoint: Schema.String,
+  exportName: Schema.String,
+  modulePath: Schema.String,
+})
+
+export class UnresolvedExport extends UnresolvedExportBase {
+  override get message(): string {
+    return `Entry point "${this.entryPoint}" exports "${this.exportName}" from "${this.modulePath}", but the target could not be resolved. Fix the module path or export a declared symbol.`
+  }
+}
+
+export type CompilerFailure = ExtractFailure | EntryPointNotFound | EntryPointNotModule | UnresolvedExport
