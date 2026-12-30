@@ -65,6 +65,59 @@ const externalPackageFiles: ReadonlyArray<readonly [string, string]> = [
   ['node_modules/external-pkg/index.d.ts', 'export interface ExternalThing { readonly value: string }\n'],
 ]
 
+const dtsTsconfig = `{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true
+  }
+}
+`
+
+const dtsRequestOf = (
+  entryText: string, files: ReadonlyArray<readonly [string, string]> = [],
+) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const projectFolder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'api-extractor-next-missing-' })
+    const projectFiles: ReadonlyArray<readonly [string, string]> = [
+      ['tsconfig.json', dtsTsconfig],
+      ['package.json', '{"name":"@example/missing-export","version":"1.0.0","types":"./index.d.ts"}'],
+      ['index.d.ts', entryText],
+      ...files,
+    ]
+    yield* Effect.forEach(projectFiles, ([file, text]) => writeProjectFile(fileSystem, path, projectFolder, file, text))
+    return {
+      projectFolder,
+      entryPoint: 'index.d.ts',
+      tsconfigFilePath: 'tsconfig.json',
+      packageName: '@example/missing-export',
+    } satisfies ExtractReportRequest
+  })
+
+const dtsErrorOf = (
+  entryText: string, files?: ReadonlyArray<readonly [string, string]>,
+) =>
+  dtsRequestOf(entryText, files).pipe(
+    Effect.flatMap((request) => Effect.flip(extractReport(request))),
+    Effect.map((error): CompilerFailure => error),
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  )
+
+const dtsReportOf = (
+  entryText: string, files?: ReadonlyArray<readonly [string, string]>,
+) =>
+  dtsRequestOf(entryText, files).pipe(
+    Effect.flatMap((request) => extractReport(request)),
+    Effect.map((result) => result.reportText),
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  )
+
 describe('extractReport on invalid entry modules', (it) => {
   it('Should_FailWithUnresolvedExport_When_EntryExportsMissingNamespace', function* ({ expect }) {
     const error = yield* errorOf("export * as Missing from 'not-installed'\n")
@@ -106,5 +159,83 @@ describe('extractReport on invalid entry modules', (it) => {
       message:
         'Entry point "index.ts" exports "Missing" from "not-installed", but the target could not be resolved. Fix the module path or export a declared symbol.',
     })
+  })
+})
+
+describe('extractReport on missing exports', (it) => {
+  it('Should_FailWithMissingExport_When_HandWrittenClassNamedFooBaseIsExtended', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      'declare class Foo_base { a: 1 }\nexport declare class Foo extends Foo_base {}\nexport {}\n',
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Foo_base',
+      declaration: 'Foo',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_InterfaceNamedFooBaseIsOnlyMentionedByAMember', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      'interface Foo_base { a: 1 }\nexport declare class Foo { m(x: Foo_base): void }\nexport {}\n',
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Foo_base',
+      declaration: 'Foo.m',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_ConstNamedFooBaseIsOnlyMentionedByAMember', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      'declare const Foo_base: { a: 1 }\nexport declare class Foo { m(x: typeof Foo_base): void }\nexport {}\n',
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Foo_base',
+      declaration: 'Foo.m',
+    })
+  })
+
+  it('Should_ReportOnlyTheUnexportedType_When_ConstFooBaseIsExtendedAndAlsoUsedElsewhere', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      'declare const Foo_base: new () => { a: 1 }\nexport declare class Foo extends Foo_base {}\nexport interface Other { b: typeof Foo_base }\nexport {}\n',
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Foo_base',
+      declaration: 'Other.b',
+    })
+  })
+
+  it('Should_KeepTheHeritageOnlyConstFooBaseExemption_When_OnlyTheExtendsReferenceUsesIt', function* ({ expect }) {
+    const reportText = yield* dtsReportOf(
+      'declare const Foo_base: new () => { a: 1 }\nexport declare class Foo extends Foo_base {}\nexport {}\n',
+    )
+    yield* expect(reportText).toContain('export class Foo extends Foo_base {}')
+  })
+
+  it('Should_FailWithMissingExport_When_ConstFooBaseMentionsAnUnexportedType', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      'interface Hidden { h: 1 }\ndeclare const Foo_base: new () => Hidden\nexport declare class Foo extends Foo_base {}\nexport {}\n',
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Hidden',
+      declaration: 'Foo_base',
+    })
+  })
+
+  it('Should_KeepDistinctNames_When_TwoFilesExportTheSameTypeName', function* ({ expect }) {
+    const reportText = yield* dtsReportOf(
+      "import { Opt } from './a.js'\nimport { Opt as Opt2 } from './b.js'\nexport { Opt as AOpt, Opt2 as BOpt }\nexport interface Use { a: Opt; b: Opt2 }\n",
+      [
+        ['a.d.ts', 'export interface Opt { a: 1 }\n'],
+        ['b.d.ts', 'export interface Opt { b: 1 }\n'],
+      ],
+    )
+    yield* expect({
+      hasAOpt: reportText.includes('AOpt'),
+      hasBOpt: reportText.includes('BOpt'),
+    }).toEqual({ hasAOpt: true, hasBOpt: true })
   })
 })

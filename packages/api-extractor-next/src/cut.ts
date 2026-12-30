@@ -1,6 +1,7 @@
 import {
-  SyntaxKind, isBindingPattern, isDeclareKeyword, isDefaultKeyword, isExportKeyword, isIdentifier,
-  isImportTypeNode, isJSDoc, isModuleBlock, isSyntaxList, isTypeLiteralNode, isVariableDeclaration,
+  NodeFlags, SyntaxKind, isBindingPattern, isDeclareKeyword, isDefaultKeyword, isExportKeyword,
+  isExpressionWithTypeArguments, isHeritageClause, isIdentifier, isImportTypeNode, isJSDoc, isModuleBlock,
+  isSyntaxList, isTypeLiteralNode, isVariableDeclaration,
   type ImportTypeNode, type Node, type SourceFile,
 } from 'typescript/ast'
 import { collectBindingRenames, isPrivateDeclaration, localNameOf } from './cut-bindings.js'
@@ -31,6 +32,12 @@ const DECLARATION_KINDS: Partial<Record<SyntaxKind, DeclarationKind>> = {
 const SUPPORTED_KINDS: ReadonlySet<number> = new Set(Object.keys(DECLARATION_KINDS).map(Number))
 const skipped: FlatResult = { pieces: [], skipGapAfter: true }
 const DEFAULT_MODE: CutMode = { insideTypeLiteral: false, insideNamespace: false }
+const heritageField = (heritage: boolean): { readonly heritage?: true } =>
+  heritage ? { heritage: true } : {}
+const isConstField = (isConst: boolean): { readonly isConst?: true } =>
+  isConst ? { isConst: true } : {}
+const isConstVariable = (node: Node): boolean =>
+  node.kind === SyntaxKind.VariableDeclaration && (node.parent.flags & NodeFlags.Const) !== 0
 const textOf = (node: Node, sourceFile: SourceFile): string => node.getText(sourceFile)
 
 export const declarationKindOfNode = (node: Node): DeclarationKind | undefined => DECLARATION_KINDS[node.kind]
@@ -96,6 +103,24 @@ const flattenDeclarationChild = (child: Node, context: CutContext, mode: CutMode
 }
 const insideTypeLiteralMode = (mode: CutMode, node: Node): boolean => mode.insideTypeLiteral || isTypeLiteralNode(node)
 const insideNamespaceMode = (mode: CutMode, node: Node): boolean => mode.insideNamespace || isModuleBlock(node)
+const isClassExtendsReference = (node: Node): boolean => {
+  let child: Node = node
+  let parent: Node = node.parent
+  while (parent.kind !== SyntaxKind.ExpressionWithTypeArguments) {
+    if (
+      parent.kind === SyntaxKind.HeritageClause ||
+      parent.kind === SyntaxKind.ClassDeclaration ||
+      parent.kind === SyntaxKind.SourceFile
+    ) return false
+    child = parent
+    parent = parent.parent
+  }
+  if (!isExpressionWithTypeArguments(parent) || parent.expression !== child) return false
+  const clause = parent.parent
+  return isHeritageClause(clause) &&
+    clause.token === SyntaxKind.ExtendsKeyword &&
+    clause.parent.kind === SyntaxKind.ClassDeclaration
+}
 const sortableParent = (parentKind: SyntaxKind | undefined): boolean =>
   isSupportedKind(parentKind) || parentKind === SyntaxKind.ModuleBlock
 const sortChildrenFor = (node: Node, parentKind: SyntaxKind | undefined): boolean => isSyntaxList(node) && sortableParent(parentKind)
@@ -114,7 +139,12 @@ const nonEmptyTextLeaf = (text: string): FlatResult =>
   text === '' ? { pieces: [], skipGapAfter: false } : { pieces: [{ kind: 'text', text }], skipGapAfter: false }
 const identifierLeaf = (node: Node, text: string, context: CutContext): FlatResult => {
   const targetId = context.identifierTargets.get(node)
-  return targetId === undefined ? textLeaf(text) : { pieces: [{ kind: 'ref', entityId: targetId, originalName: text }], skipGapAfter: false }
+  return targetId === undefined
+    ? textLeaf(text)
+    : {
+        pieces: [{ kind: 'ref', entityId: targetId, originalName: text, ...heritageField(isClassExtendsReference(node)) }],
+        skipGapAfter: false,
+      }
 }
 type ExportSpecifierNode = Node & { readonly propertyName?: Node; readonly name: Node }
 const isExportSpecifier = (node: Node): node is ExportSpecifierNode => node.kind === SyntaxKind.ExportSpecifier
@@ -240,7 +270,8 @@ const cutDeclaration = (node: Node, context: CutContext, options: CutOptions): R
   const comment = commentForCut(node, options, sourceFile)
   return {
     id: `${sourceFile.fileName}:${start}`, kind: kindOrDefault(node), localName: localNameOf({ node, sourceFile }),
-    private: isPrivateDeclaration(node), ...(comment === undefined ? {} : { comment }),
+    private: isPrivateDeclaration(node), ...isConstField(isConstVariable(node)),
+    ...(comment === undefined ? {} : { comment }),
     content: cutContent(node, contextForNode(node, context), options),
   }
 }

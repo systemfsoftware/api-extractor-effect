@@ -26,7 +26,7 @@ export type ImportInfo = {
 }
 
 export type TextPiece = { readonly kind: 'text'; readonly text: string }
-export type RefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string }
+export type RefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string; readonly heritage?: true }
 export type NamespaceExportPiece = {
   readonly kind: 'namespaceExport'
   readonly entityId: string
@@ -54,6 +54,8 @@ export type Declaration = {
   readonly kind: DeclarationKind
   readonly localName: string
   readonly private: boolean
+  readonly isConst?: true
+  readonly comment?: string
   readonly doc: DocInfo
   readonly warnings: ReadonlyArray<string>
   readonly content: ReadonlyArray<Piece>
@@ -67,6 +69,7 @@ type EntityBase = {
   readonly typeOnlyExportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
   readonly nameForEmit: string
+  readonly rollupNameForEmit: string
   readonly sortKey: string
   readonly canonicalReference: string
   readonly consumable: boolean
@@ -99,10 +102,11 @@ export type ApiModel = {
   readonly typeReferenceDirectives: ReadonlyArray<string>
   readonly libReferenceDirectives: ReadonlyArray<string>
   readonly hasPackageDocumentation: boolean
+  readonly packageDocumentation?: string
 }
 
 export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
-export type RawRefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string }
+export type RawRefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string; readonly heritage?: true }
 export type RawNamespaceExportPiece = {
   readonly kind: 'namespaceExport'
   readonly entityId: string
@@ -130,6 +134,7 @@ export type RawDeclaration = {
   readonly kind: DeclarationKind
   readonly localName: string
   readonly private: boolean
+  readonly isConst?: true
   readonly comment?: string
   readonly content: ReadonlyArray<RawPiece>
 }
@@ -178,5 +183,6 @@ export type ExtractionFacts = {
   readonly typeReferenceDirectives: ReadonlyArray<string>
   readonly libReferenceDirectives: ReadonlyArray<string>
   readonly hasPackageDocumentation: boolean
+  readonly packageDocumentation?: string
   readonly globalNames: ReadonlyArray<string>
 }
