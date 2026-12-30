@@ -24,7 +24,9 @@ queue_rules:
                   - dependabot-update-type = version-update:semver-patch
                   - dependabot-update-type = version-update:semver-minor
                   - "title ~= (?i)\\bthe [a-z0-9@/._-]*(minor|patch)[a-z0-9@/._-]* group\\b"
-      - check-success = checks / check
+      - or: # a failed checks / static takes the pull request out; check-failure alone also matches a cancelled run
+          - -check-failure = checks / static
+          - check-cancelled = checks / static
     # Checked on Mergify's queue draft PR (mergify/merge-queue/*), i.e. CI on the PR rebased with main and any batch.
     merge_conditions:
       - check-success = checks / check
@@ -42,7 +44,9 @@ queue_rules:
       - or:
           - check-success = harness / review-gate
           - approved-reviews-by = ryanleecode
-      - check-success = checks / check
+      - or: # a failed checks / static takes the pull request out; check-failure alone also matches a cancelled run
+          - -check-failure = checks / static
+          - check-cancelled = checks / static
     merge_conditions:
       - check-success = checks / check
 
@@ -77,7 +81,9 @@ queue_rules:
                   - dependabot-update-type = version-update:semver-patch
                   - dependabot-update-type = version-update:semver-minor
                   - "title ~= (?i)\\bthe [a-z0-9@/._-]*(minor|patch)[a-z0-9@/._-]* group\\b"
-      - check-success = checks / check
+      - or: # a failed checks / static takes the pull request out; check-failure alone also matches a cancelled run
+          - -check-failure = checks / static
+          - check-cancelled = checks / static
     # Checked on Mergify's queue draft PR (mergify/merge-queue/*), i.e. CI on the PR rebased with main and any batch.
     merge_conditions:
       - check-success = checks / check
