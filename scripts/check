@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# check [--static]: the repository's one gate. With no option it runs the whole workspace and every package's tests;
+# with --static it runs fallow, the affected typecheck and lint, attw and gritlint, reading the pull request's BASE and
+# HEAD commits.
+set -uo pipefail
+
+attw_bin() {
+  local path_file output_path
+  for path_file in "${FLAKE_RUN_DIR:-/nonexistent}"/*.path; do
+    [ -e "$path_file" ] || continue
+    output_path="$(<"$path_file")"
+    if [ -x "$output_path/bin/attw" ]; then
+      printf '%s\n' "$output_path/bin/attw"
+      return
+    fi
+  done
+  output_path="$(nix build --no-link --print-out-paths .#attw)"
+  printf '%s\n' "$output_path/bin/attw"
+}
+
+mode="${1:-}"
+if [ "$mode" = "" ]; then
+  pnpm lint:fallow &&
+    pnpm lint &&
+    pnpm typecheck &&
+    pnpm build &&
+    PATH="$(dirname "$(attw_bin)"):$PATH" pnpm --filter @systemfsoftware/api-extractor attw &&
+    pnpm test &&
+    pnpm proof &&
+    nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
+  exit "$?"
+fi
+if [ "$mode" != "--static" ]; then
+  echo "usage: scripts/check [--static]" >&2
+  exit 2
+fi
+export TURBO_SCM_BASE="${BASE:?BASE is the pull request base commit}" TURBO_SCM_HEAD="${HEAD:?HEAD is the pull request head commit}"
+pnpm lint:fallow &&
+  pnpm exec turbo run typecheck lint --affected &&
+  PATH="$(dirname "$(attw_bin)"):$PATH" pnpm --filter @systemfsoftware/api-extractor attw &&
+  nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
+exit "$?"
