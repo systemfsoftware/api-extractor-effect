@@ -46,6 +46,7 @@ export type EntryRollupFile = RollupFile & {
 }
 export type RollupFiles = {
   readonly shared: RollupFile
+  readonly extra: ReadonlyArray<RollupFile>
   readonly entries: ReadonlyArray<EntryRollupFile>
 }
 export type ExtractOutputsResult = {

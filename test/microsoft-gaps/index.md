@@ -1,6 +1,6 @@
 # Microsoft API Extractor gaps
 
-Each case was run with the repository's installed `@microsoft/api-extractor` 7.60.2 (bundled TypeScript 6.0.3). `microsoft/` holds its unedited output; `expected/` holds only the files where the output is wrong. `microsoft/messages.txt` is the CLI's console output with ANSI color sequences stripped; record new cases with `NO_COLOR=1` or strip the escape sequences before writing the file.
+Each case was run with the repository's installed `@microsoft/api-extractor` 7.61.2 (bundled TypeScript 6.0.3). `microsoft/` holds its unedited output; `expected/` holds only the files where the output is wrong. `microsoft/messages.txt` is the CLI's console output with ANSI color sequences stripped; record new cases with `NO_COLOR=1` or strip the escape sequences before writing the file.
 
 | Case | Family | Issue | Fault |
 | --- | --- | --- | --- |
@@ -15,8 +15,24 @@ Each case was run with the repository's installed `@microsoft/api-extractor` 7.6
 | [g2-nested-external-star](g2-nested-external-star/case.md) | G2 | - | a nested `export *` through a local file loses the external package's names |
 | [g2-same-name-different-types](g2-same-name-different-types/case.md) | G2 | - | two entries with one exported name and different types collide |
 | [g2-shared-class-entries](g2-shared-class-entries/case.md) | G2 | - | a class shared by two entries is refused instead of written once |
-| [g3-module-declaration](g3-module-declaration/case.md) | G3 | 2090 | `declare module` is dropped from the rollup |
-| [g3-global-augmentation](g3-global-augmentation/case.md) | G3 | 3898 | `declare global` is dropped from the rollup |
+| [g3-module-declaration](g3-module-declaration/case.md) | G3 | 2090 | `declare module` is dropped from the rollup and report |
+| [g3-global-augmentation](g3-global-augmentation/case.md) | G3 | 3898 | `declare global` is dropped from the rollup and report |
+| [g3-renamed-reference](g3-renamed-reference/case.md) | G3 | 3898 | a block's reference to a renamed declaration keeps the old name |
+| [g3-two-entries](g3-two-entries/case.md) | G3 | 3557 | a block reached by one entry leaks to consumers of another entry |
+| [g3-multi-entry-missing-export](g3-multi-entry-missing-export/case.md) | G3 | 3898 | an owner entry borrows a type another entry exports for a block reference |
+| [g3-owner-only-block-two-entries](g3-owner-only-block-two-entries/case.md) | G3 | 3557 | a block owned by one entry leaks through the shared file to another entry |
+| [g3-three-entries-two-owners](g3-three-entries-two-owners/case.md) | G3 | 3557 | two owner sets of blocks share one file instead of numbered owner files sorted by entry names |
+| [g3-side-effect-import](g3-side-effect-import/case.md) | G3 | 3898 | a side-effect import hides the block in its module |
+| [g3-block-missing-export](g3-block-missing-export/case.md) | G3 | 3898 | a type named by a block is missing without a `MissingExport` error |
+| [g3-local-augmentation](g3-local-augmentation/case.md) | G3 | 1709 | a block augmenting a local package file is written as a module that does not ship |
+| [g3-tagged-member](g3-tagged-member/case.md) | G3 | 3898 | a release tag on a member inside a block does not trim it |
+| [g3-nested-namespace-exports](g3-nested-namespace-exports/case.md) | G3 | 3898 | nested namespace members gain an extra `export` or lose their own |
+| [g3-default-export](g3-default-export/case.md) | G3 | 3898 | `export default` inside an augmentation loses `default` |
+| [g3-script-ambient-module](g3-script-ambient-module/case.md) | G3 | 3898 | a script file's ambient module becomes a module augmentation |
+| [g3-script-bodyless-module](g3-script-bodyless-module/case.md) | G3 | 3898 | a bodyless script-file module declaration is emitted in a module rollup |
+| [g3-script-global-interface](g3-script-global-interface/case.md) | G3 | 3898 | a script-file global interface is dropped silently |
+| [g3-unmatched-relative-augmentation](g3-unmatched-relative-augmentation/case.md) | G3 | 1709 | an unresolved relative module augmentation passes through |
+| [g3-local-augmentation-ts](g3-local-augmentation-ts/case.md) | G3 | 1709 | a relative augmentation of a `.ts` file is not resolved |
 | [g4-global-name-suffix](g4-global-name-suffix/case.md) | G4 | 1830 | exported global name gets an unneeded `_2` suffix |
 | [g4-namespace-global-clash](g4-namespace-global-clash/case.md) | G4 | 2737 | namespace member extends itself after its import alias is dropped |
 | [g4-bundled-export-alias](g4-bundled-export-alias/case.md) | G4 | 5920 | bundled re-export loses its public alias |
