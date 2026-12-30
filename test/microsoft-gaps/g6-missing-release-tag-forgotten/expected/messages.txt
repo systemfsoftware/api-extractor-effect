@@ -1,0 +1,7 @@
+
+api-extractor 7.60.2  - https://api-extractor.com/
+
+Analysis will use the bundled TypeScript version 6.0.3
+Warning: X.d.ts:1:1 - (ae-missing-release-tag) "Y" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+
+API Extractor completed successfully
