@@ -53,6 +53,15 @@
         ]
       },
       {
+        "name": "library/api-extractor-next-naming-core",
+        "patterns": [
+          "packages/api-extractor-next-naming-core/**"
+        ],
+        "publicFiles": [
+          "packages/api-extractor-next-naming-core/core.d.mts"
+        ]
+      },
+      {
         "name": "library/api-extractor-next",
         "patterns": [
           "packages/api-extractor-next/**"
@@ -99,7 +108,9 @@
       },
       {
         "from": "library/api-extractor-next",
-        "allow": []
+        "allow": [
+          "library/api-extractor-next-naming-core"
+        ]
       },
       {
         "from": "app/api-extractor-profile",

@@ -18,6 +18,18 @@
     "test": {
       "dependsOn": ["transit", "^build"],
       "inputs": ["$TURBO_DEFAULT$", "vitest.config.ts"]
+    },
+    "proof": {
+      "inputs": [
+        "**/*.bend",
+        "package.json",
+        "$TURBO_ROOT$/flake.lock",
+        "$TURBO_ROOT$/nix/flake.lock",
+        "$TURBO_ROOT$/flake.nix",
+        "$TURBO_ROOT$/nix/flake.nix"
+      ],
+      "outputs": [],
+      "cache": true
     }
   }
 }
