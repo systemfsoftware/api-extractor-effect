@@ -1,7 +1,7 @@
 import {
-  SyntaxKind, isIdentifier, isImportTypeNode, isLiteralTypeNode, isNoSubstitutionTemplateLiteral,
+  SyntaxKind, getLeadingCommentRanges, isImportTypeNode, isLiteralTypeNode, isNoSubstitutionTemplateLiteral,
   isStringLiteral, isStringLiteralLikeNode, isVariableStatement,
-  type ImportTypeNode, type Node, type SourceFile, type VariableStatement,
+  type CommentRange, type ImportTypeNode, type Node, type SourceFile, type VariableStatement,
 } from 'typescript/ast'
 
 const isObjectValue = (value: unknown): value is object => typeof value === 'object' && value !== null
@@ -28,18 +28,37 @@ export const stringValueOf = (node: Node | undefined): string | undefined =>
 const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
   (node.getModifiers() ?? []).some((modifier) => modifier.kind === kind)
 const trailingWhitespaceEnd = (text: string, start: number): number => text.slice(0, start).replace(/\s+$/, '').length
+const dedentCommentBody = (body: string, indent: number): string => {
+  if (indent === 0) return body
+  const [first, ...rest] = body.split('\n')
+  const dedented = rest.map((line) => (line.slice(0, indent).trim() === '' ? line.slice(indent) : line))
+  return [first ?? '', ...dedented].join('\n')
+}
 const singleCommentOf = (text: string, open: number, end: number): string | undefined => {
   const body = text.slice(open, end)
-  return body.indexOf('/*', 2) === -1 ? body : undefined
+  if (body.indexOf('/*', 2) !== -1) return undefined
+  const lineStart = text.lastIndexOf('\n', open - 1) + 1
+  return dedentCommentBody(body, open - lineStart)
 }
-const commentFromOpen = (text: string, end: number): string | undefined => {
-  const open = text.lastIndexOf('/**', end - 2)
-  return open < 0 ? undefined : singleCommentOf(text, open, end)
+const isJSDocStyleComment = (comment: string): boolean => /^\s*\/\*\*/.test(comment)
+export type PackageDocumentationRange = { readonly pos: number; readonly end: number; readonly comment: string }
+export const packageDocumentationRangeOf = (sourceFile: SourceFile): PackageDocumentationRange | undefined => {
+  const ranges: ReadonlyArray<CommentRange> = getLeadingCommentRanges(sourceFile.text, sourceFile.getFullStart()) ?? []
+  for (const range of ranges) {
+    if (range.kind !== SyntaxKind.MultiLineCommentTrivia) continue
+    const comment = sourceFile.text.slice(range.pos, range.end)
+    if (!isJSDocStyleComment(comment)) continue
+    return /@packageDocumentation/i.test(comment) ? { pos: range.pos, end: range.end, comment } : undefined
+  }
+  return undefined
 }
 export const commentOf = (input: { readonly node: Node; readonly sourceFile: SourceFile }): string | undefined => {
   const text = input.sourceFile.text
   const end = trailingWhitespaceEnd(text, input.node.getStart(input.sourceFile))
-  return text.slice(0, end).endsWith('*/') ? commentFromOpen(text, end) : undefined
+  if (!text.slice(0, end).endsWith('*/')) return undefined
+  const open = text.lastIndexOf('/**', end - 2)
+  if (open < 0 || packageDocumentationRangeOf(input.sourceFile)?.pos === open) return undefined
+  return singleCommentOf(text, open, end)
 }
 export const identifierTextOf = (input: { readonly node: Node; readonly sourceFile: SourceFile }): string =>
   input.node.getText(input.sourceFile)
@@ -88,15 +107,27 @@ const collectNodes = <T extends Node>(root: Node, matches: (node: Node) => node 
   visitNodes({ root, visitor: (node) => collectMatchingNode(nodes, node, matches) })
   return nodes
 }
-export const identifierNodesOf = (sourceFile: SourceFile): ReadonlyArray<Node> => collectNodes(sourceFile, isIdentifier)
+export const declarationNameAt = (input: { readonly sourceFile: SourceFile; readonly node: Node }): string => {
+  const start = input.node.getStart(input.sourceFile)
+  const end = input.node.getEnd()
+  let statement: Node | undefined
+  for (const candidate of input.sourceFile.statements) {
+    if (candidate.getStart(input.sourceFile) <= start && end <= candidate.getEnd()) statement = candidate
+  }
+  if (statement === undefined) return input.node.getText(input.sourceFile)
+  const name = nameNodeOf(statement)
+  return name === undefined ? statement.getText(input.sourceFile).slice(0, 80) : name.getText(input.sourceFile)
+}
 
 export type ImportTypeUse = {
   readonly node: Node
   readonly moduleSpecifier: Node
   readonly modulePath: string
   readonly exportName: string
+  readonly localName: string
   readonly nestedQualifier: string
-  readonly subKey: string
+  readonly isTypeOf: boolean
+  readonly hasAttributes: boolean
 }
 const capitalize = (part: string): string => (part[0] ?? '').toUpperCase() + part.slice(1)
 const camelCase = (text: string): string =>
@@ -104,24 +135,21 @@ const camelCase = (text: string): string =>
     .map((part, index) => (index === 0 ? part : capitalize(part))).join('')
 const qualifierTextOf = (node: ImportTypeNode, sourceFile: SourceFile): string =>
   node.qualifier === undefined ? '' : node.qualifier.getText(sourceFile).trim()
-const exportNameOf = (node: ImportTypeNode, modulePath: string, sourceFile: SourceFile): string => {
-  const qualifierText = qualifierTextOf(node, sourceFile)
-  return qualifierText === '' ? camelCase(modulePath) : qualifierText
-}
+const exportNameOf = (node: ImportTypeNode, sourceFile: SourceFile): string => qualifierTextOf(node, sourceFile)
 const nestedQualifierOf = (exportName: string): string => {
   const dot = exportName.indexOf('.')
   return dot >= 0 ? exportName.slice(dot) : ''
 }
-const beforeDot = (text: string): string => {
-  const dot = text.indexOf('.')
-  return dot >= 0 ? text.slice(0, dot) : text
-}
-const subKeyOf = (exportName: string): string => (exportName === '' ? '*' : beforeDot(exportName))
+export const moduleNamespaceNameOf = (modulePath: string): string =>
+  camelCase(modulePath.replace(/\.(?:d\.[cm]?ts|[cm]?[jt]s|json)$/i, ''))
+const localNameOf = (exportName: string, modulePath: string): string =>
+  exportName === '' ? camelCase(modulePath) : exportName
 const useFromPath = (node: ImportTypeNode, moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile): ImportTypeUse => {
-  const exportName = exportNameOf(node, modulePath, sourceFile)
+  const exportName = exportNameOf(node, sourceFile)
   return {
-    node, moduleSpecifier, modulePath, exportName,
-    nestedQualifier: nestedQualifierOf(exportName), subKey: subKeyOf(exportName),
+    node, moduleSpecifier, modulePath, exportName, localName: localNameOf(exportName, modulePath),
+    nestedQualifier: nestedQualifierOf(exportName), isTypeOf: node.isTypeOf,
+    hasAttributes: node.attributes !== undefined,
   }
 }
 const literalArgumentOf = (node: ImportTypeNode): Node | undefined =>

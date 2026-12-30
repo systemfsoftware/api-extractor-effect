@@ -33,7 +33,7 @@ export const gapTextBefore = (input: { readonly text: string; readonly start: nu
 
 const isTextPiece = (piece: RawPiece): piece is RawTextPiece => piece.kind === 'text'
 const mergeTextOrPush = (pieces: Array<RawPiece>, last: RawPiece, piece: RawTextPiece): void => {
-  if (isTextPiece(last)) {
+  if (isTextPiece(last) && last.accessDot !== true && piece.accessDot !== true) {
     pieces[pieces.length - 1] = { kind: 'text', text: last.text + piece.text }
     return
   }

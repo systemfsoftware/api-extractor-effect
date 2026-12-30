@@ -15,9 +15,15 @@ export type SpecifierInfo = {
   readonly exportName: string
   readonly localName: string
   readonly isTypeOnly: boolean
+  readonly typeOnlyStyle?: 'phase' | 'inline'
   readonly namespaceExport: boolean
 }
-export type StarExportInfo = { readonly modulePath: string; readonly moduleSpecifier: Node; readonly sourceFile: SourceFile }
+export type StarExportInfo = {
+  readonly modulePath: string
+  readonly moduleSpecifier: Node
+  readonly sourceFile: SourceFile
+  readonly isTypeOnly: boolean
+}
 export type FileImportSyntax = {
   readonly specifiersByNode: ReadonlyMap<Node, SpecifierInfo>
   readonly starExports: ReadonlyArray<StarExportInfo>
@@ -55,6 +61,10 @@ const namespaceImportEntry = (
     importKind: 'star', exportName: localName, localName, isTypeOnly: isPhaseTypeOnly(clause), namespaceExport: false,
   })
 }
+const typeOnlyStyleOf = (
+  phaseTypeOnly: boolean, elementTypeOnly: boolean,
+): { readonly typeOnlyStyle?: 'phase' | 'inline' } =>
+  elementTypeOnly ? { typeOnlyStyle: 'inline' } : phaseTypeOnly ? { typeOnlyStyle: 'phase' } : {}
 const namedImportEntry = (
   element: ImportSpecifier, phaseTypeOnly: boolean, moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile,
 ): Entry => {
@@ -62,6 +72,7 @@ const namedImportEntry = (
   return entryOf([element, element.name], moduleSpecifier, modulePath, sourceFile, {
     importKind: 'named', exportName, localName: textOf(element.name, sourceFile),
     isTypeOnly: combinedTypeOnly(phaseTypeOnly, element), namespaceExport: false,
+    ...typeOnlyStyleOf(phaseTypeOnly, element.isTypeOnly),
   })
 }
 const namedImportEntries = (
@@ -117,6 +128,7 @@ const reExportEntry = (
   return entryOf([element, element.name], moduleSpecifier, modulePath, sourceFile, {
     importKind: 'named', exportName, localName: textOf(element.name, sourceFile),
     isTypeOnly: combinedTypeOnly(statementTypeOnly, element), namespaceExport: false,
+    ...typeOnlyStyleOf(statementTypeOnly, element.isTypeOnly),
   })
 }
 const recordNamedExports = (
@@ -149,7 +161,7 @@ const recordExportWithPath = (
 ): void => {
   const clause = declaration.exportClause
   if (clause === undefined) {
-    syntax.starExports.push({ modulePath, moduleSpecifier, sourceFile })
+    syntax.starExports.push({ modulePath, moduleSpecifier, sourceFile, isTypeOnly: declaration.isTypeOnly })
     return
   }
   recordExportClause(syntax, declaration, clause, moduleSpecifier, modulePath, sourceFile)

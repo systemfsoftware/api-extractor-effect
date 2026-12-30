@@ -1,20 +1,35 @@
 import { Match, Order, pipe } from 'effect'
-import { effectiveDoc, parseDoc } from './doc.js'
+import { effectiveDoc, parseDoc, publicCommentOf } from './doc.js'
 import type {
   ApiModel, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
-  RawDeclaration, RawEntityFact, RawPiece, ReleaseTag,
+  RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
 } from './model.js'
+import { inlineUnexportedModuleMembers } from './module-member-output.js'
 import { assignNames } from './naming.js'
 import { entityIdsOfPieces } from './piece-ids.js'
-import { sortByKey, sortKeyOf } from './ordering.js'
+import { sortKeyOf } from './ordering.js'
+import { shadowedNamesByEntity } from './shadowed-names.js'
 
 const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, beta: 2, public: 3 }
 const tagRank = (tag: ReleaseTag): number => TAG_RANK[tag]
+const commentField = (comment: string | undefined): { readonly comment?: string } =>
+  comment === undefined ? {} : { comment }
+const isConstField = (isConst: true | undefined): { readonly isConst?: true } =>
+  isConst === undefined ? {} : { isConst }
+const heritageField = (heritage: true | undefined): { readonly heritage?: true } =>
+  heritage === undefined ? {} : { heritage }
+const qualifierField = (qualifier: true | undefined): { readonly qualifier?: true } =>
+  qualifier === undefined ? {} : { qualifier }
+const modulePathField = (modulePath: string | undefined): { readonly modulePath?: string } =>
+  modulePath === undefined ? {} : { modulePath }
+const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
+  doc === undefined ? {} : { packageDocumentation: doc }
 const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined, packageName: string): Declaration => {
   const doc = effectiveDoc({ parsed: parseDoc({ commentText: raw.comment, kind: raw.kind, packageName }), parentTag })
   return {
-    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, doc, warnings: [],
-    content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
+    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, ...isConstField(raw.isConst),
+    ...commentField(publicCommentOf(raw.comment)), doc,
+    warnings: [], content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
   }
 }
 const buildChildPiece = (raw: RawChildPiece, parentTag: ReleaseTag, packageName: string): Piece => ({
@@ -32,7 +47,10 @@ const buildPieceMatch = pipe(
   Match.discriminatorsExhaustive('kind')({
     text: (raw) => raw,
     brace: (raw) => raw,
-    ref: (raw): Piece => ({ kind: 'ref', entityId: raw.entityId, originalName: raw.originalName }),
+    ref: (raw): Piece => ({
+      kind: 'ref', entityId: raw.entityId, originalName: raw.originalName,
+      ...heritageField(raw.heritage), ...qualifierField(raw.qualifier),
+    }),
     namespaceExport: (raw): Piece => ({
       kind: 'namespaceExport',
       entityId: raw.entityId,
@@ -59,11 +77,23 @@ const singleExportName = (entity: RawEntityFact): string | undefined => {
   return single === undefined ? undefined : namedSingleExport(single, entity.exportNames.length)
 }
 const namedImportName = (entity: RawEntityFact): string | undefined =>
-  entity.importInfo?.importKind === 'named' ? namedSingleFor(entity.importInfo.exportName) : undefined
+  entity.importInfo?.importKind === 'named' ? namedSingleFor(entity.localName) : undefined
 const idealNameOf = (entity: RawEntityFact): string =>
   singleExportName(entity) ?? namedImportName(entity) ?? entity.localName
 const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
   [...new Set(values)].sort((left, right) => Order.String(left, right))
+const existingAnd = (left: boolean, right: boolean): boolean => left && right
+const mergeStarTypeOnly = (existing: boolean | undefined, next: boolean): boolean =>
+  existing === undefined ? next : existingAnd(existing, next)
+const setStarPathFlag = (byPath: Map<string, boolean>, item: StarExportPath): void => {
+  byPath.set(item.path, mergeStarTypeOnly(byPath.get(item.path), item.typeOnly))
+}
+const starPathOfEntry = ([path, typeOnly]: readonly [string, boolean]): StarExportPath => ({ path, typeOnly })
+const starPathsOf = (paths: ReadonlyArray<StarExportPath>): ReadonlyArray<StarExportPath> => {
+  const byPath = new Map<string, boolean>()
+  paths.forEach((item) => setStarPathFlag(byPath, item))
+  return Array.from(byPath.entries()).map(starPathOfEntry).sort((left, right) => Order.String(left.path, right.path))
+}
 const canonicalReferenceOf = (entity: RawEntityFact, packageName: string, nameForEmit: string): string => {
   const info = entity.importInfo
   return info === undefined ? `@${packageName}#${nameForEmit}` : `${info.modulePath}#${info.exportName}`
@@ -82,6 +112,10 @@ const namespaceExportsOf = (
     ? undefined
     : namespaceExports.map((item) => ({ exportName: item.exportName, entityId: item.targetId }))
 }
+const typeOnlyNamesOf = (raw: RawEntityFact, exportNames: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const typeOnly = new Set(raw.typeOnlyExportNames ?? [])
+  return exportNames.filter((name) => typeOnly.has(name))
+}
 const isSingleLocal = (raw: RawEntityFact, exportNames: ReadonlyArray<string>): boolean =>
   raw.kind === 'local' && exportNames.length === 1
 const singleLocalName = (raw: RawEntityFact, exportNames: ReadonlyArray<string>): string | undefined =>
@@ -90,21 +124,39 @@ const localInlineName = (raw: RawEntityFact, exportNames: ReadonlyArray<string>)
   const single = singleLocalName(raw, exportNames)
   return isNamedSingle(single) ? single : undefined
 }
-const shouldInlineExport = (raw: RawEntityFact, exportNames: ReadonlyArray<string>, nameForEmit: string): boolean =>
-  localInlineName(raw, exportNames) === nameForEmit
+const isTypeOnlyDeclarationKind = (kind: RawDeclaration['kind']): boolean => kind === 'interface' || kind === 'typeAlias'
+const inlineExportIsTypeOnly = (raw: Extract<RawEntityFact, { readonly kind: 'local' }>): boolean =>
+  raw.declarations.every((declaration) => isTypeOnlyDeclarationKind(declaration.kind))
+const isLocalInlineTypeOnly = (raw: RawEntityFact): boolean =>
+  raw.kind === 'local' && inlineExportIsTypeOnly(raw)
+const inlineAllowedForTypeOnly = (
+  raw: RawEntityFact, typeOnlyExportNames: ReadonlyArray<string>, inlineName: string,
+): boolean => !typeOnlyExportNames.includes(inlineName) || isLocalInlineTypeOnly(raw)
+const shouldInlineExport = (
+  raw: RawEntityFact, exportNames: ReadonlyArray<string>, typeOnlyExportNames: ReadonlyArray<string>, nameForEmit: string,
+): boolean =>
+  localInlineName(raw, exportNames) === nameForEmit &&
+  inlineAllowedForTypeOnly(raw, typeOnlyExportNames, nameForEmit)
 const declarationsOfLocal = (raw: Extract<RawEntityFact, { readonly kind: 'local' }>, packageName: string): readonly [Declaration, ...Declaration[]] => {
   const declared = raw.declarations.map((declaration) => buildDeclaration(declaration, undefined, packageName))
   const [first, ...rest] = declared
   if (first === undefined) throw new Error(`api-extractor-next invariant: local entity ${raw.id} has no declarations`)
   return [first, ...rest]
 }
-const entityCommonOf = (raw: RawEntityFact, packageName: string, nameForEmit: string, exportNames: ReadonlyArray<string>) => ({
-  id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), exportNames,
-  references: raw.references, nameForEmit, sortKey: sortKeyOf(nameForEmit),
-  canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
-  consumable: exportNames.length > 0 || raw.consumed === true,
-  shouldInlineExport: shouldInlineExport(raw, exportNames, nameForEmit),
-})
+const entityCommonOf = (
+  raw: RawEntityFact, packageName: string, nameForEmit: string, rollupNameForEmit: string,
+  exportNames: ReadonlyArray<string>, consumable: boolean,
+) => {
+  const typeOnlyExportNames = typeOnlyNamesOf(raw, exportNames)
+  return {
+    id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), ...modulePathField(raw.modulePath),
+    exportNames, typeOnlyExportNames,
+    references: raw.references, nameForEmit, rollupNameForEmit, sortKey: sortKeyOf(nameForEmit),
+    canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
+    consumable,
+    shouldInlineExport: shouldInlineExport(raw, exportNames, typeOnlyExportNames, nameForEmit),
+  }
+}
 type EntityCommon = ReturnType<typeof entityCommonOf>
 type NamespaceExports = NonNullable<ReturnType<typeof namespaceExportsOf>>
 const buildLocalEntity = (
@@ -133,13 +185,91 @@ const buildEntityMatch = pipe(
     import: (raw, common, namespaceExports, packageName) => buildImportEntity(raw, common, namespaceExports, packageName),
   }),
 )
-const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: string): Entity => {
+const buildEntity = (
+  raw: RawEntityFact, packageName: string, nameForEmit: string, rollupNameForEmit: string, consumable: boolean,
+): Entity => {
   const exportNames = sortedUnique(raw.exportNames)
-  const common = entityCommonOf(raw, packageName, nameForEmit, exportNames)
+  const common = entityCommonOf(raw, packageName, nameForEmit, rollupNameForEmit, exportNames, consumable)
   const namespaceExports = namespaceExportsOf(raw)
   return buildEntityMatch(common, namespaceExports, packageName, raw)
 }
 const nameAt = (names: ReadonlyArray<string>, index: number, fallback: string): string => names[index] ?? fallback
+
+type ReachQueueItem = { readonly id: string; readonly viaNamespace: boolean }
+type ReachContext = {
+  readonly byId: ReadonlyMap<string, RawEntityFact>
+  readonly queue: Array<ReachQueueItem>
+  readonly expandedNamespaces: Set<string>
+  readonly expandedMembers: Set<string>
+}
+const hasNamespaceDeclaration = (fact: RawEntityFact): boolean =>
+  fact.declarations.some((declaration) => declaration.kind === 'namespace')
+const isNamespaceFact = (fact: RawEntityFact): boolean =>
+  fact.kind === 'namespace' || hasNamespaceDeclaration(fact)
+const hasNamedOrDeclared = (fact: RawEntityFact): boolean =>
+  fact.exportNames.length > 0 || fact.declarations.length > 0
+const isPrintableFact = (fact: RawEntityFact): boolean =>
+  hasNamedOrDeclared(fact) || fact.kind === 'namespace'
+const reachContextOf = (facts: ExtractionFacts): ReachContext => ({
+  byId: new Map(facts.entities.map((entity) => [entity.id, entity])),
+  queue: [], expandedNamespaces: new Set<string>(), expandedMembers: new Set<string>(),
+})
+const enqueueReach = (context: ReachContext, id: string, viaNamespace: boolean): void => {
+  context.queue.push({ id, viaNamespace })
+}
+const enqueueAllReach = (context: ReachContext, ids: ReadonlyArray<string>, viaNamespace: boolean): void => {
+  ids.forEach((id) => enqueueReach(context, id, viaNamespace))
+}
+const enqueueEntryExports = (context: ReachContext, facts: ExtractionFacts): void => {
+  facts.entryExports.forEach((entry) => enqueueReach(context, entry.entityId, false))
+}
+const markExpanded = (seen: Set<string>, id: string): boolean => {
+  if (seen.has(id)) return false
+  seen.add(id)
+  return true
+}
+const namespaceTargetIdsOf = (fact: RawEntityFact): ReadonlyArray<string> =>
+  fact.kind === 'namespace' ? fact.namespaceExports.map((entry) => entry.targetId) : []
+const expandNamespaceFact = (context: ReachContext, fact: RawEntityFact): void => {
+  if (!markExpanded(context.expandedNamespaces, fact.id)) return
+  enqueueAllReach(context, fact.references, true)
+  enqueueAllReach(context, namespaceTargetIdsOf(fact), true)
+}
+const shouldExpandMember = (context: ReachContext, item: ReachQueueItem, fact: RawEntityFact): boolean =>
+  item.viaNamespace && markExpanded(context.expandedMembers, fact.id)
+const expandMemberFact = (context: ReachContext, item: ReachQueueItem, fact: RawEntityFact): void => {
+  if (!shouldExpandMember(context, item, fact)) return
+  enqueueAllReach(context, fact.references, true)
+}
+const visitQueueFact = (
+  context: ReachContext, item: ReachQueueItem, fact: RawEntityFact, reachable: Array<string>,
+): void => {
+  reachable.push(item.id)
+  if (isNamespaceFact(fact)) { expandNamespaceFact(context, fact); return }
+  expandMemberFact(context, item, fact)
+}
+const visitQueueItem = (context: ReachContext, item: ReachQueueItem, reachable: Array<string>): void => {
+  const fact = context.byId.get(item.id)
+  if (fact !== undefined) visitQueueFact(context, item, fact, reachable)
+}
+const drainQueue = (context: ReachContext, reachable: Array<string>, index: number): void => {
+  const item = context.queue[index]
+  if (item === undefined) return
+  visitQueueItem(context, item, reachable)
+  drainQueue(context, reachable, index + 1)
+}
+const printableFactAt = (context: ReachContext, id: string): boolean => {
+  const fact = context.byId.get(id)
+  return fact !== undefined && isPrintableFact(fact)
+}
+const reachableIdsOf = (facts: ExtractionFacts): ReadonlyArray<string> => {
+  const context = reachContextOf(facts)
+  enqueueEntryExports(context, facts)
+  const reachable: Array<string> = []
+  drainQueue(context, reachable, 0)
+  return reachable.filter((id) => printableFactAt(context, id))
+}
+
 const isIncludedDeclaration = (declaration: { readonly private: boolean }): boolean => !declaration.private
 const isConsumable = (entity: RawEntityFact): boolean => entity.exportNames.length > 0 || entity.consumed === true
 const visibleEntityIdsOf = (entities: ReadonlyArray<RawEntityFact>): ReadonlySet<string> => {
@@ -154,24 +284,78 @@ const visibleEntityIdsOf = (entities: ReadonlyArray<RawEntityFact>): ReadonlySet
   }
   return ids
 }
-export const buildModel = (facts: ExtractionFacts): ApiModel => {
+const rankOfEntity = (rankOfId: ReadonlyMap<string, number>, id: string): ReadonlyArray<number> => {
+  const rank = rankOfId.get(id)
+  return rank === undefined ? [] : [rank]
+}
+const rankEntryAt = (facts: ExtractionFacts, rankOfId: Map<string, number>, entityIndex: number, rank: number): void => {
+  const entity = facts.entities[entityIndex]
+  if (entity !== undefined) rankOfId.set(entity.id, rank)
+}
+const sortKeyAt = (sortKeys: ReadonlyArray<string>, index: number): string => sortKeys[index] ?? ''
+const compareSortKeys = (sortKeys: ReadonlyArray<string>) =>
+  (left: number, right: number): number => Order.String(sortKeyAt(sortKeys, left), sortKeyAt(sortKeys, right))
+export const buildModel = (inputFacts: ExtractionFacts): ApiModel => {
+  const facts = inlineUnexportedModuleMembers(inputFacts)
+  const reachableIds = reachableIdsOf(facts)
+  const reachableSet = new Set(reachableIds)
   const visibleIds = visibleEntityIdsOf(facts.entities)
-  const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id))
+  const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id) || reachableSet.has(entity.id))
+  const namedIds = new Set(namedEntities.map((entity) => entity.id))
+  const shadowedNames = shadowedNamesByEntity(facts.entities)
+  const forbiddenOf = (entity: RawEntityFact): ReadonlyArray<string> => [...(shadowedNames.get(entity.id) ?? [])]
   const entries = namedEntities.map((entity) => ({
     idealName: idealNameOf(entity),
     exportNames: entity.exportNames,
     declared: isConsumable(entity) || entity.importInfo !== undefined,
+    forbidden: forbiddenOf(entity),
   }))
   const names = assignNames({ entries, globalNames: facts.globalNames })
   const nameById = new Map(namedEntities.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
-  const entities = facts.entities.map((entity) =>
-    buildEntity(entity, facts.packageName, nameById.get(entity.id) ?? entity.localName),
+  const nameOf = (entity: RawEntityFact): string => nameById.get(entity.id) ?? entity.localName
+  const rollupNameOrder = [...namedEntities, ...facts.entities.filter((entity) => !namedIds.has(entity.id))]
+  const rollupEntries = rollupNameOrder.map((entity) => ({
+    idealName: idealNameOf(entity),
+    exportNames: entity.exportNames,
+    declared: isConsumable(entity) || entity.importInfo !== undefined,
+    forbidden: forbiddenOf(entity),
+  }))
+  const rollupNames = assignNames({ entries: rollupEntries, globalNames: facts.globalNames })
+  const rollupNameById = new Map(
+    rollupNameOrder.map((entity, index) => [entity.id, nameAt(rollupNames, index, entity.localName)]),
   )
+  const rollupNameOf = (entity: RawEntityFact): string => rollupNameById.get(entity.id) ?? entity.localName
+  const sortKeys = facts.entities.map((entity) => sortKeyOf(nameOf(entity)))
+  const order = facts.entities.map((_, index) => index).sort(compareSortKeys(sortKeys))
+  const rankOfId = new Map<string, number>()
+  order.forEach((entityIndex, rank) => rankEntryAt(facts, rankOfId, entityIndex, rank))
+  const reachableRanks = reachableIds
+    .flatMap((id) => rankOfEntity(rankOfId, id))
+    .sort((left, right) => left - right)
+  const printedRanks = new Set(reachableRanks)
+  const entities = order.flatMap((entityIndex, rank): ReadonlyArray<Entity> => {
+    const entity = facts.entities[entityIndex]
+    return entity === undefined
+      ? []
+      : [buildEntity(entity, facts.packageName, nameOf(entity), rollupNameOf(entity), printedRanks.has(rank))]
+  })
+  const entryFacts = facts.entries ?? [{
+    exportPath: '.',
+    entryPoint: facts.entryPoint,
+    entryExports: facts.entryExports,
+    starExportedExternalModulePaths: facts.starExportedExternalModulePaths,
+  }]
   return {
-    packageName: facts.packageName, entryPoint: facts.entryPoint, entities: sortByKey(entities),
-    starExportedExternalModulePaths: sortedUnique(facts.starExportedExternalModulePaths),
+    packageName: facts.packageName, entryPoint: facts.entryPoint,
+    entries: entryFacts.map((entry) => ({
+      ...entry,
+      starExportedExternalModulePaths: starPathsOf(entry.starExportedExternalModulePaths),
+    })),
+    entities,
+    starExportedExternalModulePaths: starPathsOf(facts.starExportedExternalModulePaths),
     typeReferenceDirectives: sortedUnique(facts.typeReferenceDirectives),
     libReferenceDirectives: sortedUnique(facts.libReferenceDirectives),
     hasPackageDocumentation: facts.hasPackageDocumentation,
+    ...packageDocumentationField(facts.packageDocumentation),
   }
 }

@@ -3,15 +3,18 @@ import type { Node, SourceFile } from 'typescript/ast'
 import { Compiler, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
-import type { CompilerFailure, ExtractFailure } from './errors.schema.js'
+import { UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
+import { packageDocumentationRangeOf } from './syntax.js'
 
 type MutableFactBase = {
   readonly id: string; readonly localName: string; readonly importInfo?: ImportInfo
-  readonly exportNames: Array<string>; readonly references: ReadonlyArray<string>; consumed: boolean
+  readonly modulePath?: string
+  readonly exportNames: Array<string>; readonly typeOnlyExportNames: Array<string>
+  readonly references: ReadonlyArray<string>; consumed: boolean
 }
 type MutableLocalFact = MutableFactBase & {
   readonly kind: 'local'; readonly declarations: readonly [RawDeclaration, ...RawDeclaration[]]; readonly namespaceExports?: undefined
@@ -35,11 +38,8 @@ const referencesOf = (declarations: ReadonlyArray<RawDeclaration>, ownId: string
   const ids = entityIdsOfPieces(() => true)(declarations.flatMap((declaration) => declaration.content))
   return [...new Set(ids)].filter((id) => id !== ownId)
 }
-const packageDocumentationMatch = (entryText: string): string | undefined => /^\s*(\/\*\*[\s\S]*?\*\/)/.exec(entryText)?.[1]
-const packageUsesDocumentation = (entryText: string): boolean => {
-  const doc = packageDocumentationMatch(entryText)
-  return doc !== undefined && /@packageDocumentation/i.test(doc)
-}
+const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
+  doc === undefined ? {} : { packageDocumentation: doc }
 type DirectiveField = 'typeReferenceDirectives' | 'libReferenceDirectives'
 const directiveTextOf = (sourceFile: SourceFile, directive: { readonly pos: number; readonly end: number }): ReadonlyArray<string> => {
   const text = sourceFile.text.slice(directive.pos, directive.end)
@@ -52,12 +52,21 @@ const directiveTexts = (input: { readonly sources: Iterable<SourceFile>; readonl
 const commentField = (comment: string | undefined): { readonly comment?: string } => (comment === undefined ? {} : { comment })
 const prefixField = (variablePrefix: string | undefined): { readonly variablePrefix?: string } =>
   variablePrefix === undefined ? {} : { variablePrefix }
+const anonymousNameField = (
+  record: LocalDeclarationRecord,
+): { readonly anonymousName?: { readonly entityId: string; readonly originalName: string } } =>
+  record.anonymousDefault === true
+    ? { anonymousName: { entityId: `local:${record.symbolId}`, originalName: record.localName } }
+    : {}
 const cutOptionsForRecord = (record: LocalDeclarationRecord) => ({
-  isRoot: true, ...commentField(record.comment), ...prefixField(record.variablePrefix),
+  isRoot: true, localName: record.localName,
+  ...commentField(record.comment), ...prefixField(record.variablePrefix),
+  ...anonymousNameField(record),
 })
 const recordContext = (index: FileIndex, indexData: ExtractionIndex) => ({
   sourceFile: index.sourceFile, identifierTargets: indexData.identifierTargets,
-  importTypeTargets: indexData.importTypeTargets, bindingRenames: new Map<Node, string>(),
+  importTypeTargets: indexData.importTypeTargets, shadowedNames: index.shadowedNames,
+  bindingRenames: new Map<Node, string>(),
 })
 const declarationsForRecord = (
   indexes: ReadonlyMap<string, FileIndex>, indexData: ExtractionIndex, record: LocalDeclarationRecord,
@@ -102,7 +111,7 @@ const localFactOf = (state: FactState, id: string): MutableLocalFact => {
   const records = recordsForSymbol(state, Number(id.slice('local:'.length)))
   const declarations = nonEmpty(declarationsForRecords(records, state.indexes, state.indexData), `local entity ${id} has no declarations`)
   return registerFact(state, {
-    id, kind: 'local', localName: firstLocalName(records, id), declarations, exportNames: [],
+    id, kind: 'local', localName: firstLocalName(records, id), declarations, exportNames: [], typeOnlyExportNames: [],
     references: referencesOf(declarations, id), consumed: false,
   })
 }
@@ -116,8 +125,9 @@ const importFactOf = (state: FactState, id: string): MutableFact => {
     importInfo: {
       modulePath: descriptor.modulePath, importKind: descriptor.importKind,
       exportName: descriptor.exportName, isTypeOnlyEverywhere: descriptor.isTypeOnlyEverywhere,
+      ...(descriptor.typeOnlyStyle === undefined ? {} : { typeOnlyStyle: descriptor.typeOnlyStyle }),
     },
-    declarations: [], exportNames: [], references: [],
+    declarations: [], exportNames: [], typeOnlyExportNames: [], references: [],
     ...namespaceExportsField(state.indexData.namespaceExports.get(id)), consumed: false,
   })
 }
@@ -128,9 +138,12 @@ const namespaceLocalNameOf = (names: ReadonlyMap<string, string>, id: string): s
 const namespaceExportsOf = (
   exports: ReadonlyMap<string, ReadonlyArray<NamespaceExportFact>>, id: string,
 ): ReadonlyArray<NamespaceExportFact> => exports.get(id) ?? []
+const modulePathField = (modulePath: string | undefined): { readonly modulePath?: string } =>
+  modulePath === undefined ? {} : { modulePath }
 const namespaceFactOf = (state: FactState, id: string): MutableNamespaceFact => registerFact(state, {
   id, kind: 'namespace', localName: namespaceLocalNameOf(state.indexData.namespaceNames, id),
-  declarations: [], exportNames: [], references: [],
+  ...modulePathField(state.indexData.namespaceModulePaths.get(id)),
+  declarations: [], exportNames: [], typeOnlyExportNames: [], references: [],
   namespaceExports: namespaceExportsOf(state.indexData.namespaceExports, id), consumed: false,
 })
 const importOrNamespaceFactOf = (state: FactState, id: string): MutableFact =>
@@ -142,8 +155,20 @@ const ensureFact = (state: FactState, id: string): MutableFact =>
 const addExportName = (fact: MutableFact, exportName: string): void => {
   if (!fact.exportNames.includes(exportName)) fact.exportNames.push(exportName)
 }
-const addEntryExport = (state: FactState, entry: { readonly exportName: string; readonly entityId: string }): void => {
-  addExportName(ensureFact(state, entry.entityId), entry.exportName)
+const addTypeOnlyExportName = (fact: MutableFact, exportName: string): void => {
+  if (!fact.typeOnlyExportNames.includes(exportName)) fact.typeOnlyExportNames.push(exportName)
+}
+const addEntryExportName = (
+  fact: MutableFact, entry: { readonly exportName: string; readonly typeOnly?: true },
+): void => {
+  addExportName(fact, entry.exportName)
+  if (entry.typeOnly === true) addTypeOnlyExportName(fact, entry.exportName)
+}
+const addEntryExport = (
+  state: FactState,
+  entry: { readonly exportName: string; readonly entityId: string; readonly typeOnly?: true },
+): void => {
+  addEntryExportName(ensureFact(state, entry.entityId), entry)
 }
 const visitFact = (state: FactState, visited: Set<string>, id: string): void => {
   if (visited.has(id)) return
@@ -173,7 +198,9 @@ const namespaceTargetsOf = (namespaceExports: ReadonlyArray<NamespaceExportFact>
   namespaceExports === undefined ? {} : { namespaceExports: namespaceExports.map((item) => ({ exportName: item.exportName, targetId: item.entityId })) }
 const rawBaseOf = (fact: MutableFact) => ({
   id: fact.id, localName: fact.localName, ...importInfoField(fact.importInfo),
-  exportNames: fact.exportNames, references: fact.references, ...consumedField(fact.consumed),
+  ...modulePathField(fact.modulePath),
+  exportNames: fact.exportNames, typeOnlyExportNames: fact.typeOnlyExportNames,
+  references: fact.references, ...consumedField(fact.consumed),
 })
 type RawBase = ReturnType<typeof rawBaseOf>
 const rawLocalFactOf = (fact: MutableLocalFact, base: RawBase): RawEntityFact => ({ ...base, kind: 'local', declarations: fact.declarations })
@@ -202,30 +229,58 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
 })
 const assembleFacts = (input: {
   readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
-  readonly entryText: string; readonly globalNames: ReadonlyArray<string>
-}): ExtractionFacts => ({
-  packageName: input.request.packageName, entryPoint: input.request.entryPoint,
-  entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
-  starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
-  typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
-  libReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'libReferenceDirectives' }),
-  hasPackageDocumentation: packageUsesDocumentation(input.entryText), globalNames: input.globalNames,
-})
+  readonly globalNames: ReadonlyArray<string>
+}): ExtractionFacts => {
+  const firstEntry = input.loaded.entries[0]
+  const packageDocumentation = firstEntry === undefined
+    ? undefined
+    : packageDocumentationRangeOf(firstEntry.sourceFile)?.comment
+  return {
+    packageName: input.request.packageName,
+    entryPoint: input.request.entryPoint ?? firstEntry?.entryPoint ?? '',
+    entries: input.state.indexData.entries.map((entry) => ({
+      exportPath: entry.exportPath,
+      entryPoint: entry.entryPoint,
+      entryExports: entry.entryExports,
+      starExportedExternalModulePaths: entry.starExportedExternalModulePaths,
+    })),
+    entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
+    starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
+    typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
+    libReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'libReferenceDirectives' }),
+    hasPackageDocumentation: packageDocumentation !== undefined,
+    ...packageDocumentationField(packageDocumentation), globalNames: input.globalNames,
+  }
+}
 const factsFromIndexes = (input: {
   readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
 }): Effect.Effect<ExtractionFacts, CompilerFailure, Compiler> =>
   Effect.gen(function* () {
     const compiler = yield* Compiler
+    const firstEntry = input.loaded.entries[0]
+    const primaryEntryPoint = input.request.entryPoint ?? firstEntry?.label ?? ''
     const indexData = yield* buildExtractionIndex({
-      loaded: input.loaded, indexes: input.indexes, entryPoint: input.request.entryPoint,
+      loaded: input.loaded, indexes: input.indexes, entryPoint: primaryEntryPoint,
     })
     const state = createFactState(input.indexes, indexData)
+    const invalidEntry = indexData.entries.find((entry) => entry.entryExports.some((item) =>
+      item.entityId.startsWith('local:') &&
+      !state.localRecordsBySymbol.has(Number(item.entityId.slice('local:'.length)))))
+    const invalidExport = invalidEntry?.entryExports.find((entry) =>
+      entry.entityId.startsWith('local:') &&
+      !state.localRecordsBySymbol.has(Number(entry.entityId.slice('local:'.length))))
+    if (invalidEntry !== undefined && invalidExport !== undefined) {
+      return yield* UnwritableDeclaration.make({
+        entryPoint: invalidEntry.label,
+        declaration: invalidExport.exportName,
+        reason: 'the export resolves through an alias whose declaration is not a source declaration record',
+      })
+    }
     includeEntryExports(state)
     const globalNames = yield* compiler.namesInScope
     return assembleFacts({
-      state, request: input.request, loaded: input.loaded,
-      entryText: input.loaded.entrySourceFile.text, globalNames,
+      state, request: input.request, loaded: input.loaded, globalNames,
     })
   })
 const indexSources = (

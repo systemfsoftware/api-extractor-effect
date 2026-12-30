@@ -1,4 +1,20 @@
-export { EntryPointNotFound, EntryPointNotModule, ExtractFailure, UnresolvedExport } from './errors.schema.js'
+export {
+  EntryPointNotFound,
+  EntryPointNotModule,
+  ExtractFailure,
+  MissingExport,
+  PackageExportsMismatch,
+  UnresolvedExport,
+  UnwritableDeclaration,
+} from './errors.schema.js'
 export type { CompilerFailure } from './errors.schema.js'
-export { extractReport } from './extract.js'
-export type { ExtractReportRequest, ExtractReportResult } from './request.schema.js'
+export { extractOutputs, extractReport, extractRollup } from './extract.js'
+export type {
+  ExtractOutputsRequest,
+  ExtractOutputsResult,
+  ExtractReportRequest,
+  ExtractReportResult,
+  ExtractRollupRequest,
+  ExtractRollupResult,
+  RollupVariant,
+} from './request.schema.js'

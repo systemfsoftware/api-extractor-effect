@@ -1,12 +1,13 @@
 import { Effect } from 'effect'
 import { isIdentifier, isStringLiteral, type Node, type SourceFile } from 'typescript/ast'
 import type { Symbol } from 'typescript/async'
-import { Compiler } from './compiler.service.js'
+import { Compiler, type CompilerMethods } from './compiler.service.js'
 import type { ExtractFailure } from './errors.schema.js'
 import {
-  commentOf, declarationStatementsOf, identifierNodesOf, identifierTextOf,
+  commentOf, declarationStatementsOf, identifierTextOf,
   isDefaultExport, isExported, nameNodeOf, variableGroupsOf, type VariableDeclarationGroup,
 } from './syntax.js'
+import { scopedIdentifierNodesOf } from './syntax-scope.js'
 
 export type LocalDeclarationRecord = {
   readonly filePath: string
@@ -16,6 +17,7 @@ export type LocalDeclarationRecord = {
   readonly localName: string
   readonly exported: boolean
   readonly isDefault: boolean
+  readonly anonymousDefault?: true
   readonly comment?: string
   readonly variablePrefix?: string
 }
@@ -25,6 +27,7 @@ export type FileIndex = {
   readonly symbolIdByNode: ReadonlyMap<Node, number>
   readonly symbolById: ReadonlyMap<number, Symbol>
   readonly declarations: ReadonlyArray<LocalDeclarationRecord>
+  readonly shadowedNames: ReadonlyMap<Node, ReadonlyArray<string>>
 }
 
 const symbolForNode = (map: Map<Node, number>, node: Node, symbol: Symbol | undefined): void => {
@@ -112,27 +115,77 @@ const statementRecordsOf = (
 ): ReadonlyArray<LocalDeclarationRecord> =>
   declarationStatementsOf(sourceFile).flatMap((statement) => statementRecordFor(filePath, symbolMap, statement, sourceFile))
 
+const anonymousDefaultStatementsOf = (sourceFile: SourceFile): ReadonlyArray<Node> =>
+  declarationStatementsOf(sourceFile).filter((statement) =>
+    isDefaultExport(statement) && nameNodeOf(statement) === undefined)
+const anonymousRecordOf = (
+  filePath: string, statement: Node, symbol: Symbol, sourceFile: SourceFile,
+): LocalDeclarationRecord => ({
+  filePath, symbolId: symbol.id, node: statement, nameNode: statement, localName: 'default',
+  exported: true, isDefault: true, anonymousDefault: true,
+  ...commentField(commentOf({ node: statement, sourceFile })),
+})
+const anonymousRecordsOf = (
+  filePath: string, statements: ReadonlyArray<Node>, symbols: ReadonlyArray<Symbol | undefined>,
+  sourceFile: SourceFile,
+): ReadonlyArray<LocalDeclarationRecord> =>
+  statements.flatMap((statement, index) => {
+    const symbol = symbols[index]
+    return symbol === undefined ? [] : [anonymousRecordOf(filePath, statement, symbol, sourceFile)]
+  })
 const sourceOrdered = <T extends { readonly node: Node }>(records: ReadonlyArray<T>): ReadonlyArray<T> =>
   [...records].sort((left, right) => left.node.pos - right.node.pos)
+const defaultExportSymbolOf = (
+  compiler: CompilerMethods,
+  sourceFile: SourceFile,
+): Effect.Effect<ReadonlyArray<Symbol>, ExtractFailure> =>
+  compiler.symbolAt(sourceFile).pipe(
+    Effect.flatMap((moduleSymbol) =>
+      moduleSymbol === undefined
+        ? Effect.succeed<ReadonlyArray<Symbol>>([])
+        : compiler.exportsOf(moduleSymbol).pipe(
+          Effect.map((symbols) => symbols.filter((symbol) => symbol.name === 'default')),
+        )),
+  )
 const buildFileIndex = (
-  sourceFile: SourceFile, identifiers: ReadonlyArray<Node>, symbols: ReadonlyArray<Symbol | undefined>,
+  sourceFile: SourceFile,
+  identifiers: ReadonlyArray<Node>,
+  symbols: ReadonlyArray<Symbol | undefined>,
+  shadowedNames: ReadonlyMap<Node, ReadonlyArray<string>>,
+  anonymousStatements: ReadonlyArray<Node>,
+  defaultSymbols: ReadonlyArray<Symbol | undefined>,
 ): FileIndex => {
   const filePath = sourceFile.fileName
   const symbolIdByNode = symbolMapOf(identifiers, symbols)
   const declarations = sourceOrdered([
     ...variableRecordsOf(filePath, symbolIdByNode, sourceFile),
     ...statementRecordsOf(filePath, symbolIdByNode, sourceFile),
+    ...anonymousRecordsOf(filePath, anonymousStatements, defaultSymbols, sourceFile),
   ])
-  return { filePath, sourceFile, symbolIdByNode, symbolById: symbolsByIdOf(symbols), declarations }
+  return {
+    filePath, sourceFile, symbolIdByNode,
+    symbolById: symbolsByIdOf([...symbols, ...defaultSymbols]),
+    declarations, shadowedNames,
+  }
 }
 export const indexFile = (input: {
   readonly sourceFile: SourceFile
 }): Effect.Effect<FileIndex, ExtractFailure, Compiler> =>
   Effect.gen(function* () {
     const compiler = yield* Compiler
-    const identifiers = identifierNodesOf(input.sourceFile)
+    const scoped = scopedIdentifierNodesOf(input.sourceFile)
+    const identifiers = scoped.identifiers
+    const anonymousStatements = anonymousDefaultStatementsOf(input.sourceFile)
     const symbols = identifiers.length === 0
       ? yield* Effect.succeed<ReadonlyArray<Symbol | undefined>>([])
       : yield* compiler.symbolsAt(identifiers)
-    return buildFileIndex(input.sourceFile, identifiers, symbols)
+    const defaultExports = anonymousStatements.length === 0
+      ? []
+      : yield* defaultExportSymbolOf(compiler, input.sourceFile)
+    const defaultSymbol = defaultExports[0]
+    const defaultSymbols = anonymousStatements.map(() => defaultSymbol)
+    return buildFileIndex(
+      input.sourceFile, identifiers, symbols, scoped.shadowedNames,
+      anonymousStatements, defaultSymbols,
+    )
   })

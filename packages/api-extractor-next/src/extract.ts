@@ -1,17 +1,198 @@
-import { Effect, Layer, Path } from 'effect'
+import { Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import { buildModel } from './build-model.js'
 import { Compiler } from './compiler.service.js'
-import type { CompilerFailure } from './errors.schema.js'
+import {
+  ExtractFailure, MissingExport, PackageExportsMismatch, UnwritableDeclaration, type CompilerFailure,
+} from './errors.schema.js'
 import { extractFactsFromLoaded } from './extract-facts.js'
+import { missingExportsOf } from './missing-exports.js'
+import { relativeModuleSpecifierFindingOf } from './module-specifier.js'
+import type { ApiModel } from './model.js'
+import { jsDeclarationCandidatesOf, resolvePackageEntryPoints } from './package-exports.js'
 import { formatApiReport } from './report.js'
-import type { ExtractReportRequest, ExtractReportResult } from './request.schema.js'
+import { formatMultiEntryReport } from './report-multi.js'
+import type {
+  ExtractOutputsRequest,
+  ExtractOutputsResult,
+  ExtractReportRequest,
+  ExtractReportResult,
+  ExtractRollupRequest,
+  ExtractRollupResult,
+  PackageEntryPoint,
+  RollupFiles,
+  RollupVariant,
+} from './request.schema.js'
+import { formatRollup } from './rollup.js'
+import { formatRollupFiles } from './rollup-multi.js'
 
-export const extractReport = (
+const relativeSourceFile = (root: string, sourceFile: string): string => {
+  const prefix = root.endsWith('/') ? root : `${root}/`
+  return sourceFile.startsWith(prefix) ? sourceFile.slice(prefix.length) : sourceFile
+}
+
+const packageExportsOf = (projectFolder: string): Effect.Effect<{
+  readonly present: boolean; readonly value: Schema.Json | undefined
+}, ExtractFailure, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const file = `${projectFolder}/package.json`
+    const exists = yield* fileSystem.exists(file).pipe(
+      Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
+    )
+    if (!exists) return { present: false, value: undefined }
+    const text = yield* fileSystem.readFileString(file).pipe(
+      Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
+    )
+    const parsed = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(text).pipe(
+      Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
+    )
+    if (!Schema.is(Schema.JsonObject)(parsed)) return { present: false, value: undefined }
+    return { present: Object.hasOwn(parsed, 'exports'), value: parsed['exports'] }
+  })
+const existingDeclarationsOf = (
+  candidates: ReadonlyArray<string>,
+  flags: ReadonlyArray<boolean>,
+): ReadonlySet<string> => {
+  const existing = new Set<string>()
+  candidates.forEach((candidate, index) => {
+    if (flags[index] === true) existing.add(candidate)
+  })
+  return existing
+}
+const resolvedEntriesOf = (
   request: ExtractReportRequest,
-): Effect.Effect<ExtractReportResult, CompilerFailure> =>
+): Effect.Effect<ReadonlyArray<PackageEntryPoint>, CompilerFailure, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const packageExports = yield* packageExportsOf(request.projectFolder)
+    const candidates = jsDeclarationCandidatesOf({
+      exportsValue: packageExports.value,
+      exportsPresent: packageExports.present,
+    })
+    const flags: Array<boolean> = []
+    for (const candidate of candidates) {
+      const exists = yield* fileSystem.exists(`${request.projectFolder}/${candidate}`).pipe(
+        Effect.mapError((cause) => ExtractFailure.make({ step: `check declaration ${candidate}`, cause })),
+      )
+      flags.push(exists)
+    }
+    const existingDeclarations = existingDeclarationsOf(candidates, flags)
+    const resolution = resolvePackageEntryPoints({
+      exportsValue: packageExports.value,
+      exportsPresent: packageExports.present,
+      entryPoint: request.entryPoint,
+      existingDeclarations,
+    })
+    return resolution.ok
+      ? resolution.entries
+      : yield* PackageExportsMismatch.make({ detail: resolution.detail, change: resolution.change })
+  })
+
+const extractedModelWithEntries = (
+  request: ExtractReportRequest,
+  entries: ReadonlyArray<PackageEntryPoint>,
+): Effect.Effect<ApiModel, CompilerFailure> =>
   Effect.gen(function* () {
     const compiler = yield* Compiler
     const loaded = yield* compiler.sourceFiles
     const facts = yield* extractFactsFromLoaded({ request, loaded })
-    return { reportText: formatApiReport(buildModel(facts)) }
-  }).pipe(Effect.provide(Layer.provide(Compiler.layer(request), Path.layer)))
+    const model = buildModel(facts)
+    const relative = relativeModuleSpecifierFindingOf(model)
+    if (relative !== undefined) {
+      return yield* UnwritableDeclaration.make({
+        entryPoint: model.entryPoint,
+        declaration: relative.declaration,
+        reason: relative.reason,
+      })
+    }
+    const findings = missingExportsOf(model)
+    const first = findings[0]
+    if (first !== undefined) {
+      return yield* MissingExport.make({
+        entryPoint: first.entryPoint,
+        typeName: first.typeName,
+        declaration: first.declaration,
+        ...(first.modulePath === undefined ? {} : { modulePath: first.modulePath }),
+        missing: findings.map(({ typeName, declaration, emittedName, localName, sourceFile }) => ({
+          typeName,
+          declaration,
+          emittedName,
+          localName,
+          sourceFile: relativeSourceFile(request.projectFolder, sourceFile),
+        })),
+      })
+    }
+    return model
+  }).pipe(Effect.provide(Layer.provide(Compiler.layer({ ...request, entries }), Path.layer)))
+
+const extractedModel = (
+  request: ExtractReportRequest,
+): Effect.Effect<ApiModel, CompilerFailure, FileSystem.FileSystem> =>
+  resolvedEntriesOf(request).pipe(
+    Effect.flatMap((entries) => extractedModelWithEntries(request, entries)),
+  )
+
+const reportTextOf = (model: ApiModel): string =>
+  model.entries.length > 1 ? formatMultiEntryReport(model) : formatApiReport(model)
+const rollupOf = (input: {
+  readonly model: ApiModel
+  readonly variant: RollupVariant
+  readonly omitTrimmingComments: boolean
+}): { readonly text: string; readonly files?: RollupFiles } => {
+  if (input.model.entries.length > 1) {
+    const files = formatRollupFiles(input)
+    return { text: files.shared.text, files }
+  }
+  return { text: formatRollup({ ...input }) }
+}
+export const extractReport = (
+  request: ExtractReportRequest,
+): Effect.Effect<ExtractReportResult, CompilerFailure, FileSystem.FileSystem> =>
+  extractedModel(request).pipe(Effect.map((model) => ({ reportText: reportTextOf(model) })))
+
+export const extractRollup = (
+  request: ExtractRollupRequest,
+): Effect.Effect<ExtractRollupResult, CompilerFailure, FileSystem.FileSystem> =>
+  extractedModel(request).pipe(
+    Effect.map((model) => {
+      const omitTrimmingComments = request.omitTrimmingComments === true
+      const result = rollupOf({ model, variant: request.variant, omitTrimmingComments })
+      return {
+        rollupText: result.text,
+        ...(result.files === undefined ? {} : { rollupFiles: result.files }),
+      }
+    }),
+  )
+
+export const extractOutputs = (
+  request: ExtractOutputsRequest,
+): Effect.Effect<ExtractOutputsResult, CompilerFailure, FileSystem.FileSystem> =>
+  extractedModel(request).pipe(
+    Effect.map((model) => {
+      const omitTrimmingComments = request.omitTrimmingComments === true
+      const of = (variant: RollupVariant) =>
+        rollupOf({ model, variant, omitTrimmingComments })
+      const untrimmed = of('untrimmed')
+      const alpha = of('alpha')
+      const beta = of('beta')
+      const publicRollup = of('public')
+      const untrimmedFiles = untrimmed.files
+      const alphaFiles = alpha.files
+      const betaFiles = beta.files
+      const publicFiles = publicRollup.files
+      const allFiles = untrimmedFiles !== undefined && alphaFiles !== undefined &&
+          betaFiles !== undefined && publicFiles !== undefined
+        ? { untrimmed: untrimmedFiles, alpha: alphaFiles, beta: betaFiles, public: publicFiles }
+        : undefined
+      return {
+        reportText: reportTextOf(model),
+        rollups: {
+          untrimmed: untrimmed.text,
+          alpha: alpha.text,
+          beta: beta.text,
+          public: publicRollup.text,
+        },
+        ...(allFiles === undefined ? {} : { rollupFiles: allFiles }),
+      }
+    }),
+  )

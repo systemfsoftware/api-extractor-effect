@@ -21,17 +21,19 @@ export const synopsisOf = (declaration: Declaration): string => {
   return warnings === '' ? footer : withWarnings(warnings, footer)
 }
 const importPrefix = (info: ImportInfo): string => (info.isTypeOnlyEverywhere ? 'import type' : 'import')
+const namedImportPrefix = (info: ImportInfo): string =>
+  info.isTypeOnlyEverywhere && info.typeOnlyStyle !== 'inline' ? 'import type' : 'import'
 const defaultImportLine = (info: ImportInfo, nameForEmit: string): string => {
   const prefix = importPrefix(info)
   return nameForEmit !== info.exportName
     ? `${prefix} { default as ${nameForEmit} } from '${info.modulePath}';`
     : `${prefix} ${info.exportName} from '${info.modulePath}';`
 }
+const namedSpecifier = (info: ImportInfo, clause: string): string =>
+  info.isTypeOnlyEverywhere && info.typeOnlyStyle === 'inline' ? `type ${clause}` : clause
 const namedImportLine = (info: ImportInfo, nameForEmit: string): string => {
-  const prefix = importPrefix(info)
-  return nameForEmit === info.exportName
-    ? `${prefix} { ${info.exportName} } from '${info.modulePath}';`
-    : `${prefix} { ${info.exportName} as ${nameForEmit} } from '${info.modulePath}';`
+  const clause = nameForEmit === info.exportName ? info.exportName : `${info.exportName} as ${nameForEmit}`
+  return `${namedImportPrefix(info)} { ${namedSpecifier(info, clause)} } from '${info.modulePath}';`
 }
 const starImportLine = (info: ImportInfo, nameForEmit: string): string =>
   `${importPrefix(info)} * as ${nameForEmit} from '${info.modulePath}';`
@@ -40,10 +42,8 @@ const equalsImportLine = (info: ImportInfo, nameForEmit: string): string =>
 const topSegmentOf = (text: string): string => text.split('.')[0] ?? text
 const namedImportTypeLine = (info: ImportInfo, nameForEmit: string): string => {
   const top = topSegmentOf(info.exportName)
-  const prefix = importPrefix(info)
-  return nameForEmit === top
-    ? `${prefix} { ${top} } from '${info.modulePath}';`
-    : `${prefix} { ${top} as ${nameForEmit} } from '${info.modulePath}';`
+  const clause = nameForEmit === top ? top : `${top} as ${nameForEmit}`
+  return `${namedImportPrefix(info)} { ${namedSpecifier(info, clause)} } from '${info.modulePath}';`
 }
 const importTypeLine = (info: ImportInfo, nameForEmit: string): string =>
   info.exportName === '' ? starImportLine(info, nameForEmit) : namedImportTypeLine(info, nameForEmit)
@@ -52,11 +52,33 @@ const IMPORT_LINES: Record<ImportInfo['importKind'], (info: ImportInfo, nameForE
 }
 export const importLineOf = (input: { readonly info: ImportInfo; readonly nameForEmit: string }): string =>
   IMPORT_LINES[input.info.importKind](input.info, input.nameForEmit)
-const namedExportLine = (entity: Entity, exportName: string): string =>
-  entity.nameForEmit !== exportName
-    ? `export { ${entity.nameForEmit} as ${exportName} }`
-    : `export { ${exportName} }`
-const exportLineOf = (entity: Entity, exportName: string): string =>
-  exportName === 'default' ? `export default ${entity.nameForEmit};` : namedExportLine(entity, exportName)
+const exportClauseOf = (entity: Entity, exportName: string): string =>
+  entity.nameForEmit !== exportName ? `${entity.nameForEmit} as ${exportName}` : exportName
+const exportKeywordOf = (typeOnly: boolean): string => (typeOnly ? 'export type' : 'export')
+const namedExportLine = (entity: Entity, exportName: string, typeOnly: boolean): string =>
+  `${exportKeywordOf(typeOnly)} { ${exportClauseOf(entity, exportName)} }`
+const defaultExportLine = (entity: Entity, typeOnly: boolean): string =>
+  typeOnly ? `export type { ${entity.nameForEmit} as default }` : `export default ${entity.nameForEmit};`
+const exportLineOf = (
+  entity: Entity, exportName: string, typeOnlyNames: ReadonlyArray<string>,
+): string => {
+  const typeOnly = typeOnlyNames.includes(exportName)
+  return exportName === 'default'
+    ? defaultExportLine(entity, typeOnly)
+    : namedExportLine(entity, exportName, typeOnly)
+}
+export type ExportLinesForOptions = {
+  readonly entity: Entity
+  readonly exportNames: ReadonlyArray<string>
+  readonly typeOnlyNames?: ReadonlyArray<string>
+  readonly inline?: boolean
+}
+export const exportLinesFor = (options: ExportLinesForOptions): ReadonlyArray<string> => {
+  const typeOnlyNames = options.typeOnlyNames ?? options.entity.typeOnlyExportNames
+  const inline = options.inline ?? options.entity.shouldInlineExport
+  return inline
+    ? []
+    : options.exportNames.map((exportName) => exportLineOf(options.entity, exportName, typeOnlyNames))
+}
 export const exportLinesOf = (entity: Entity): ReadonlyArray<string> =>
-  entity.shouldInlineExport ? [] : entity.exportNames.map((exportName) => exportLineOf(entity, exportName))
+  exportLinesFor({ entity, exportNames: entity.exportNames })

@@ -1,0 +1,22 @@
+{
+  "mainEntryPointFilePath": "<projectFolder>/index.d.ts",
+  "newlineKind": "lf",
+  "apiReport": {
+    "enabled": true,
+    "reportFileName": "report",
+    "reportFolder": "../microsoft",
+    "reportVariants": ["public"]
+  },
+  "docModel": {
+    "enabled": false
+  },
+  "dtsRollup": {
+    "enabled": true,
+    "untrimmedFilePath": "",
+    "publicTrimmedFilePath": "../microsoft/rollup.d.ts",
+    "omitTrimmingComments": true
+  },
+  "tsdocMetadata": {
+    "enabled": false
+  }
+}

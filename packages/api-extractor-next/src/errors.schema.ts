@@ -24,6 +24,24 @@ export class EntryPointNotFound extends EntryPointNotFoundBase {
   }
 }
 
+const PackageExportsMismatchBase: Schema.Class<
+  PackageExportsMismatch,
+  Schema.TaggedStruct<
+    'PackageExportsMismatch',
+    { readonly detail: Schema.String; readonly change: Schema.String }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<PackageExportsMismatch>()('PackageExportsMismatch', {
+  detail: Schema.String,
+  change: Schema.String,
+})
+
+export class PackageExportsMismatch extends PackageExportsMismatchBase {
+  override get message(): string {
+    return `package.json "exports" does not match the extracted entries: ${this.detail}. ${this.change}`
+  }
+}
+
 const EntryPointNotModuleBase: Schema.Class<
   EntryPointNotModule,
   Schema.TaggedStruct<'EntryPointNotModule', { readonly entryPoint: Schema.String }>,
@@ -55,4 +73,74 @@ export class UnresolvedExport extends UnresolvedExportBase {
   }
 }
 
-export type CompilerFailure = ExtractFailure | EntryPointNotFound | EntryPointNotModule | UnresolvedExport
+const MissingExportItem = Schema.Struct({
+  typeName: Schema.String,
+  declaration: Schema.String,
+  emittedName: Schema.String,
+  localName: Schema.String,
+  sourceFile: Schema.String,
+})
+
+const MissingExportBase: Schema.Class<
+  MissingExport,
+  Schema.TaggedStruct<
+    'MissingExport',
+    {
+      readonly entryPoint: Schema.String
+      readonly typeName: Schema.String
+      readonly declaration: Schema.String
+      readonly modulePath: Schema.optionalKey<Schema.String>
+      readonly missing: Schema.$Array<typeof MissingExportItem>
+    }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<MissingExport>()('MissingExport', {
+  entryPoint: Schema.String,
+  typeName: Schema.String,
+  declaration: Schema.String,
+  modulePath: Schema.optionalKey(Schema.String),
+  missing: Schema.Array(MissingExportItem),
+})
+
+const missingExportFixOf = (typeName: string, modulePath: string | undefined): string =>
+  modulePath === undefined
+    ? `Export "${typeName}" from the entry point.`
+    : `Add \`export * as ${typeName} from '${modulePath}'\` to the entry point.`
+
+export class MissingExport extends MissingExportBase {
+  override get message(): string {
+    return `The public API reaches type "${this.typeName}" through declaration "${this.declaration}" in entry point "${this.entryPoint}", but the entry point does not export it. ${missingExportFixOf(this.typeName, this.modulePath)}`
+  }
+}
+
+const UnwritableDeclarationBase: Schema.Class<
+  UnwritableDeclaration,
+  Schema.TaggedStruct<
+    'UnwritableDeclaration',
+    {
+      readonly entryPoint: Schema.String
+      readonly declaration: Schema.String
+      readonly reason: Schema.String
+    }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<UnwritableDeclaration>()('UnwritableDeclaration', {
+  entryPoint: Schema.String,
+  declaration: Schema.String,
+  reason: Schema.String,
+})
+
+export class UnwritableDeclaration extends UnwritableDeclarationBase {
+  override get message(): string {
+    return `The declaration "${this.declaration}" in entry point "${this.entryPoint}" cannot be written without changing its meaning: ${this.reason}.`
+  }
+}
+
+export type CompilerFailure =
+  | ExtractFailure
+  | EntryPointNotFound
+  | PackageExportsMismatch
+  | EntryPointNotModule
+  | UnresolvedExport
+  | MissingExport
+  | UnwritableDeclaration

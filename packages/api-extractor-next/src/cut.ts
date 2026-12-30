@@ -1,21 +1,33 @@
 import {
-  SyntaxKind, isBindingPattern, isDeclareKeyword, isDefaultKeyword, isExportKeyword, isIdentifier,
-  isImportTypeNode, isJSDoc, isModuleBlock, isSyntaxList, isTypeLiteralNode, isVariableDeclaration,
+  NodeFlags, SyntaxKind, isBindingPattern, isDeclareKeyword, isDefaultKeyword, isExportKeyword,
+  isExpressionWithTypeArguments, isHeritageClause, isIdentifier, isImportTypeNode, isJSDoc, isModuleBlock,
+  isSyntaxList, isTypeLiteralNode, isVariableDeclaration,
   type ImportTypeNode, type Node, type SourceFile,
 } from 'typescript/ast'
 import { collectBindingRenames, isPrivateDeclaration, localNameOf } from './cut-bindings.js'
 import { appendGap, appendPieces, gapTextBefore } from './cut-pieces.js'
 import type { DeclarationKind, RawChildPiece, RawDeclaration, RawPiece } from './model.js'
+import type { IdentifierTarget } from './resolver-types.js'
 import { commentOf } from './syntax.js'
 
 export type CutMode = { readonly insideTypeLiteral: boolean; readonly insideNamespace: boolean }
 export type CutContext = {
   readonly sourceFile: SourceFile
-  readonly identifierTargets: ReadonlyMap<Node, string>
+  readonly identifierTargets: ReadonlyMap<Node, IdentifierTarget>
   readonly importTypeTargets: ReadonlyMap<Node, { readonly targetId: string; readonly nestedQualifier: string }>
+  readonly shadowedNames: ReadonlyMap<Node, ReadonlyArray<string>>
   readonly bindingRenames: ReadonlyMap<Node, string>
+  readonly anonymousRoot?: Node
+  readonly anonymousName?: { readonly entityId: string; readonly originalName: string }
 }
-type CutOptions = { readonly isRoot: boolean; readonly comment?: string; readonly variablePrefix?: string; readonly mode?: CutMode }
+type CutOptions = {
+  readonly isRoot: boolean
+  readonly comment?: string
+  readonly variablePrefix?: string
+  readonly localName?: string
+  readonly mode?: CutMode
+  readonly anonymousName?: { readonly entityId: string; readonly originalName: string }
+}
 type FlatResult = { readonly pieces: ReadonlyArray<RawPiece>; readonly skipGapAfter: boolean }
 type FlattenState = { readonly pieces: Array<RawPiece>; cursor: number; omitNextGap: boolean }
 type SpecialResult = { readonly result: FlatResult } | undefined
@@ -31,6 +43,14 @@ const DECLARATION_KINDS: Partial<Record<SyntaxKind, DeclarationKind>> = {
 const SUPPORTED_KINDS: ReadonlySet<number> = new Set(Object.keys(DECLARATION_KINDS).map(Number))
 const skipped: FlatResult = { pieces: [], skipGapAfter: true }
 const DEFAULT_MODE: CutMode = { insideTypeLiteral: false, insideNamespace: false }
+const heritageField = (heritage: boolean): { readonly heritage?: true } =>
+  heritage ? { heritage: true } : {}
+const qualifierField = (qualifier: boolean): { readonly qualifier?: true } =>
+  qualifier ? { qualifier: true } : {}
+const isConstField = (isConst: boolean): { readonly isConst?: true } =>
+  isConst ? { isConst: true } : {}
+const isConstVariable = (node: Node): boolean =>
+  node.kind === SyntaxKind.VariableDeclaration && (node.parent.flags & NodeFlags.Const) !== 0
 const textOf = (node: Node, sourceFile: SourceFile): string => node.getText(sourceFile)
 
 export const declarationKindOfNode = (node: Node): DeclarationKind | undefined => DECLARATION_KINDS[node.kind]
@@ -81,10 +101,23 @@ const processChild = (
   }
   processNonJSDocChild(child, state, parent, context, mode, sortChildren)
 }
+const isAnonymousNameKeyword = (node: Node): boolean =>
+  node.kind === SyntaxKind.ClassKeyword || node.kind === SyntaxKind.FunctionKeyword
+const appendAnonymousName = (state: FlattenState, context: CutContext): void => {
+  const name = context.anonymousName
+  if (name === undefined) return
+  state.pieces.push(
+    { kind: 'text', text: ' ' },
+    { kind: 'ref', entityId: name.entityId, originalName: name.originalName },
+  )
+}
 const flattenChildren = (node: Node, context: CutContext, mode: CutMode, sortChildren: boolean): FlatResult => {
   const { sourceFile } = context
   const state: FlattenState = { pieces: [], cursor: node.getStart(sourceFile), omitNextGap: false }
-  node.getChildren(sourceFile).forEach((child) => processChild(child, state, node, context, mode, sortChildren))
+  node.getChildren(sourceFile).forEach((child) => {
+    processChild(child, state, node, context, mode, sortChildren)
+    if (context.anonymousRoot === node && isAnonymousNameKeyword(child)) appendAnonymousName(state, context)
+  })
   return finishChildren(state, node.getEnd(), sourceFile.text)
 }
 const flattenDeclarationChild = (child: Node, context: CutContext, mode: CutMode, sortChildren: boolean): FlatResult => {
@@ -96,6 +129,47 @@ const flattenDeclarationChild = (child: Node, context: CutContext, mode: CutMode
 }
 const insideTypeLiteralMode = (mode: CutMode, node: Node): boolean => mode.insideTypeLiteral || isTypeLiteralNode(node)
 const insideNamespaceMode = (mode: CutMode, node: Node): boolean => mode.insideNamespace || isModuleBlock(node)
+type QualifiedNameNode = Node & { readonly left: Node; readonly right: Node }
+const isQualifiedNameNode = (node: Node): node is QualifiedNameNode => node.kind === SyntaxKind.QualifiedName
+type PropertyAccessNode = Node & { readonly expression: Node; readonly name: Node }
+const isPropertyAccessNode = (node: Node): node is PropertyAccessNode => node.kind === SyntaxKind.PropertyAccessExpression
+const accessPartsOf = (node: Node): { readonly left: Node; readonly right: Node } | undefined =>
+  isQualifiedNameNode(node)
+    ? { left: node.left, right: node.right }
+    : isPropertyAccessNode(node)
+      ? { left: node.expression, right: node.name }
+      : undefined
+const isQualifierIdentifier = (node: Node): boolean => {
+  let current: Node = node
+  let parent: Node = node.parent
+  while (parent.kind !== SyntaxKind.SourceFile) {
+    const parts = accessPartsOf(parent)
+    if (parts === undefined) return false
+    if (parts.left === current) return true
+    if (parts.right !== current) return false
+    current = parent
+    parent = parent.parent
+  }
+  return false
+}
+const isClassExtendsReference = (node: Node): boolean => {
+  let child: Node = node
+  let parent: Node = node.parent
+  while (parent.kind !== SyntaxKind.ExpressionWithTypeArguments) {
+    if (
+      parent.kind === SyntaxKind.HeritageClause ||
+      parent.kind === SyntaxKind.ClassDeclaration ||
+      parent.kind === SyntaxKind.SourceFile
+    ) return false
+    child = parent
+    parent = parent.parent
+  }
+  if (!isExpressionWithTypeArguments(parent) || parent.expression !== child) return false
+  const clause = parent.parent
+  return isHeritageClause(clause) &&
+    clause.token === SyntaxKind.ExtendsKeyword &&
+    clause.parent.kind === SyntaxKind.ClassDeclaration
+}
 const sortableParent = (parentKind: SyntaxKind | undefined): boolean =>
   isSupportedKind(parentKind) || parentKind === SyntaxKind.ModuleBlock
 const sortChildrenFor = (node: Node, parentKind: SyntaxKind | undefined): boolean => isSyntaxList(node) && sortableParent(parentKind)
@@ -113,8 +187,21 @@ const textLeaf = (text: string): FlatResult => {
 const nonEmptyTextLeaf = (text: string): FlatResult =>
   text === '' ? { pieces: [], skipGapAfter: false } : { pieces: [{ kind: 'text', text }], skipGapAfter: false }
 const identifierLeaf = (node: Node, text: string, context: CutContext): FlatResult => {
-  const targetId = context.identifierTargets.get(node)
-  return targetId === undefined ? textLeaf(text) : { pieces: [{ kind: 'ref', entityId: targetId, originalName: text }], skipGapAfter: false }
+  const target = context.identifierTargets.get(node)
+  if (target === undefined) return textLeaf(text)
+  const shadowedNames = context.shadowedNames.get(node)
+  const ref: RawPiece = {
+    kind: 'ref',
+    entityId: target.entityId,
+    originalName: target.originalName,
+    ...heritageField(isClassExtendsReference(node)),
+    ...qualifierField(isQualifierIdentifier(node)),
+    ...(shadowedNames === undefined || shadowedNames.length === 0 ? {} : { shadowedNames }),
+  }
+  const suffix = target.suffix
+  return suffix === undefined || suffix === ''
+    ? { pieces: [ref], skipGapAfter: false }
+    : { pieces: [ref, { kind: 'text', text: suffix }], skipGapAfter: false }
 }
 type ExportSpecifierNode = Node & { readonly propertyName?: Node; readonly name: Node }
 const isExportSpecifier = (node: Node): node is ExportSpecifierNode => node.kind === SyntaxKind.ExportSpecifier
@@ -126,9 +213,9 @@ const namespaceExportTargetOf = (
   node: ExportSpecifierNode, context: CutContext,
 ): NamespaceExportTarget | undefined => {
   const targetNode = exportSpecifierTargetNodeOf(node)
-  const targetId = context.identifierTargets.get(targetNode)
-  if (targetId === undefined) return undefined
-  return { targetNode, targetId }
+  const target = context.identifierTargets.get(targetNode)
+  if (target === undefined || (target.suffix !== undefined && target.suffix !== '')) return undefined
+  return { targetNode, targetId: target.entityId }
 }
 const namespaceExportResultFor = (
   node: ExportSpecifierNode, context: CutContext, target: NamespaceExportTarget,
@@ -145,7 +232,15 @@ const namespaceExportFor = (node: ExportSpecifierNode, context: CutContext): Fla
 }
 const namespaceExportResult = (node: Node, context: CutContext, mode: CutMode): FlatResult | undefined =>
   isNamespaceExportSpecifier(node, mode) ? namespaceExportFor(node, context) : undefined
+const isAccessDotNode = (node: Node): boolean => {
+  if (node.kind !== SyntaxKind.DotToken) return false
+  const parentKind = node.parent.kind
+  return parentKind === SyntaxKind.QualifiedName || parentKind === SyntaxKind.PropertyAccessExpression
+}
 const textOrBraceLeaf = (node: Node, context: CutContext): FlatResult => {
+  if (isAccessDotNode(node)) {
+    return { pieces: [{ kind: 'text', text: '.', accessDot: true }], skipGapAfter: false }
+  }
   const text = textOf(node, context.sourceFile)
   return isIdentifier(node) ? identifierLeaf(node, text, context) : textLeaf(text)
 }
@@ -158,12 +253,20 @@ const importTypePieces = (node: ImportTypeNode, context: CutContext, mode: CutMo
   (node.typeArguments ?? []).map((argument) => flattenNode(argument, context, mode, node.kind).pieces)
 const importTypeTargetResult = (
   node: ImportTypeNode, target: { readonly targetId: string; readonly nestedQualifier: string }, context: CutContext, mode: CutMode,
-): FlatResult => ({
-  pieces: [{
-    kind: 'importType', entityId: target.targetId, nestedQualifier: target.nestedQualifier, typeArguments: importTypePieces(node, context, mode),
-  }],
-  skipGapAfter: false,
-})
+): FlatResult => {
+  const shadowedNames = context.shadowedNames.get(node)
+  const piece: RawPiece = {
+    kind: 'importType',
+    entityId: target.targetId,
+    nestedQualifier: target.nestedQualifier,
+    typeArguments: importTypePieces(node, context, mode),
+    ...(shadowedNames === undefined || shadowedNames.length === 0 ? {} : { shadowedNames }),
+  }
+  return {
+    pieces: node.isTypeOf ? [{ kind: 'text', text: 'typeof ' }, piece] : [piece],
+    skipGapAfter: false,
+  }
+}
 const bindingNameFor = (node: Node, renamed: string): string | undefined => (isBindingPattern(node) ? renamed : undefined)
 const renamedBindingOf = (node: Node, context: CutContext): string | undefined => {
   const renamed = context.bindingRenames.get(node)
@@ -239,10 +342,20 @@ const cutDeclaration = (node: Node, context: CutContext, options: CutOptions): R
   const start = node.getStart(sourceFile)
   const comment = commentForCut(node, options, sourceFile)
   return {
-    id: `${sourceFile.fileName}:${start}`, kind: kindOrDefault(node), localName: localNameOf({ node, sourceFile }),
-    private: isPrivateDeclaration(node), ...(comment === undefined ? {} : { comment }),
+    id: `${sourceFile.fileName}:${start}`, kind: kindOrDefault(node),
+    localName: options.localName ?? localNameOf({ node, sourceFile }),
+    private: isPrivateDeclaration(node), ...isConstField(isConstVariable(node)),
+    ...(comment === undefined ? {} : { comment }),
     content: cutContent(node, contextForNode(node, context), options),
   }
 }
-export const cutDeclarationAt = (input: { readonly node: Node; readonly context: CutContext; readonly options: CutOptions }): RawDeclaration =>
-  cutDeclaration(input.node, input.context, input.options)
+export const cutDeclarationAt = (input: { readonly node: Node; readonly context: CutContext; readonly options: CutOptions }): RawDeclaration => {
+  const context = input.options.anonymousName === undefined
+    ? input.context
+    : {
+      ...input.context,
+      anonymousRoot: input.node,
+      anonymousName: input.options.anonymousName,
+    }
+  return cutDeclaration(input.node, context, input.options)
+}
