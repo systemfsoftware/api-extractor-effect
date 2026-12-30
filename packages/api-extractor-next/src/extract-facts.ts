@@ -3,7 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast'
 import { Compiler, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
-import type { CompilerFailure, ExtractFailure } from './errors.schema.js'
+import { UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
@@ -12,6 +12,7 @@ import { packageDocumentationRangeOf } from './syntax.js'
 
 type MutableFactBase = {
   readonly id: string; readonly localName: string; readonly importInfo?: ImportInfo
+  readonly modulePath?: string
   readonly exportNames: Array<string>; readonly typeOnlyExportNames: Array<string>
   readonly references: ReadonlyArray<string>; consumed: boolean
 }
@@ -56,7 +57,8 @@ const cutOptionsForRecord = (record: LocalDeclarationRecord) => ({
 })
 const recordContext = (index: FileIndex, indexData: ExtractionIndex) => ({
   sourceFile: index.sourceFile, identifierTargets: indexData.identifierTargets,
-  importTypeTargets: indexData.importTypeTargets, bindingRenames: new Map<Node, string>(),
+  importTypeTargets: indexData.importTypeTargets, shadowedNames: index.shadowedNames,
+  bindingRenames: new Map<Node, string>(),
 })
 const declarationsForRecord = (
   indexes: ReadonlyMap<string, FileIndex>, indexData: ExtractionIndex, record: LocalDeclarationRecord,
@@ -127,8 +129,11 @@ const namespaceLocalNameOf = (names: ReadonlyMap<string, string>, id: string): s
 const namespaceExportsOf = (
   exports: ReadonlyMap<string, ReadonlyArray<NamespaceExportFact>>, id: string,
 ): ReadonlyArray<NamespaceExportFact> => exports.get(id) ?? []
+const modulePathField = (modulePath: string | undefined): { readonly modulePath?: string } =>
+  modulePath === undefined ? {} : { modulePath }
 const namespaceFactOf = (state: FactState, id: string): MutableNamespaceFact => registerFact(state, {
   id, kind: 'namespace', localName: namespaceLocalNameOf(state.indexData.namespaceNames, id),
+  ...modulePathField(state.indexData.namespaceModulePaths.get(id)),
   declarations: [], exportNames: [], typeOnlyExportNames: [], references: [],
   namespaceExports: namespaceExportsOf(state.indexData.namespaceExports, id), consumed: false,
 })
@@ -184,6 +189,7 @@ const namespaceTargetsOf = (namespaceExports: ReadonlyArray<NamespaceExportFact>
   namespaceExports === undefined ? {} : { namespaceExports: namespaceExports.map((item) => ({ exportName: item.exportName, targetId: item.entityId })) }
 const rawBaseOf = (fact: MutableFact) => ({
   id: fact.id, localName: fact.localName, ...importInfoField(fact.importInfo),
+  ...modulePathField(fact.modulePath),
   exportNames: fact.exportNames, typeOnlyExportNames: fact.typeOnlyExportNames,
   references: fact.references, ...consumedField(fact.consumed),
 })
@@ -237,6 +243,16 @@ const factsFromIndexes = (input: {
       loaded: input.loaded, indexes: input.indexes, entryPoint: input.request.entryPoint,
     })
     const state = createFactState(input.indexes, indexData)
+    const invalidExport = indexData.entryExports.find((entry) =>
+      entry.entityId.startsWith('local:') &&
+      !state.localRecordsBySymbol.has(Number(entry.entityId.slice('local:'.length))))
+    if (invalidExport !== undefined) {
+      return yield* UnwritableDeclaration.make({
+        entryPoint: input.request.entryPoint,
+        declaration: invalidExport.exportName,
+        reason: 'the export resolves through an alias whose declaration is not a source declaration record',
+      })
+    }
     includeEntryExports(state)
     const globalNames = yield* compiler.namesInScope
     return assembleFacts({

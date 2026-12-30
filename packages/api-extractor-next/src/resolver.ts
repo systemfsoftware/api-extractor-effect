@@ -5,8 +5,9 @@ import { makeDescriptorTable } from './descriptors.js'
 import type { CompilerFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
 import {
-  entryExportsOf, externalStarTargetsOf, identifierTargetsOf, importTypeTargetsOf, starExportPathsOf,
+  entryExportsOf, externalStarTargetsOf, identifierTargetsOf, starExportPathsOf,
 } from './resolver-entry.js'
+import { importTypeTargetsOf } from './resolver-import-type.js'
 import { makeSymbolResolver } from './resolver-symbol.js'
 import type { ExtractionIndex, ExternalStarTarget, ResolverState } from './resolver-types.js'
 import { importSyntaxOf, type SpecifierInfo, type StarExportInfo } from './syntax-imports.js'
@@ -49,6 +50,7 @@ const resolverStateOf = (
   resolutionMemo: new Map(),
   namespaceExports: new Map(),
   namespaceNames: new Map(),
+  namespaceModulePaths: new Map(),
 })
 
 export const buildExtractionIndex = (input: {
@@ -67,10 +69,14 @@ export const buildExtractionIndex = (input: {
     const resolver = makeSymbolResolver(state)
     const entryExports = yield* entryExportsOf({ state, resolveExport: resolver.exportResolutionOf })
     const externalStarPaths = starExportPathsOf(externalStars)
-    const importTypeTargets = yield* importTypeTargetsOf({ state, files: input.loaded.files })
+    const importTypeTargets = yield* importTypeTargetsOf({
+      state, files: input.loaded.files, resolveExport: resolver.exportResolutionOf,
+    })
     const identifierTargets = yield* identifierTargetsOf({
       indexes: [...input.indexes.values()],
       resolveEntityId: resolver.identifierEntityIdOf,
+      descriptors: state.descriptors,
+      entryPoint: state.entryPoint,
     })
     return {
       indexes: input.indexes,
@@ -81,5 +87,6 @@ export const buildExtractionIndex = (input: {
       externalStarPaths,
       namespaceExports: state.namespaceExports,
       namespaceNames: state.namespaceNames,
+      namespaceModulePaths: state.namespaceModulePaths,
     }
   })
