@@ -3,9 +3,11 @@ export {
   EntryPointNotFound,
   EntryPointNotModule,
   ExtractFailure,
+  LocalModuleAugmentation,
   MissingExport,
   PackageExportsMismatch,
   PackageNameMissing,
+  ScriptGlobalDeclaration,
   UnresolvedExport,
   UnwritableDeclaration,
 } from './errors.schema.js'

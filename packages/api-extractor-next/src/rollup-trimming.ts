@@ -1,4 +1,4 @@
-import type { ApiModel, Entity, Piece, ReleaseTag } from './model.js'
+import type { ApiModel, Augmentation, Entity, Piece, ReleaseTag } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import { trimmedIndices } from './trimming/trimmed.js'
 
@@ -29,14 +29,20 @@ const reachableMentionIdsOf = (entity: Entity): ReadonlyArray<string> => {
     .flatMap((declaration) => declaration.content)
   return [...new Set(entityIdsOfPieces(isIncludedDeclaration)(content))]
 }
+const augmentationMentionIdsOf = (augmentation: Augmentation): ReadonlyArray<string> => {
+  const ids = entityIdsOfPieces(isIncludedDeclaration)(augmentation.declaration.content)
+  return [...new Set(ids)]
+}
 export const reachableEntitiesOf = (request: {
   readonly model: ApiModel
   readonly byId: ReadonlyMap<string, Entity>
 }): ReadonlyArray<Entity> => {
   const reachable = new Set<string>()
-  const stack: Array<string> = request.model.entities
+  const entityIds = request.model.entities
     .filter((entity) => entity.exportNames.length > 0)
     .map((entity) => entity.id)
+  const stack: Array<string> = entityIds
+  request.model.augmentations.flatMap(augmentationMentionIdsOf).forEach((id) => stack.push(id))
   while (stack.length > 0) {
     const id = stack.pop()
     if (id === undefined || reachable.has(id)) continue
@@ -111,19 +117,35 @@ export const keptEntityIdsOf = (request: {
   readonly reachable: ReadonlyArray<Entity>
   readonly byId: ReadonlyMap<string, Entity>
   readonly threshold: number
+  readonly augmentations?: ReadonlyArray<Augmentation>
 }): ReadonlySet<string> => {
   const { reachable, byId, threshold } = request
+  const augmentations = request.augmentations ?? []
   const indexById = new Map(reachable.map((entity, index) => [entity.id, index]))
-  const levels = reachable.map(entityLevel)
+  const levels = [
+    ...reachable.map(entityLevel),
+    ...augmentations.map(() => 3),
+  ]
   const toIndices = (ids: ReadonlyArray<string>): ReadonlyArray<number> =>
     ids.flatMap((id) => {
       const index = indexById.get(id)
       return index === undefined ? [] : [index]
     })
-  const mentions = reachable.map((entity) =>
-    toIndices(writtenMentionIdsOf(entity, byId, threshold, 'included')))
-  const keptBelowMentions = reachable.map((entity) =>
-    toIndices(writtenMentionIdsOf(entity, byId, threshold, 'keptBelow')))
+  const mentions = [
+    ...reachable.map((entity) =>
+      toIndices(writtenMentionIdsOf(entity, byId, threshold, 'included'))),
+    ...augmentations.map((augmentation) =>
+      toIndices(pieceMentionIdsOf(augmentation.declaration.content, byId, threshold, 'included'))),
+  ]
+  const keptBelowMentions = [
+    ...reachable.map((entity) =>
+      toIndices(writtenMentionIdsOf(entity, byId, threshold, 'keptBelow'))),
+    ...augmentations.map((augmentation) =>
+      toIndices(pieceMentionIdsOf(augmentation.declaration.content, byId, threshold, 'keptBelow'))),
+  ]
   const kept = trimmedIndices({ levels, mentions, keptBelowMentions, threshold })
-  return new Set(kept.map((index) => reachable[index]?.id).filter((id): id is string => id !== undefined))
+  return new Set(kept
+    .filter((index) => index < reachable.length)
+    .map((index) => reachable[index]?.id)
+    .filter((id): id is string => id !== undefined))
 }

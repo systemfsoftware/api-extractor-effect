@@ -210,7 +210,7 @@ const declarationFilesOf = (
 ): ReadonlyArray<RollupFile> => {
   const files = publicRollup.files
   if (files !== undefined) {
-    return [files.shared, ...files.entries].map(({ fileName, text }) => ({ fileName, text }))
+    return [files.shared, ...files.extra, ...files.entries].map(({ fileName, text }) => ({ fileName, text }))
   }
   return model.entries.map((entry) => ({ fileName: entry.entryPoint, text: publicRollup.text }))
 }
