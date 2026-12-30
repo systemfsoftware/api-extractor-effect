@@ -1,19 +1,22 @@
 import { Effect, Order } from 'effect'
 import type { Symbol } from 'typescript/async'
-import { isExportDeclaration, isNamedExports, type ExportDeclaration, type ExportSpecifier, type Node, type SourceFile } from 'typescript/ast'
+import {
+  SyntaxKind, isExportDeclaration, isImportEqualsDeclaration, isNamedExports,
+  type ExportDeclaration, type ExportSpecifier, type ImportEqualsDeclaration, type Node, type SourceFile,
+} from 'typescript/ast'
 import type { CompilerMethods } from './compiler.service.js'
-import { EntryPointNotModule, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
+import type { ImportDescriptorTable } from './descriptors.js'
+import { EntryPointNotModule, UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
 import type { EntryExportFact, StarExportPath } from './model.js'
+import { qualifiedImportAliasesOf, type QualifiedImportAlias } from './resolver-equals.js'
 import type {
-  ExportResolver, ExternalStarTarget, IdentifierEntityIdResolver, ResolverState,
+  ExportResolver, ExternalStarTarget, IdentifierEntityIdResolver, IdentifierTarget, ResolverState,
 } from './resolver-types.js'
 import { isLocalPathOf } from './resolver-symbol.js'
 import type { StarExportInfo } from './syntax-imports.js'
-import { importTypeUsesOf, stringValueOf, type ImportTypeUse } from './syntax.js'
+import { stringValueOf } from './syntax.js'
 
-type ImportTypeSource = { readonly use: ImportTypeUse; readonly sourceFile: SourceFile }
-type ImportTypeTarget = { readonly targetId: string; readonly nestedQualifier: string }
 type EntityIdEntry = { readonly symbolId: number; readonly entityId: string }
 const isDefined = <T>(value: T | undefined): value is T => value !== undefined
 
@@ -70,6 +73,24 @@ const entryExportAnnotationsOf = (sourceFile: SourceFile): EntryExportAnnotation
   explicit: explicitAnnotationsOf(sourceFile),
   stars: starsOf(sourceFile),
 })
+const exportedImportAliasOf = (sourceFile: SourceFile): ImportEqualsDeclaration | undefined =>
+  sourceFile.statements.find((statement): statement is ImportEqualsDeclaration =>
+    isImportEqualsDeclaration(statement) &&
+    (statement.getModifiers() ?? []).some((modifier) => modifier.kind === SyntaxKind.ExportKeyword) &&
+    statement.moduleReference.kind !== SyntaxKind.ExternalModuleReference,
+  )
+const exportedImportAliasError = (
+  state: ResolverState, declaration: ImportEqualsDeclaration,
+): Effect.Effect<never, CompilerFailure> => {
+  const sourceFile = state.entrySourceFile
+  const name = declaration.name.getText(sourceFile)
+  const reference = declaration.moduleReference.getText(sourceFile)
+  return Effect.fail(UnwritableDeclaration.make({
+    entryPoint: state.entryPoint,
+    declaration: name,
+    reason: `an exported import alias is not supported; write it as \`export type ${name} = ${reference}\``,
+  }))
+}
 
 const uniqueStrings = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
   values.reduce<ReadonlyArray<string>>((unique, value) => (unique.includes(value) ? unique : [...unique, value]), [])
@@ -184,6 +205,8 @@ export const entryExportsOf = (input: {
   readonly resolveExport: ExportResolver
 }): Effect.Effect<ReadonlyArray<EntryExportFact>, CompilerFailure> =>
   Effect.gen(function* () {
+    const exportedAlias = exportedImportAliasOf(input.state.entrySourceFile)
+    if (exportedAlias !== undefined) return yield* exportedImportAliasError(input.state, exportedAlias)
     const typeOnlyNames = yield* entryTypeOnlyNamesOf(input.state)
     const moduleSymbol = yield* input.state.compiler.symbolAt(input.state.entrySourceFile)
     return yield* entryExportsForSymbol(input, moduleSymbol, typeOnlyNames)
@@ -240,51 +263,6 @@ export const externalStarTargetsOf = (input: {
 export const starExportPathsOf = (externalStars: ReadonlyArray<ExternalStarTarget>): ReadonlyArray<StarExportPath> =>
   starPathsOfFlags(starTargetFlagsOf(externalStars))
 
-const importTypeSourcesOf = (files: ReadonlyArray<SourceFile>): ReadonlyArray<ImportTypeSource> =>
-  files.flatMap((sourceFile) => importTypeUsesOf(sourceFile).map((use) => ({ use, sourceFile })))
-
-const descriptorTargetOf = (
-  state: ResolverState, use: ImportTypeUse,
-): ImportTypeTarget => {
-  const descriptor = state.descriptors.ensure({
-    modulePath: use.modulePath,
-    importKind: 'importType',
-    exportName: use.exportName,
-    localName: use.exportName,
-    isTypeOnly: true,
-  })
-  return { targetId: descriptor.key, nestedQualifier: use.nestedQualifier }
-}
-
-const importTypeTargetOf = (
-  state: ResolverState, source: ImportTypeSource,
-): Effect.Effect<ImportTypeTarget | undefined, ExtractFailure> =>
-  state.compiler.resolvedModulePath(source.use.moduleSpecifier, source.sourceFile).pipe(
-    Effect.map((path) =>
-      isLocalPathOf({ path, localPaths: state.localPaths }) ? undefined : descriptorTargetOf(state, source.use)),
-  )
-
-const importTypeTargetsMap = (
-  sources: ReadonlyArray<ImportTypeSource>, targets: ReadonlyArray<ImportTypeTarget | undefined>,
-): ReadonlyMap<Node, ImportTypeTarget> => {
-  const map = new Map<Node, ImportTypeTarget>()
-  sources.forEach((source, index) => {
-    const target = targets[index]
-    if (target !== undefined) map.set(source.use.node, target)
-  })
-  return map
-}
-
-export const importTypeTargetsOf = (input: {
-  readonly state: ResolverState
-  readonly files: ReadonlyArray<SourceFile>
-}): Effect.Effect<ReadonlyMap<Node, ImportTypeTarget>, ExtractFailure> => {
-  const sources = importTypeSourcesOf(input.files)
-  return Effect.forEach(sources, (source) => importTypeTargetOf(input.state, source)).pipe(
-    Effect.map((targets) => importTypeTargetsMap(sources, targets)),
-  )
-}
-
 const allSymbolsByIdOf = (indexes: ReadonlyArray<FileIndex>): ReadonlyMap<number, Symbol> => {
   const map = new Map<number, Symbol>()
   indexes.forEach((index) =>
@@ -318,33 +296,94 @@ const recordSymbolIdsOf = (indexes: ReadonlyArray<FileIndex>): ReadonlySet<numbe
 }
 const isEntityId = (entityId: string, recordSymbols: ReadonlySet<number>): boolean =>
   !entityId.startsWith('local:') || recordSymbols.has(Number(entityId.slice('local:'.length)))
-const buildIdentifierTargets = (
-  indexes: ReadonlyArray<FileIndex>, entries: ReadonlyArray<EntityIdEntry>,
+const entityIdsOf = (
+  entries: ReadonlyArray<EntityIdEntry>,
   recordSymbols: ReadonlySet<number>,
-): ReadonlyMap<Node, string> => {
+): ReadonlyMap<number, string> => {
   const entityIds = new Map<number, string>()
   entries.forEach((entry) => {
     if (isEntityId(entry.entityId, recordSymbols)) entityIds.set(entry.symbolId, entry.entityId)
   })
-  const targets = new Map<Node, string>()
+  return entityIds
+}
+
+const buildIdentifierTargets = (
+  indexes: ReadonlyArray<FileIndex>,
+  entityIds: ReadonlyMap<number, string>,
+  overrides: ReadonlyMap<number, IdentifierTarget>,
+): ReadonlyMap<Node, IdentifierTarget> => {
+  const targets = new Map<Node, IdentifierTarget>()
   indexes.forEach((index) => {
     index.symbolIdByNode.forEach((symbolId, node) => {
+      const override = overrides.get(symbolId)
       const entityId = entityIds.get(symbolId)
-      if (entityId !== undefined) targets.set(node, entityId)
+      const target = override ?? (entityId === undefined
+        ? undefined
+        : { entityId, originalName: node.getText(index.sourceFile) })
+      if (target !== undefined) targets.set(node, target)
     })
-    index.declarations.forEach((record) => targets.set(record.nameNode, `local:${record.symbolId}`))
+    index.declarations.forEach((record) => targets.set(record.nameNode, {
+      entityId: `local:${record.symbolId}`,
+      originalName: record.localName,
+    }))
   })
   return targets
+}
+
+const unsupportedAliasInUse = (
+  indexes: ReadonlyArray<FileIndex>,
+  unsupported: ReadonlyMap<number, QualifiedImportAlias>,
+): QualifiedImportAlias | undefined => {
+  for (const index of indexes) {
+    for (const [node, symbolId] of index.symbolIdByNode) {
+      const alias = unsupported.get(symbolId)
+      if (alias !== undefined && node !== alias.declarationNameNode) return alias
+    }
+  }
+  return undefined
+}
+
+type AliasTargets = {
+  readonly overrides: ReadonlyMap<number, IdentifierTarget>
+  readonly unsupported: ReadonlyMap<number, QualifiedImportAlias>
+}
+const aliasTargetsOf = (aliases: ReadonlyArray<QualifiedImportAlias>): AliasTargets => {
+  const overrides = new Map<number, IdentifierTarget>()
+  const unsupported = new Map<number, QualifiedImportAlias>()
+  aliases.forEach((alias) => {
+    if (alias.target !== undefined) overrides.set(alias.aliasSymbolId, alias.target)
+    else unsupported.set(alias.aliasSymbolId, alias)
+  })
+  return { overrides, unsupported }
 }
 
 export const identifierTargetsOf = (input: {
   readonly indexes: ReadonlyArray<FileIndex>
   readonly resolveEntityId: IdentifierEntityIdResolver
-}): Effect.Effect<ReadonlyMap<Node, string>, CompilerFailure> => {
-  const allSymbols = allSymbolsByIdOf(input.indexes)
-  const recordSymbols = recordSymbolIdsOf(input.indexes)
-  return Effect.forEach(symbolIdsOf(input.indexes), (symbolId) => entityIdEntryOf(allSymbols, symbolId, input.resolveEntityId)).pipe(
-    Effect.map((entries) => entries.filter(isDefined)),
-    Effect.map((entries) => buildIdentifierTargets(input.indexes, entries, recordSymbols)),
-  )
-}
+  readonly descriptors: ImportDescriptorTable
+  readonly entryPoint: string
+}): Effect.Effect<ReadonlyMap<Node, IdentifierTarget>, CompilerFailure> =>
+  Effect.gen(function* () {
+    const allSymbols = allSymbolsByIdOf(input.indexes)
+    const recordSymbols = recordSymbolIdsOf(input.indexes)
+    const entries = yield* Effect.forEach(
+      symbolIdsOf(input.indexes),
+      (symbolId) => entityIdEntryOf(allSymbols, symbolId, input.resolveEntityId),
+    ).pipe(Effect.map((list) => list.filter(isDefined)))
+    const entityIds = entityIdsOf(entries, recordSymbols)
+    const aliases = qualifiedImportAliasesOf({
+      indexes: input.indexes,
+      entityIds,
+      descriptors: input.descriptors,
+    })
+    const targets = aliasTargetsOf(aliases)
+    const invalid = unsupportedAliasInUse(input.indexes, targets.unsupported)
+    if (invalid !== undefined) {
+      return yield* UnwritableDeclaration.make({
+        entryPoint: input.entryPoint,
+        declaration: invalid.declarationText,
+        reason: invalid.unsupportedReason ?? 'the alias cannot be written',
+      })
+    }
+    return buildIdentifierTargets(input.indexes, entityIds, targets.overrides)
+  })

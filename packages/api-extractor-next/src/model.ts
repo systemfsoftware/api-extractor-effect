@@ -26,7 +26,13 @@ export type ImportInfo = {
 }
 
 export type TextPiece = { readonly kind: 'text'; readonly text: string }
-export type RefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string; readonly heritage?: true }
+export type RefPiece = {
+  readonly kind: 'ref'
+  readonly entityId: string
+  readonly originalName: string
+  readonly heritage?: true
+  readonly qualifier?: true
+}
 export type NamespaceExportPiece = {
   readonly kind: 'namespaceExport'
   readonly entityId: string
@@ -65,6 +71,7 @@ type EntityBase = {
   readonly id: string
   readonly localName: string
   readonly importInfo?: ImportInfo
+  readonly modulePath?: string
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
@@ -106,7 +113,14 @@ export type ApiModel = {
 }
 
 export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
-export type RawRefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string; readonly heritage?: true }
+export type RawRefPiece = {
+  readonly kind: 'ref'
+  readonly entityId: string
+  readonly originalName: string
+  readonly heritage?: true
+  readonly qualifier?: true
+  readonly shadowedNames?: ReadonlyArray<string>
+}
 export type RawNamespaceExportPiece = {
   readonly kind: 'namespaceExport'
   readonly entityId: string
@@ -118,6 +132,7 @@ export type RawImportTypePiece = {
   readonly entityId: string
   readonly nestedQualifier: string
   readonly typeArguments: ReadonlyArray<ReadonlyArray<RawPiece>>
+  readonly shadowedNames?: ReadonlyArray<string>
 }
 export type RawBracePiece = { readonly kind: 'brace'; readonly text: '{' | '}' }
 export type RawChildPiece = {
@@ -143,6 +158,7 @@ type RawEntityBase = {
   readonly id: string
   readonly localName: string
   readonly importInfo?: ImportInfo
+  readonly modulePath?: string
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames?: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>

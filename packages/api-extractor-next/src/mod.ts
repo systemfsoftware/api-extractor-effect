@@ -4,6 +4,7 @@ export {
   ExtractFailure,
   MissingExport,
   UnresolvedExport,
+  UnwritableDeclaration,
 } from './errors.schema.js'
 export type { CompilerFailure } from './errors.schema.js'
 export { extractOutputs, extractReport, extractRollup } from './extract.js'
