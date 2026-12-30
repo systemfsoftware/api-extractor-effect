@@ -32,7 +32,7 @@ const stripSuffixes = (text: string): string => {
 const normalizeImportAliases = (line: string): string => {
   const match = /^(import(?: type)?\s*)\{([^}]*)\}(\s+from\s+.*)$/.exec(line)
   if (match === null) return line
-  const specifiers = match[2]
+  const specifiers = (match[2] ?? '')
     .split(',')
     .map((specifier) => specifier.trim())
     .filter((specifier) => specifier !== '')
@@ -52,7 +52,7 @@ const normalizeImportLine = (line: string, aliasTargets: ReadonlyMap<string, str
 const normalizeExportListLine = (line: string): string => {
   const match = /^(\s*export\s*\{)([^}]*)(\}\s*;?)$/.exec(line)
   if (match === null) return line
-  const specifiers = match[2]
+  const specifiers = (match[2] ?? '')
     .split(',')
     .map((specifier) => specifier.trim())
     .filter((specifier) => specifier !== '')

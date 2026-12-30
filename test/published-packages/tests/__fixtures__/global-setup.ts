@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node'
 import { extractReport } from '@systemfsoftware/api-extractor-next'
-import { Effect, Stream } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -28,6 +28,12 @@ import { PublishedPackagesError } from './published-packages-error.schema.js'
 const requireFromHere = createRequire(import.meta.url)
 
 const PREPARE_CONCURRENCY = 4
+const NamespaceMetadataJson = Schema.fromJsonString(
+  Schema.Struct({
+    aliases: Schema.Array(Schema.Struct({ alias: Schema.String, name: Schema.String })),
+  }),
+  { space: 2 },
+)
 const DECLARATION_FILE = /\.d\.(ts|mts|cts)$/
 const WARNING_RULE = { logLevel: 'warning', addToApiReportFile: false }
 const MESSAGE_RULES = {
@@ -311,8 +317,19 @@ const runNamespaceEntry = (
         }),
     })
     if (result === undefined) return
+    const metadataText = yield* Schema.encodeEffect(NamespaceMetadataJson)(result.metadata).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'microsoft',
+            step: 'encoding namespaced entry metadata',
+            cause,
+          }),
+      ),
+    )
     yield* Effect.try({
-      try: () => writeFileSync(namespaceMetadataPathOf(pkg.name), JSON.stringify(result.metadata, null, 2)),
+      try: () => writeFileSync(namespaceMetadataPathOf(pkg.name), metadataText),
       catch: (cause) =>
         new PublishedPackagesError({
           packageName: pkg.name,

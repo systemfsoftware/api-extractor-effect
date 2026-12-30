@@ -219,7 +219,7 @@ export const buildNamespaceEntry = (input: {
   const queue: Array<ts.Symbol> = []
   const queueSymbol = (symbol: ts.Symbol | undefined): void => {
     if (symbol === undefined) return
-    if (symbol.flags & ts.SymbolFlags.Alias) return
+    if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) return
     queue.push(symbol)
   }
   const addReachable = (symbol: ts.Symbol | undefined): void => {
