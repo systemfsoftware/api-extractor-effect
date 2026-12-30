@@ -20,10 +20,10 @@ export type KnownCause =
   | 'keyword-member-dropped'
   | 'library-diagnostic'
   | 'name-clash-not-renamed'
-  | 'namespace-member-alias-chosen'
   | 'namespace-member-name-suffixed'
   | 'namespace-member-order'
   | 'namespace-member-synthetic-name'
+  | 'namespace-member-untrimmed'
   | 'needless-rename'
   | 'reference-missing'
   | 'reference-unknown'
@@ -94,10 +94,10 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
       'Our report prints the namespace member declarations beside another declaration with the same name, so the namespace list suffixes that member name; Microsoft prints only the list and keeps the short name.',
     example: 'Plugin prints Ignorer_2 as Ignorer in ours and Ignorer in Microsoft.',
   },
-  'namespace-member-alias-chosen': {
+  'namespace-member-untrimmed': {
     sentence:
-      'When a namespace exports one declaration under several aliases, our report references it by a different exported alias than Microsoft.',
-    example: 'mod_d_exports$2.MutantIdValue in ours versus mod_d_exports$2.MutantId in Microsoft.',
+      'Microsoft leaves a release-below member in a source namespace export list in a trimmed rollup, making it public there, while our rollup removes it from the list.',
+    example: 'Kernel exports internal AnyFiber, BlockedFailure and CreateHook in Microsoft rollups, while ours removes them from the list.',
   },
   'namespace-member-order': {
     sentence:
@@ -797,6 +797,9 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/effect-machine", output: "report", piece: "order", digest: "6ad21e658445", cause: "namespace-member-order" },
   { package: "@systemfsoftware/effect-machine", output: "report", piece: "local:Service", digest: "0e694587acb5", cause: "namespace-member-synthetic-name" },
   { package: "@systemfsoftware/effect-sim-kernel", output: "report", piece: "order", digest: "ba1607d925a4", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/effect-sim-kernel", output: "alpha", piece: "Kernel", digest: "1ed671797c00", cause: "namespace-member-untrimmed" },
+  { package: "@systemfsoftware/effect-sim-kernel", output: "beta", piece: "Kernel", digest: "1ed671797c00", cause: "namespace-member-untrimmed" },
+  { package: "@systemfsoftware/effect-sim-kernel", output: "public", piece: "Kernel", digest: "1ed671797c00", cause: "namespace-member-untrimmed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "Plugin", digest: "37470b33e61b", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "order", digest: "27d5fecdeab7", cause: "namespace-member-order" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "import * as Effect from 'effect/Effect';", digest: "a0c03fb84739", cause: "unused-import-listed" },
@@ -820,7 +823,6 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "WorkerReportsShape", digest: "b94794049efe", cause: "bundler-suffix-kept" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "disableTypeChecks", digest: "db5ccf6cddff", cause: "bundler-suffix-kept" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "instrument", digest: "be051433ba58", cause: "bundler-suffix-kept" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "Mutant$1", digest: "57466bea15ac", cause: "namespace-member-alias-chosen" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports", digest: "b17c9934ecaa", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports$1$1", digest: "475d3aa45d45", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports$2", digest: "4edbb81f53f3", cause: "namespace-member-name-suffixed" },

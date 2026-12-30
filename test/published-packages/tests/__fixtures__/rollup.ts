@@ -498,6 +498,9 @@ const exportsOf = (text: string): ReadonlyMap<string, RollupExport> => {
 const sideTextOf = (value: RollupExport | undefined): string =>
   value === undefined ? '<missing>' : `${value.flavor} ${value.texts.join('\n')}`
 
+const packageDocumentationTextOf = (text: string): string =>
+  /^\s*(\/\*\*[\s\S]*?\*\/)/.exec(text)?.[1] ?? '<missing>'
+
 export const rollupDifferencePartsOf = (texts: {
   readonly ours: string
   readonly microsoft: string
@@ -505,7 +508,12 @@ export const rollupDifferencePartsOf = (texts: {
   const ours = exportsOf(texts.ours)
   const microsoft = exportsOf(texts.microsoft)
   const names = [...new Set([...ours.keys(), ...microsoft.keys()])].sort((left, right) => Order.String(left, right))
-  return names.flatMap((name) => {
+  const packageDocumentation = packageDocumentationTextOf(texts.ours)
+  const microsoftPackageDocumentation = packageDocumentationTextOf(texts.microsoft)
+  const headDifferences: ReadonlyArray<DifferenceSide> = packageDocumentation === microsoftPackageDocumentation
+    ? []
+    : [{ piece: 'packageDocumentation', ours: packageDocumentation, microsoft: microsoftPackageDocumentation }]
+  const exportDifferences = names.flatMap((name) => {
     const oursExport = ours.get(name)
     const microsoftExport = microsoft.get(name)
     if (oursExport !== undefined && microsoftExport !== undefined) {
@@ -521,4 +529,5 @@ export const rollupDifferencePartsOf = (texts: {
       },
     ]
   })
+  return [...headDifferences, ...exportDifferences]
 }
