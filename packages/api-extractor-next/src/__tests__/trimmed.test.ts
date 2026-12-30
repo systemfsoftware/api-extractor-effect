@@ -1,5 +1,5 @@
 import { describe } from '@systemfsoftware/vitest'
-import { trimmedIndices } from '../trimming/trimmed.js'
+import { trimmedIndices } from '../rollup-trimming.js'
 
 describe('trimmedIndices', (it) => {
   it('Should_KeepAboveLevelAndMentionedNodesOnly_When_GraphHasCycles', function* ({ expect }) {
