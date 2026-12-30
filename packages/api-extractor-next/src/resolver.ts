@@ -50,6 +50,7 @@ const resolverStateOf = (
   resolutionMemo: new Map(),
   namespaceExports: new Map(),
   namespaceNames: new Map(),
+  namespaceModulePaths: new Map(),
 })
 
 export const buildExtractionIndex = (input: {
@@ -86,5 +87,6 @@ export const buildExtractionIndex = (input: {
       externalStarPaths,
       namespaceExports: state.namespaceExports,
       namespaceNames: state.namespaceNames,
+      namespaceModulePaths: state.namespaceModulePaths,
     }
   })

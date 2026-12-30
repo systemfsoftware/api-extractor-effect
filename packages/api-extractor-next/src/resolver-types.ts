@@ -16,6 +16,7 @@ export type ModuleResolution = {
   readonly kind: 'module'
   readonly moduleSymbol: Symbol
   readonly modulePath?: string
+  readonly exportPath?: string
   readonly namespaceExport: boolean
 }
 export type UnresolvedResolution = {
@@ -54,6 +55,7 @@ export type ResolverState = {
   readonly resolutionMemo: Map<number, Resolution>
   readonly namespaceExports: Map<string, ReadonlyArray<NamespaceExportFact>>
   readonly namespaceNames: Map<string, string>
+  readonly namespaceModulePaths: Map<string, string>
 }
 export type ExtractionIndex = {
   readonly indexes: ReadonlyMap<string, FileIndex>
@@ -64,4 +66,5 @@ export type ExtractionIndex = {
   readonly externalStarPaths: ReadonlyArray<StarExportPath>
   readonly namespaceExports: ReadonlyMap<string, ReadonlyArray<NamespaceExportFact>>
   readonly namespaceNames: ReadonlyMap<string, string>
+  readonly namespaceModulePaths: ReadonlyMap<string, string>
 }

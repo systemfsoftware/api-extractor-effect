@@ -8,8 +8,19 @@
 export interface L { // (undocumented)
     l: 1 }
 
+declare namespace lib {
+    export {
+        v,
+        L
+    }
+}
+export { lib }
+
 // @public (undocumented)
 export type T = { a: typeof lib; b: L }
+
+// @public (undocumented)
+const v: 1;
 
 // (No @packageDocumentation comment for this package)
 

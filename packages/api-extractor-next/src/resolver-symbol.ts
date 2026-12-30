@@ -35,12 +35,15 @@ const descriptorOptionsOf = (boundary: SpecifierInfo) => ({
 })
 const localResolutionOf = (symbol: Symbol): Resolution => ({ kind: 'local', symbolId: symbol.id })
 const importResolutionOf = (descriptorKey: string): Resolution => ({ kind: 'import', descriptorKey })
-const moduleResolutionOf = (symbol: Symbol, namespaceExport: boolean): Resolution =>
-  ({ kind: 'module', moduleSymbol: symbol, namespaceExport })
+const moduleResolutionOf = (symbol: Symbol, namespaceExport: boolean, exportPath?: string): Resolution =>
+  ({ kind: 'module', moduleSymbol: symbol, namespaceExport, ...(exportPath === undefined ? {} : { exportPath }) })
 const externalModuleResolutionOf = (target: Symbol | undefined, boundary: SpecifierInfo): Resolution =>
   target === undefined
     ? unresolved('missing-module', boundary.modulePath)
-    : { kind: 'module', moduleSymbol: target, modulePath: boundary.modulePath, namespaceExport: true }
+    : {
+        kind: 'module', moduleSymbol: target, modulePath: boundary.modulePath,
+        exportPath: boundary.modulePath, namespaceExport: true,
+      }
 
 const localHandlesOf = (state: ResolverState, symbol: Symbol): ReadonlyArray<NodeHandle<Declaration>> =>
   symbol.declarations.filter((handle) => hasLocalDeclaration(handle, state.localPaths))
@@ -93,7 +96,7 @@ const localNamespaceResolution = (
     Effect.map((target) =>
       target === undefined
         ? unresolved('missing-module', boundary.modulePath)
-        : moduleResolutionOf(target, boundary.namespaceExport)),
+        : moduleResolutionOf(target, boundary.namespaceExport, boundary.modulePath)),
   )
 const localBoundaryResolution = (
   state: ResolverState, symbol: Symbol, boundary: SpecifierInfo,

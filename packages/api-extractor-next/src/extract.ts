@@ -46,6 +46,7 @@ const extractedModel = (
         entryPoint: model.entryPoint,
         typeName: first.typeName,
         declaration: first.declaration,
+        ...(first.modulePath === undefined ? {} : { modulePath: first.modulePath }),
         missing: findings.map(({ typeName, declaration, emittedName, localName, sourceFile }) => ({
           typeName,
           declaration,

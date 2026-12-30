@@ -71,6 +71,7 @@ const MissingExportBase: Schema.Class<
       readonly entryPoint: Schema.String
       readonly typeName: Schema.String
       readonly declaration: Schema.String
+      readonly modulePath: Schema.optionalKey<Schema.String>
       readonly missing: Schema.$Array<typeof MissingExportItem>
     }
   >,
@@ -79,12 +80,18 @@ const MissingExportBase: Schema.Class<
   entryPoint: Schema.String,
   typeName: Schema.String,
   declaration: Schema.String,
+  modulePath: Schema.optionalKey(Schema.String),
   missing: Schema.Array(MissingExportItem),
 })
 
+const missingExportFixOf = (typeName: string, modulePath: string | undefined): string =>
+  modulePath === undefined
+    ? `Export "${typeName}" from the entry point.`
+    : `Add \`export * as ${typeName} from '${modulePath}'\` to the entry point.`
+
 export class MissingExport extends MissingExportBase {
   override get message(): string {
-    return `The public API reaches type "${this.typeName}" through declaration "${this.declaration}" in entry point "${this.entryPoint}", but the entry point does not export it. Export "${this.typeName}" from the entry point.`
+    return `The public API reaches type "${this.typeName}" through declaration "${this.declaration}" in entry point "${this.entryPoint}", but the entry point does not export it. ${missingExportFixOf(this.typeName, this.modulePath)}`
   }
 }
 

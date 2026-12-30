@@ -17,6 +17,10 @@ const isConstField = (isConst: true | undefined): { readonly isConst?: true } =>
   isConst === undefined ? {} : { isConst }
 const heritageField = (heritage: true | undefined): { readonly heritage?: true } =>
   heritage === undefined ? {} : { heritage }
+const qualifierField = (qualifier: true | undefined): { readonly qualifier?: true } =>
+  qualifier === undefined ? {} : { qualifier }
+const modulePathField = (modulePath: string | undefined): { readonly modulePath?: string } =>
+  modulePath === undefined ? {} : { modulePath }
 const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
   doc === undefined ? {} : { packageDocumentation: doc }
 const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined, packageName: string): Declaration => {
@@ -43,7 +47,8 @@ const buildPieceMatch = pipe(
     text: (raw) => raw,
     brace: (raw) => raw,
     ref: (raw): Piece => ({
-      kind: 'ref', entityId: raw.entityId, originalName: raw.originalName, ...heritageField(raw.heritage),
+      kind: 'ref', entityId: raw.entityId, originalName: raw.originalName,
+      ...heritageField(raw.heritage), ...qualifierField(raw.qualifier),
     }),
     namespaceExport: (raw): Piece => ({
       kind: 'namespaceExport',
@@ -143,7 +148,8 @@ const entityCommonOf = (
 ) => {
   const typeOnlyExportNames = typeOnlyNamesOf(raw, exportNames)
   return {
-    id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), exportNames, typeOnlyExportNames,
+    id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), ...modulePathField(raw.modulePath),
+    exportNames, typeOnlyExportNames,
     references: raw.references, nameForEmit, rollupNameForEmit, sortKey: sortKeyOf(nameForEmit),
     canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
     consumable,

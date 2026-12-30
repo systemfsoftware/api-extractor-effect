@@ -12,6 +12,7 @@ import { packageDocumentationRangeOf } from './syntax.js'
 
 type MutableFactBase = {
   readonly id: string; readonly localName: string; readonly importInfo?: ImportInfo
+  readonly modulePath?: string
   readonly exportNames: Array<string>; readonly typeOnlyExportNames: Array<string>
   readonly references: ReadonlyArray<string>; consumed: boolean
 }
@@ -128,8 +129,11 @@ const namespaceLocalNameOf = (names: ReadonlyMap<string, string>, id: string): s
 const namespaceExportsOf = (
   exports: ReadonlyMap<string, ReadonlyArray<NamespaceExportFact>>, id: string,
 ): ReadonlyArray<NamespaceExportFact> => exports.get(id) ?? []
+const modulePathField = (modulePath: string | undefined): { readonly modulePath?: string } =>
+  modulePath === undefined ? {} : { modulePath }
 const namespaceFactOf = (state: FactState, id: string): MutableNamespaceFact => registerFact(state, {
   id, kind: 'namespace', localName: namespaceLocalNameOf(state.indexData.namespaceNames, id),
+  ...modulePathField(state.indexData.namespaceModulePaths.get(id)),
   declarations: [], exportNames: [], typeOnlyExportNames: [], references: [],
   namespaceExports: namespaceExportsOf(state.indexData.namespaceExports, id), consumed: false,
 })
@@ -185,6 +189,7 @@ const namespaceTargetsOf = (namespaceExports: ReadonlyArray<NamespaceExportFact>
   namespaceExports === undefined ? {} : { namespaceExports: namespaceExports.map((item) => ({ exportName: item.exportName, targetId: item.entityId })) }
 const rawBaseOf = (fact: MutableFact) => ({
   id: fact.id, localName: fact.localName, ...importInfoField(fact.importInfo),
+  ...modulePathField(fact.modulePath),
   exportNames: fact.exportNames, typeOnlyExportNames: fact.typeOnlyExportNames,
   references: fact.references, ...consumedField(fact.consumed),
 })

@@ -36,6 +36,8 @@ const skipped: FlatResult = { pieces: [], skipGapAfter: true }
 const DEFAULT_MODE: CutMode = { insideTypeLiteral: false, insideNamespace: false }
 const heritageField = (heritage: boolean): { readonly heritage?: true } =>
   heritage ? { heritage: true } : {}
+const qualifierField = (qualifier: boolean): { readonly qualifier?: true } =>
+  qualifier ? { qualifier: true } : {}
 const isConstField = (isConst: boolean): { readonly isConst?: true } =>
   isConst ? { isConst: true } : {}
 const isConstVariable = (node: Node): boolean =>
@@ -105,6 +107,29 @@ const flattenDeclarationChild = (child: Node, context: CutContext, mode: CutMode
 }
 const insideTypeLiteralMode = (mode: CutMode, node: Node): boolean => mode.insideTypeLiteral || isTypeLiteralNode(node)
 const insideNamespaceMode = (mode: CutMode, node: Node): boolean => mode.insideNamespace || isModuleBlock(node)
+type QualifiedNameNode = Node & { readonly left: Node; readonly right: Node }
+const isQualifiedNameNode = (node: Node): node is QualifiedNameNode => node.kind === SyntaxKind.QualifiedName
+type PropertyAccessNode = Node & { readonly expression: Node; readonly name: Node }
+const isPropertyAccessNode = (node: Node): node is PropertyAccessNode => node.kind === SyntaxKind.PropertyAccessExpression
+const accessPartsOf = (node: Node): { readonly left: Node; readonly right: Node } | undefined =>
+  isQualifiedNameNode(node)
+    ? { left: node.left, right: node.right }
+    : isPropertyAccessNode(node)
+      ? { left: node.expression, right: node.name }
+      : undefined
+const isQualifierIdentifier = (node: Node): boolean => {
+  let current: Node = node
+  let parent: Node = node.parent
+  while (parent.kind !== SyntaxKind.SourceFile) {
+    const parts = accessPartsOf(parent)
+    if (parts === undefined) return false
+    if (parts.left === current) return true
+    if (parts.right !== current) return false
+    current = parent
+    parent = parent.parent
+  }
+  return false
+}
 const isClassExtendsReference = (node: Node): boolean => {
   let child: Node = node
   let parent: Node = node.parent
@@ -148,6 +173,7 @@ const identifierLeaf = (node: Node, text: string, context: CutContext): FlatResu
     entityId: target.entityId,
     originalName: target.originalName,
     ...heritageField(isClassExtendsReference(node)),
+    ...qualifierField(isQualifierIdentifier(node)),
     ...(shadowedNames === undefined || shadowedNames.length === 0 ? {} : { shadowedNames }),
   }
   const suffix = target.suffix

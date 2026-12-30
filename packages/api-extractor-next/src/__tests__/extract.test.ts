@@ -182,6 +182,7 @@ describe('extractOutputs on import meaning', (it) => {
       [
         '/** @public */',
         "export type T = { a: typeof import('./lib.js'); b: import('./lib.js').L }",
+        "export * as lib from './lib.js'",
         "export { L as LocalL } from './lib.js'",
         '',
       ].join('\n'),
@@ -205,6 +206,64 @@ describe('extractOutputs on import meaning', (it) => {
       _tag: 'MissingExport',
       typeName: 'L',
       declaration: 'T.b',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_LocalImportTypeNestedMemberIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "/** @public */\nexport type T = { a: import('./lib.js').ns.H }\nexport {}\n",
+      [
+        ['lib.d.ts', "export * as ns from './inner.js'\n"],
+        ['inner.d.ts', 'export interface H { h: 1 }\n'],
+      ],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'H',
+      declaration: 'T.a',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_IdentifierModuleMemberNestedIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "import * as lib from './lib.js'\nexport type T = { a: lib.ns.H }\nexport {}\n",
+      [
+        ['lib.d.ts', "export * as ns from './inner.js'\n"],
+        ['inner.d.ts', 'export interface H { h: 1 }\n'],
+      ],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'H',
+      declaration: 'T.a',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_TypeofModuleObjectIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "import * as lib from './lib.js'\nexport type T = { a: typeof lib }\nexport {}\n",
+      [['lib.d.ts', 'export declare const v: 1\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'lib',
+      declaration: 'T.a',
+      message:
+        'The public API reaches type "lib" through declaration "T.a" in entry point "index.d.ts", but the entry point does not export it. Add `export * as lib from \'./lib.js\'` to the entry point.',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_TypeofImportTypeModuleIsNotExported', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "/** @public */\nexport type T = { a: typeof import('./lib.js') }\nexport {}\n",
+      [['lib.d.ts', 'export declare const v: 1\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'lib',
+      declaration: 'T.a',
+      message:
+        'The public API reaches type "lib" through declaration "T.a" in entry point "index.d.ts", but the entry point does not export it. Add `export * as lib from \'./lib.js\'` to the entry point.',
     })
   })
 

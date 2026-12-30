@@ -26,7 +26,13 @@ export type ImportInfo = {
 }
 
 export type TextPiece = { readonly kind: 'text'; readonly text: string }
-export type RefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string; readonly heritage?: true }
+export type RefPiece = {
+  readonly kind: 'ref'
+  readonly entityId: string
+  readonly originalName: string
+  readonly heritage?: true
+  readonly qualifier?: true
+}
 export type NamespaceExportPiece = {
   readonly kind: 'namespaceExport'
   readonly entityId: string
@@ -65,6 +71,7 @@ type EntityBase = {
   readonly id: string
   readonly localName: string
   readonly importInfo?: ImportInfo
+  readonly modulePath?: string
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
@@ -111,6 +118,7 @@ export type RawRefPiece = {
   readonly entityId: string
   readonly originalName: string
   readonly heritage?: true
+  readonly qualifier?: true
   readonly shadowedNames?: ReadonlyArray<string>
 }
 export type RawNamespaceExportPiece = {
@@ -150,6 +158,7 @@ type RawEntityBase = {
   readonly id: string
   readonly localName: string
   readonly importInfo?: ImportInfo
+  readonly modulePath?: string
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames?: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
