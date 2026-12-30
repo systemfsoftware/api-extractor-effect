@@ -28,9 +28,17 @@ export const stringValueOf = (node: Node | undefined): string | undefined =>
 const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
   (node.getModifiers() ?? []).some((modifier) => modifier.kind === kind)
 const trailingWhitespaceEnd = (text: string, start: number): number => text.slice(0, start).replace(/\s+$/, '').length
+const dedentCommentBody = (body: string, indent: number): string => {
+  if (indent === 0) return body
+  const [first, ...rest] = body.split('\n')
+  const dedented = rest.map((line) => (line.slice(0, indent).trim() === '' ? line.slice(indent) : line))
+  return [first ?? '', ...dedented].join('\n')
+}
 const singleCommentOf = (text: string, open: number, end: number): string | undefined => {
   const body = text.slice(open, end)
-  return body.indexOf('/*', 2) === -1 ? body : undefined
+  if (body.indexOf('/*', 2) !== -1) return undefined
+  const lineStart = text.lastIndexOf('\n', open - 1) + 1
+  return dedentCommentBody(body, open - lineStart)
 }
 const isJSDocStyleComment = (comment: string): boolean => /^\s*\/\*\*/.test(comment)
 export type PackageDocumentationRange = { readonly pos: number; readonly end: number; readonly comment: string }
