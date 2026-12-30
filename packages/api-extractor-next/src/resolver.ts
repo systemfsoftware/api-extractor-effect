@@ -4,9 +4,11 @@ import { Compiler, type CompilerMethods, type CompilerSources } from './compiler
 import { makeDescriptorTable } from './descriptors.js'
 import type { CompilerFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
-import { identifierTargetsOf, entryExportsOf, importTypeTargetsOf, starExportPathsOf } from './resolver-entry.js'
+import {
+  entryExportsOf, externalStarTargetsOf, identifierTargetsOf, importTypeTargetsOf, starExportPathsOf,
+} from './resolver-entry.js'
 import { makeSymbolResolver } from './resolver-symbol.js'
-import type { ExtractionIndex, ResolverState } from './resolver-types.js'
+import type { ExtractionIndex, ExternalStarTarget, ResolverState } from './resolver-types.js'
 import { importSyntaxOf, type SpecifierInfo, type StarExportInfo } from './syntax-imports.js'
 
 export type { ExtractionIndex, NamespaceExportFact } from './resolver-types.js'
@@ -30,14 +32,20 @@ const collectSyntax = (files: ReadonlyArray<import('typescript/ast').SourceFile>
 const localPathsOf = (files: ReadonlyArray<import('typescript/ast').SourceFile>): ReadonlySet<string> =>
   new Set(files.map((sourceFile) => sourceFile.fileName))
 const resolverStateOf = (
-  compiler: CompilerMethods, loaded: CompilerSources, syntax: CollectedSyntax, entryPoint: string,
+  compiler: CompilerMethods,
+  loaded: CompilerSources,
+  syntax: CollectedSyntax,
+  entryPoint: string,
+  localPaths: ReadonlySet<string>,
+  externalStars: ReadonlyArray<ExternalStarTarget>,
 ): ResolverState => ({
   compiler,
   descriptors: makeDescriptorTable(),
-  localPaths: localPathsOf(loaded.files),
+  localPaths,
   boundaryByNode: syntax.boundaryByNode,
   entryPoint,
   entrySourceFile: loaded.entrySourceFile,
+  externalStars,
   resolutionMemo: new Map(),
   namespaceExports: new Map(),
   namespaceNames: new Map(),
@@ -51,10 +59,14 @@ export const buildExtractionIndex = (input: {
   Effect.gen(function* () {
     const compiler = yield* Compiler
     const syntax = collectSyntax(input.loaded.files)
-    const state = resolverStateOf(compiler, input.loaded, syntax, input.entryPoint)
+    const localPaths = localPathsOf(input.loaded.files)
+    const externalStars = yield* externalStarTargetsOf({
+      compiler, localPaths, starExports: syntax.starExports,
+    })
+    const state = resolverStateOf(compiler, input.loaded, syntax, input.entryPoint, localPaths, externalStars)
     const resolver = makeSymbolResolver(state)
-    const entryExports = yield* entryExportsOf({ state, resolveEntityId: resolver.exportEntityIdOf })
-    const externalStarPaths = yield* starExportPathsOf({ state, starExports: syntax.starExports })
+    const entryExports = yield* entryExportsOf({ state, resolveExport: resolver.exportResolutionOf })
+    const externalStarPaths = starExportPathsOf(externalStars)
     const importTypeTargets = yield* importTypeTargetsOf({ state, files: input.loaded.files })
     const identifierTargets = yield* identifierTargetsOf({
       indexes: [...input.indexes.values()],
