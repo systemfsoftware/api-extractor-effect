@@ -90,7 +90,7 @@ describe('extractReport on invalid entry modules', (it) => {
 
   it('Should_PrintExternalStarExport_When_EntryStarExportsExternalModule', function* ({ expect }) {
     const reportText = yield* reportOf("export type * from 'external-pkg'\n", externalPackageFiles)
-    yield* expect({ starLine: reportText.includes('export * from "external-pkg";') }).toEqual({ starLine: true })
+    yield* expect(reportText).toContain('export type * from "external-pkg";')
   })
 
   it('Should_FailWithUnresolvedExport_When_EntryHasExternalStarAndMissingNamespaceExport', function* ({ expect }) {
