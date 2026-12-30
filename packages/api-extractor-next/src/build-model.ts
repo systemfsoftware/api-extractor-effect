@@ -12,12 +12,17 @@ const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, 
 const tagRank = (tag: ReleaseTag): number => TAG_RANK[tag]
 const commentField = (comment: string | undefined): { readonly comment?: string } =>
   comment === undefined ? {} : { comment }
+const isConstField = (isConst: true | undefined): { readonly isConst?: true } =>
+  isConst === undefined ? {} : { isConst }
+const heritageField = (heritage: true | undefined): { readonly heritage?: true } =>
+  heritage === undefined ? {} : { heritage }
 const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
   doc === undefined ? {} : { packageDocumentation: doc }
 const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined, packageName: string): Declaration => {
   const doc = effectiveDoc({ parsed: parseDoc({ commentText: raw.comment, kind: raw.kind, packageName }), parentTag })
   return {
-    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, ...commentField(raw.comment), doc,
+    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, ...isConstField(raw.isConst),
+    ...commentField(raw.comment), doc,
     warnings: [], content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
   }
 }
@@ -36,7 +41,9 @@ const buildPieceMatch = pipe(
   Match.discriminatorsExhaustive('kind')({
     text: (raw) => raw,
     brace: (raw) => raw,
-    ref: (raw): Piece => ({ kind: 'ref', entityId: raw.entityId, originalName: raw.originalName }),
+    ref: (raw): Piece => ({
+      kind: 'ref', entityId: raw.entityId, originalName: raw.originalName, ...heritageField(raw.heritage),
+    }),
     namespaceExport: (raw): Piece => ({
       kind: 'namespaceExport',
       entityId: raw.entityId,
