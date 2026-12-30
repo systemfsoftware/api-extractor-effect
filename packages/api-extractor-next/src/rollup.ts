@@ -31,6 +31,12 @@ export const rollupContextOf = (input: {
   omitTrimmingComments: input.omitTrimmingComments,
 })
 
+const writeComment = (writer: Writer, comment: string): void => {
+  writer.setTrimLeadingSpaces(false)
+  writer.write(comment)
+  writer.writeLine()
+  writer.setTrimLeadingSpaces(true)
+}
 const isInlineExport = (entity: Entity): boolean =>
   entity.shouldInlineExport ||
   (entity.kind === 'namespace' &&
@@ -47,9 +53,10 @@ export const importLineOfRollup = (input: {
   const typeOnly = info.isTypeOnlyEverywhere
   const namedClause = (imported: string): string => {
     const clause = imported === name ? imported : `${imported} as ${name}`
-    return typeOnly
-      ? `import { type ${clause} } from '${info.modulePath}';`
-      : `import { ${clause} } from '${info.modulePath}';`
+    if (!typeOnly) return `import { ${clause} } from '${info.modulePath}';`
+    return info.typeOnlyStyle === 'phase'
+      ? `import type { ${clause} } from '${info.modulePath}';`
+      : `import { type ${clause} } from '${info.modulePath}';`
   }
   if (info.importKind === 'default') {
     if (typeOnly) {
@@ -181,10 +188,7 @@ const renderChild = (
     }
     return
   }
-  if (child.comment !== undefined) {
-    writer.write(child.comment)
-    writer.writeLine()
-  }
+  if (child.comment !== undefined) writeComment(writer, child.comment)
   if (parent === 'namespace') writer.write('export ')
   renderPieces(writer, child.content, context, child.kind, trimChildren)
   writer.write(piece.separator)
@@ -238,10 +242,7 @@ const renderDeclaration = (
   trimChildren: boolean,
 ): void => {
   writer.ensureSkippedLine()
-  if (includeComment && declaration.comment !== undefined) {
-    writer.write(declaration.comment)
-    writer.writeLine()
-  }
+  if (includeComment && declaration.comment !== undefined) writeComment(writer, declaration.comment)
   writer.write(inlineExport ? 'export declare ' : 'declare ')
   renderPieces(writer, declaration.content, context, 'root', trimChildren)
   writer.ensureNewLine()
