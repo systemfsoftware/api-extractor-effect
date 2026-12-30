@@ -3,7 +3,9 @@ import { Context, Effect, Layer, Path, type Scope } from 'effect'
 import {
   API, SymbolFlags, type Checker, type DocumentIdentifier, type NodeHandle, type Program, type Project, type Symbol,
 } from 'typescript/async'
-import { isStringLiteralLikeNode, type Node, type SourceFile, type StringLiteralLikeNode } from 'typescript/ast'
+import {
+  isStringLiteralLikeNode, type FileReference, type Node, type SourceFile, type StringLiteralLikeNode,
+} from 'typescript/ast'
 import { EntryPointNotFound, ExtractFailure, PackageExportsMismatch, type CompilerFailure } from './errors.schema.js'
 import type { CompilerRequest, PackageEntryPoint } from './request.schema.js'
 
@@ -18,6 +20,9 @@ export type CompilerMethods = {
   readonly exportsOf: (moduleSymbol: Symbol) => Effect.Effect<ReadonlyArray<Symbol>, ExtractFailure>
   readonly immediateAlias: (symbol: Symbol) => Effect.Effect<Symbol | undefined, ExtractFailure>
   readonly resolvedModulePath: (specifier: Node, sourceFile: SourceFile) => Effect.Effect<string | undefined, ExtractFailure>
+  readonly resolvedTypeReferencePath: (
+    directive: FileReference, sourceFile: SourceFile,
+  ) => Effect.Effect<string | undefined, ExtractFailure>
   readonly resolveDeclaration: (handle: NodeHandle) => Effect.Effect<Node | undefined, ExtractFailure>
   readonly sourceFiles: Effect.Effect<CompilerSources, ExtractFailure>
   readonly namesInScope: Effect.Effect<ReadonlyArray<string>, ExtractFailure>
@@ -194,6 +199,11 @@ const makeCompilerMethods = (opened: OpenedProgram): Effect.Effect<CompilerMetho
       exportsOf,
       immediateAlias,
       resolvedModulePath: (specifier, sourceFile) => resolvedModulePathOf(opened, modulePathMemo, specifier, sourceFile),
+      resolvedTypeReferencePath: (directive, sourceFile) =>
+        attempt('resolve type reference directive', () =>
+          opened.program.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(directive, sourceFile.fileName)).pipe(
+          Effect.map((resolved) => resolved?.resolvedFileName),
+        ),
       resolveDeclaration: (handle) => attempt('resolve declaration', () => handle.resolve(opened.project)),
       sourceFiles: sourceFilesOf(opened),
       namesInScope: namesInScopeOf(opened),

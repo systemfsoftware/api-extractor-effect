@@ -102,11 +102,32 @@ export type Entity = LocalEntity | ImportEntity | NamespaceEntity
 
 export type StarExportPath = { readonly path: string; readonly typeOnly: boolean }
 
+export type AugmentationKind = 'global' | 'module'
+
+export type Augmentation = {
+  readonly id: string
+  readonly kind: AugmentationKind
+  readonly moduleName?: string
+  readonly owners: ReadonlyArray<string>
+  readonly sortKey: string
+  readonly declaration: Declaration
+}
+
+export type RawAugmentation = {
+  readonly id: string
+  readonly kind: AugmentationKind
+  readonly moduleName?: string
+  readonly owners: ReadonlyArray<string>
+  readonly sortKey: string
+  readonly declaration: RawDeclaration
+}
+
 export type ApiModel = {
   readonly packageName: string
   readonly entryPoint: string
   readonly entries: ReadonlyArray<EntryPointFacts>
   readonly entities: ReadonlyArray<Entity>
+  readonly augmentations: ReadonlyArray<Augmentation>
   readonly starExportedExternalModulePaths: ReadonlyArray<StarExportPath>
   readonly typeReferenceDirectives: ReadonlyArray<string>
   readonly libReferenceDirectives: ReadonlyArray<string>
@@ -210,4 +231,5 @@ export type ExtractionFacts = {
   readonly hasPackageDocumentation: boolean
   readonly packageDocumentation?: string
   readonly globalNames: ReadonlyArray<string>
+  readonly augmentations?: ReadonlyArray<RawAugmentation>
 }
