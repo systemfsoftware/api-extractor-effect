@@ -26,7 +26,7 @@ export type ImportInfo = {
 }
 
 export type TextPiece = { readonly kind: 'text'; readonly text: string }
-export type RefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string }
+export type RefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string; readonly heritage?: true }
 export type NamespaceExportPiece = {
   readonly kind: 'namespaceExport'
   readonly entityId: string
@@ -54,6 +54,7 @@ export type Declaration = {
   readonly kind: DeclarationKind
   readonly localName: string
   readonly private: boolean
+  readonly isConst?: true
   readonly comment?: string
   readonly doc: DocInfo
   readonly warnings: ReadonlyArray<string>
@@ -109,6 +110,7 @@ export type RawRefPiece = {
   readonly kind: 'ref'
   readonly entityId: string
   readonly originalName: string
+  readonly heritage?: true
   readonly shadowedNames?: ReadonlyArray<string>
 }
 export type RawNamespaceExportPiece = {
@@ -139,6 +141,7 @@ export type RawDeclaration = {
   readonly kind: DeclarationKind
   readonly localName: string
   readonly private: boolean
+  readonly isConst?: true
   readonly comment?: string
   readonly content: ReadonlyArray<RawPiece>
 }
