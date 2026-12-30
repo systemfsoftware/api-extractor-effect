@@ -1,5 +1,15 @@
 # @systemfsoftware/api-extractor
 
+## 0.2.4
+
+### Patch Changes
+
+- Move the package's test suites out of the library into private test packages; the published package's exports and runtime behaviour are unchanged.
+
+- Upgrade `oxc-parser` and `oxc-transform` to 0.164.
+
+- Align `api-extractor init` and configuration decoding with `@microsoft/api-extractor` 7.61.2. The 7.61 `trimUnusedImports` setting is accepted when omitted or false; setting it to true is refused because this version does not support it.
+
 ## 0.2.3
 
 ### Patch Changes
