@@ -1,0 +1,958 @@
+{
+  "schema": "bend-freeze/v2",
+  "status": "baking",
+  "first_registered_at": "2026-12-30T12:12:19.732Z",
+  "laws_sha256": "795d553de3fb0ebb7dadfb6cdc6fdde0dac621745bce586a80d2f370c5c86fc5",
+  "bake": {
+    "min_soak_hours": 168,
+    "min_clean_runs": 5,
+    "min_workload_runs": 10,
+    "started_at": "2026-12-30T12:53:15.390Z",
+    "started_commit": "1f27bc41f71e481c235171834c7e5b07bbdb2b4b"
+  },
+  "freeze": null,
+  "declarations": [
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "TrimNode",
+      "text": "type TrimNode is Data: TrimNode{level: Nat, mentions: +List<Nat>, kept_below_mentions: +List<Nat>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "TrimRequest",
+      "text": "type TrimRequest is Data: TrimRequest{nodes: +List<TrimNode>, threshold: Nat}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "ReachRequest",
+      "text": "type ReachRequest is Data: ReachRequest{seeds: +List<Nat>, mentions: +List<+List<Nat>>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_one_if",
+      "text": "def add_one_if(cond: Bool, +n: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "valid_target_step",
+      "text": "def valid_target_step(+keep: Bool, +target: Nat, +tail: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "valid_targets",
+      "text": "def valid_targets(+targets: +List<Nat>, +limit: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "mention_table_length",
+      "text": "def mention_table_length(+table: +List<+List<Nat>>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_list_length",
+      "text": "def node_list_length(+nodes: +List<TrimNode>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "index_count",
+      "text": "def index_count(+indices: +List<Nat>, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "contains_index",
+      "text": "def contains_index(+indices: +List<Nat>, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "all_indices_below",
+      "text": "def all_indices_below(+indices: +List<Nat>, +limit: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "indices_ordered_from",
+      "text": "def indices_ordered_from(+rest: +List<Nat>, +previous: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "indices_ordered",
+      "text": "def indices_ordered(+indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "indices_contained",
+      "text": "def indices_contained(+part: +List<Nat>, +whole: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "all_mentions_contained",
+      "text": "def all_mentions_contained(+mentions: +List<Nat>, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "bool_list_at",
+      "text": "def bool_list_at(+flags: +List<Bool>, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "bool_list_set_true",
+      "text": "def bool_list_set_true(+flags: +List<Bool>, +index: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "mention_table_at",
+      "text": "def mention_table_at(+table: +List<+List<Nat>>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "ClosureState",
+      "text": "type ClosureState is Data: ClosureState{flags: +List<Bool>, queue: +List<Nat>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "kept_indices_from_flags",
+      "text": "def kept_indices_from_flags(+flags: +List<Bool>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "queue_from_flags",
+      "text": "def queue_from_flags(+flags: +List<Bool>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_target_step",
+      "text": "def add_target_step(+eligible: Bool, +target: Nat, +state: ClosureState) -> ClosureState:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_targets",
+      "text": "def add_targets(+targets: +List<Nat>, +n: Nat, +state: ClosureState) -> ClosureState:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "all_true_flags",
+      "text": "def all_true_flags(+remaining: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "process_queue",
+      "text": "def process_queue( fuel: Nat, +n: Nat, +table: +List<+List<Nat>>, +state: ClosureState, ) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "seed_flags",
+      "text": "def seed_flags(+remaining: Nat, +seeds: +List<Nat>, +index: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_node_count",
+      "text": "def reach_node_count(+request: ReachRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_seed_at",
+      "text": "def reach_seed_at(+request: ReachRequest, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_mentions_at",
+      "text": "def reach_mentions_at(+request: ReachRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_seeds_included_loop",
+      "text": "def reach_seeds_included_loop( +request: ReachRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_seeds_included",
+      "text": "def reach_seeds_included(+request: ReachRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_mentions_closed_loop",
+      "text": "def reach_mentions_closed_loop( +request: ReachRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_mentions_closed",
+      "text": "def reach_mentions_closed(+request: ReachRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reachable_indices",
+      "text": "def reachable_indices(+request: ReachRequest) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_level_at",
+      "text": "def node_level_at(+nodes: +List<TrimNode>, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_above_mentions_at",
+      "text": "def node_above_mentions_at(+nodes: +List<TrimNode>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_below_mentions_at",
+      "text": "def node_below_mentions_at(+nodes: +List<TrimNode>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "choose_mentions",
+      "text": "def choose_mentions(+above: Bool, +mentions: +List<Nat>, +kept: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seed_step",
+      "text": "def trim_seed_step( +nodes: +List<TrimNode>, +index: Nat, +threshold: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_step",
+      "text": "def trim_mentions_step( +nodes: +List<TrimNode>, +index: Nat, +threshold: Nat, ) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_node_count",
+      "text": "def trim_node_count(+request: TrimRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_level_at",
+      "text": "def trim_level_at(+request: TrimRequest, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_is_seed",
+      "text": "def trim_is_seed(+request: TrimRequest, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_above_mentions_at",
+      "text": "def trim_above_mentions_at(+request: TrimRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_below_mentions_at",
+      "text": "def trim_below_mentions_at(+request: TrimRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_at",
+      "text": "def trim_mentions_at(+request: TrimRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seed_flags",
+      "text": "def trim_seed_flags(+nodes: +List<TrimNode>, +threshold: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_effective_table",
+      "text": "def trim_effective_table( +nodes: +List<TrimNode>, +threshold: Nat, ) -> +List<+List<Nat>>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seeds_included_loop",
+      "text": "def trim_seeds_included_loop( +request: TrimRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seeds_included",
+      "text": "def trim_seeds_included(+request: TrimRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_closed_loop",
+      "text": "def trim_mentions_closed_loop( +request: TrimRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_closed",
+      "text": "def trim_mentions_closed(+request: TrimRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trimmed_indices",
+      "text": "def trimmed_indices(+request: TrimRequest) -> +List<Nat>:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "with_bool",
+      "text": "def with_bool( P: Type, b: Bool, f: ({b == True{} : Bool}) -> P, g: ({b == False{} : Bool}) -> P, ) -> P:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "FalseType",
+      "text": "def FalseType(b: Bool) -> Type:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "no_false_true",
+      "text": "def no_false_true(e: {False{} == True{} : Bool}) -> Empty:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "no_true_false",
+      "text": "def no_true_false(e: {True{} == False{} : Bool}) -> Empty:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_and_true_intro",
+      "text": "def bool_and_true_intro( a: Bool, b: Bool, ha: {a == True{} : Bool}, hb: {b == True{} : Bool}, ) -> {Bool.and(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_or_true_left",
+      "text": "def bool_or_true_left( a: Bool, b: Bool, ha: {a == True{} : Bool}, ) -> {Bool.or(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_or_true_right",
+      "text": "def bool_or_true_right( a: Bool, b: Bool, ha: {a == False{} : Bool}, hb: {b == True{} : Bool}, ) -> {Bool.or(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_is_eq_comm",
+      "text": "def nat_is_eq_comm(+a: Nat, +b: Nat) -> {Nat.is_eq(a, b) == Nat.is_eq(b, a) : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_or_false_both",
+      "text": "def bool_or_false_both( a: Bool, b: Bool, ha: {a == False{} : Bool}, hb: {b == False{} : Bool}, ) -> {Bool.or(a, b) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_or_true_elim_left_false",
+      "text": "def bool_or_true_elim_left_false( a: Bool, b: Bool, ha: {a == False{} : Bool}, h: {Bool.or(a, b) == True{} : Bool}, ) -> {b == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_not_true_false",
+      "text": "def bool_not_true_false( b: Bool, h: {b == True{} : Bool}, ) -> {Bool.not(b) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_not_false_true",
+      "text": "def bool_not_false_true( b: Bool, h: {b == False{} : Bool}, ) -> {Bool.not(b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_or_true_right_any",
+      "text": "def bool_or_true_right_any( a: Bool, b: Bool, hb: {b == True{} : Bool}, ) -> {Bool.or(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_or_true_elim_left_false2",
+      "text": "def bool_or_true_elim_left_false2( a: Bool, b: Bool, ha: {a == False{} : Bool}, h: {Bool.or(a, b) == True{} : Bool}, ) -> {b == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_imp_or",
+      "text": "def bool_imp_or( p: Bool, q: Bool, imp: {p == True{} : Bool} -> {q == True{} : Bool}, ) -> {Bool.or(Bool.not(p), q) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_implies_true",
+      "text": "def bool_implies_true( p: Bool, q: Bool, hq: {q == True{} : Bool}, ) -> {Bool.or(Bool.not(p), q) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_is_eq_refl",
+      "text": "def nat_is_eq_refl(+n: Nat) -> {Nat.is_eq(n, n) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_is_eq_false_of_lt",
+      "text": "def nat_is_eq_false_of_lt( +a: Nat, +b: Nat, h: {Nat.is_lt(a, b) == True{} : Bool}, ) -> {Nat.is_eq(a, b) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_add_zero",
+      "text": "def nat_add_zero(+n: Nat) -> {Nat.add(n, 0n) == n : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_add_succ_shift",
+      "text": "def nat_add_succ_shift( +p: Nat, +start: Nat, ) -> {Nat.add(Nat.add(1n, p), start) == Nat.add(p, Nat.add(1n, start)) : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_add_succ_right",
+      "text": "def nat_add_succ_right( +a: Nat, +b: Nat, ) -> {Nat.add(a, Nat.add(1n, b)) == Nat.add(1n, Nat.add(a, b)) : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_lt_succ",
+      "text": "def nat_lt_succ(+n: Nat) -> {Nat.is_lt(n, Nat.add(1n, n)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_lt_succ_right",
+      "text": "def nat_lt_succ_right( +a: Nat, +b: Nat, h: {Nat.is_lt(a, b) == True{} : Bool}, ) -> {Nat.is_lt(a, Nat.add(1n, b)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_lt_succ_add",
+      "text": "def nat_lt_succ_add( +a: Nat, +b: Nat, ) -> {Nat.is_lt(a, Nat.add(1n, Nat.add(b, a))) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "kept_ordered_from",
+      "text": "def kept_ordered_from( +flags: +List<Bool>, +previous: Nat, +start: Nat, h: {Nat.is_lt(previous, start) == True{} : Bool}, ) -> {Core.indices_ordered_from(Core.kept_indices_from_flags(flags, start), previous) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "kept_contains_of_flag",
+      "text": "def kept_contains_of_flag( +flags: +List<Bool>, +start: Nat, +offset: Nat, h: {Core.bool_list_at(flags, offset) == True{} : Bool}, ) -> {Core.contains_index(Core.kept_indices_from_flags(flags, start), Nat.add(offset, start)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_not_lt_zero",
+      "text": "def nat_not_lt_zero(+n: Nat) -> {Nat.is_lt(n, 0n) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_lt_zero_absurd",
+      "text": "def nat_lt_zero_absurd( +n: Nat, h: {Nat.is_lt(n, 0n) == True{} : Bool}, ) -> Empty:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "seed_flags_at",
+      "text": "def seed_flags_at( +remaining: Nat, +seeds: +List<Nat>, +start: Nat, +offset: Nat, +hbound: {Nat.is_lt(offset, remaining) == True{} : Bool}, ) -> {Core.bool_list_at(Core.seed_flags(remaining, seeds, start), offset) == Core.contains_index(seeds, Nat.add(offset, start)) : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "seed_flags_contains",
+      "text": "def seed_flags_contains( +remaining: Nat, +seeds: +List<Nat>, +offset: Nat, +hbound: {Nat.is_lt(offset, remaining) == True{} : Bool}, +hcontains: {Core.contains_index(seeds, offset) == True{} : Bool}, ) -> {Core.bool_list_at(Core.seed_flags(remaining, seeds, 0n), offset) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "absurd_false_true",
+      "text": "def absurd_false_true( -A: Type, +x: Bool, +hf: {x == False{} : Bool}, +ht: {x == True{} : Bool}, ) -> A:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "kept_contains_false_below_start",
+      "text": "def kept_contains_false_below_start( +flags: +List<Bool>, +start: Nat, +index: Nat, +hlt: {Nat.is_lt(index, start) == True{} : Bool}, ) -> {Core.contains_index(Core.kept_indices_from_flags(flags, start), index) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "contains_shift_true",
+      "text": "def contains_shift_true( +tail: +List<Nat>, +p: Nat, +start: Nat, h: {Core.contains_index(tail, Nat.add(Nat.add(1n, p), start)) == True{} : Bool}, ) -> {Core.contains_index(tail, Nat.add(p, Nat.add(1n, start))) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "kept_contains_flag_of_contains",
+      "text": "def kept_contains_flag_of_contains( +flags: +List<Bool>, +start: Nat, +offset: Nat, h: {Core.contains_index(Core.kept_indices_from_flags(flags, start), Nat.add(offset, start)) == True{} : Bool}, ) -> {Core.bool_list_at(flags, offset) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "closure_state_flags",
+      "text": "def closure_state_flags(+state: Core.ClosureState) -> +List<Bool>:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_list_set_true_keeps_true",
+      "text": "def bool_list_set_true_keeps_true( +flags: +List<Bool>, +setIndex: Nat, +watchIndex: Nat, h: {Core.bool_list_at(flags, watchIndex) == True{} : Bool}, ) -> {Core.bool_list_at(Core.bool_list_set_true(flags, setIndex), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_target_step_preserves",
+      "text": "def add_target_step_preserves( +eligible: Bool, +target: Nat, +state: Core.ClosureState, +watchIndex: Nat, h: {Core.bool_list_at(closure_state_flags(state), watchIndex) == True{} : Bool}, ) -> {Core.bool_list_at(closure_state_flags(Core.add_target_step(eligible, target, state)), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_targets_preserves",
+      "text": "def add_targets_preserves( +targets: +List<Nat>, +n: Nat, +state: Core.ClosureState, +watchIndex: Nat, h: {Core.bool_list_at(closure_state_flags(state), watchIndex) == True{} : Bool}, ) -> {Core.bool_list_at(closure_state_flags(Core.add_targets(targets, n, state)), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "all_true_flags_at_bound",
+      "text": "def all_true_flags_at_bound( +remaining: Nat, +offset: Nat, +hbound: {Nat.is_lt(offset, remaining) == True{} : Bool}, ) -> {Core.bool_list_at(Core.all_true_flags(remaining), offset) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "process_queue_preserves",
+      "text": "def process_queue_preserves( +fuel: Nat, +n: Nat, +table: +List<+List<Nat>>, +state: Core.ClosureState, +watchIndex: Nat, +hbound: {Nat.is_lt(watchIndex, n) == True{} : Bool}, h: {Core.bool_list_at(closure_state_flags(state), watchIndex) == True{} : Bool}, ) -> {Core.bool_list_at(Core.process_queue(fuel, n, table, state), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_and_true_elim_left",
+      "text": "def bool_and_true_elim_left( a: Bool, b: Bool, +h: {Bool.and(a, b) == True{} : Bool}, ) -> {a == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_and_true_elim_right",
+      "text": "def bool_and_true_elim_right( a: Bool, b: Bool, +h: {Bool.and(a, b) == True{} : Bool}, ) -> {b == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "mentions_true_in_flags",
+      "text": "def mentions_true_in_flags(+targets: +List<Nat>, +flags: +List<Bool>) -> Bool:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "all_mentions_contained_of_flags_true",
+      "text": "def all_mentions_contained_of_flags_true( +targets: +List<Nat>, +flags: +List<Bool>, +h: {mentions_true_in_flags(targets, flags) == True{} : Bool}, ) -> {Core.all_mentions_contained(targets, Core.kept_indices_from_flags(flags, 0n)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "closure_state_queue",
+      "text": "def closure_state_queue(+state: Core.ClosureState) -> +List<Nat>:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "kept_contains_of_flag_zero",
+      "text": "def kept_contains_of_flag_zero( +flags: +List<Bool>, +offset: Nat, h: {Core.bool_list_at(flags, offset) == True{} : Bool}, ) -> {Core.contains_index(Core.kept_indices_from_flags(flags, 0n), offset) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "contains_index_cons_right",
+      "text": "def contains_index_cons_right( +head: Nat, +tail: +List<Nat>, +index: Nat, h: {Core.contains_index(tail, index) == True{} : Bool}, ) -> {Core.contains_index(head <> tail, index) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_list_set_true_changed_index",
+      "text": "def bool_list_set_true_changed_index( +flags: +List<Bool>, +setIndex: Nat, +watchIndex: Nat, +hOldFalse: {Core.bool_list_at(flags, watchIndex) == False{} : Bool}, +hNewTrue: {Core.bool_list_at(Core.bool_list_set_true(flags, setIndex), watchIndex) == True{} : Bool}, ) -> {Nat.is_eq(watchIndex, setIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_target_step_queue_contains",
+      "text": "def add_target_step_queue_contains( +eligible: Bool, +target: Nat, +state: Core.ClosureState, +watchIndex: Nat, h: {Core.contains_index(closure_state_queue(state), watchIndex) == True{} : Bool}, ) -> {Core.contains_index(closure_state_queue(Core.add_target_step(eligible, target, state)), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_targets_queue_contains",
+      "text": "def add_targets_queue_contains( +targets: +List<Nat>, +n: Nat, +state: Core.ClosureState, +watchIndex: Nat, h: {Core.contains_index(closure_state_queue(state), watchIndex) == True{} : Bool}, ) -> {Core.contains_index(closure_state_queue(Core.add_targets(targets, n, state)), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_target_step_added_queue",
+      "text": "def add_target_step_added_queue( +eligible: Bool, +target: Nat, +state: Core.ClosureState, +watchIndex: Nat, +hOldFalse: {Core.bool_list_at(closure_state_flags(state), watchIndex) == False{} : Bool}, +hNewTrue: {Core.bool_list_at(closure_state_flags(Core.add_target_step(eligible, target, state)), watchIndex) == True{} : Bool}, ) -> {Core.contains_index(closure_state_queue(Core.add_target_step(eligible, target, state)), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_targets_sets_only_queued",
+      "text": "def add_targets_sets_only_queued( +targets: +List<Nat>, +n: Nat, +state: Core.ClosureState, +watchIndex: Nat, +hNew: {Core.bool_list_at(closure_state_flags(Core.add_targets(targets, n, state)), watchIndex) == True{} : Bool}, ) -> {Bool.or(Core.bool_list_at(closure_state_flags(state), watchIndex), Core.contains_index(closure_state_queue(Core.add_targets(targets, n, state)), watchIndex)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_list_length",
+      "text": "def bool_list_length(+flags: +List<Bool>) -> Nat:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_list_set_true_length",
+      "text": "def bool_list_set_true_length( +flags: +List<Bool>, +index: Nat, ) -> {bool_list_length(Core.bool_list_set_true(flags, index)) == bool_list_length(flags) : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_list_set_true_inrange",
+      "text": "def bool_list_set_true_inrange( +flags: +List<Bool>, +index: Nat, +hbound: {Nat.is_lt(index, bool_list_length(flags)) == True{} : Bool}, ) -> {Core.bool_list_at(Core.bool_list_set_true(flags, index), index) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_target_step_length",
+      "text": "def add_target_step_length( +eligible: Bool, +target: Nat, +state: Core.ClosureState, ) -> {bool_list_length(closure_state_flags(Core.add_target_step(eligible, target, state))) == bool_list_length(closure_state_flags(state)) : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_targets_length",
+      "text": "def add_targets_length( +targets: +List<Nat>, +n: Nat, +state: Core.ClosureState, ) -> {bool_list_length(closure_state_flags(Core.add_targets(targets, n, state))) == bool_list_length(closure_state_flags(state)) : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_is_eq_sound",
+      "text": "def nat_is_eq_sound( +a: Nat, +b: Nat, +h: {Nat.is_eq(a, b) == True{} : Bool}, ) -> {a == b : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_is_eq_of_eq",
+      "text": "def nat_is_eq_of_eq( +a: Nat, +b: Nat, +h: {a == b : Nat}, ) -> {Nat.is_eq(a, b) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_and_false_right_given_left",
+      "text": "def bool_and_false_right_given_left( +a: Bool, +b: Bool, +hA: {a == True{} : Bool}, +hAndFalse: {Bool.and(a, b) == False{} : Bool}, ) -> {b == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "bool_true_of_not_false",
+      "text": "def bool_true_of_not_false( +b: Bool, +h: {Bool.not(b) == False{} : Bool}, ) -> {b == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_target_step_target_true_when_lt",
+      "text": "def add_target_step_target_true_when_lt( +eligible: Bool, +target: Nat, +n: Nat, +state: Core.ClosureState, +hEligible: {eligible == Bool.and(Nat.is_lt(target, n), Bool.not(Core.bool_list_at(closure_state_flags(state), target))) : Bool}, +hLt: {Nat.is_lt(target, n) == True{} : Bool}, +hlen: {bool_list_length(closure_state_flags(state)) == n : Nat}, ) -> {Core.bool_list_at(closure_state_flags(Core.add_target_step(eligible, target, state)), target) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "mentions_true_after_add_targets",
+      "text": "def mentions_true_after_add_targets( +targets: +List<Nat>, +row: +List<Nat>, +n: Nat, +state: Core.ClosureState, +h: {mentions_true_in_flags(targets, closure_state_flags(state)) == True{} : Bool}, ) -> {mentions_true_in_flags(targets, closure_state_flags(Core.add_targets(row, n, state))) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "add_targets_valid_targets_true",
+      "text": "def add_targets_valid_targets_true( +targets: +List<Nat>, +n: Nat, +state: Core.ClosureState, +hlen: {bool_list_length(closure_state_flags(state)) == n : Nat}, ) -> {mentions_true_in_flags(Core.valid_targets(targets, n), closure_state_flags(Core.add_targets(targets, n, state))) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "state_invariant",
+      "text": "def state_invariant( +table: +List<+List<Nat>>, +n: Nat, +state: Core.ClosureState, +watchIndex: Nat, ) -> Bool:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "initial_state_invariant",
+      "text": "def initial_state_invariant( +table: +List<+List<Nat>>, +n: Nat, +flags: +List<Bool>, +watchIndex: Nat, ) -> {state_invariant(table, n, Core.ClosureState{flags, Core.queue_from_flags(flags, 0n)}, watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "state_invariant_after_add_targets",
+      "text": "def state_invariant_after_add_targets( +table: +List<+List<Nat>>, +n: Nat, +row: +List<Nat>, +state: Core.ClosureState, +watchIndex: Nat, +hInv: {state_invariant(table, n, state, watchIndex) == True{} : Bool}, ) -> {state_invariant(table, n, Core.add_targets(row, n, state), watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "all_true_flags_not_at_bound",
+      "text": "def all_true_flags_not_at_bound( +remaining: Nat, +offset: Nat, +hbound: {Nat.is_lt(offset, remaining) == False{} : Bool}, ) -> {Core.bool_list_at(Core.all_true_flags(remaining), offset) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "valid_targets_mentions_all_true",
+      "text": "def valid_targets_mentions_all_true( +targets: +List<Nat>, +n: Nat, ) -> {mentions_true_in_flags(Core.valid_targets(targets, n), Core.all_true_flags(n)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "all_true_flags_closed_at",
+      "text": "def all_true_flags_closed_at( +table: +List<+List<Nat>>, +n: Nat, +watchIndex: Nat, ) -> {Bool.or( Bool.not(Core.bool_list_at(Core.all_true_flags(n), watchIndex)), mentions_true_in_flags( Core.valid_targets(Core.mention_table_at(table, watchIndex), n), Core.all_true_flags(n), ), ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "state_invariant_pop_other",
+      "text": "def state_invariant_pop_other( +table: +List<+List<Nat>>, +n: Nat, +flags: +List<Bool>, +index: Nat, +rest: +List<Nat>, +watchIndex: Nat, +hNeq: {Nat.is_eq(index, watchIndex) == False{} : Bool}, +hInv: {state_invariant(table, n, Core.ClosureState{flags, index <> rest}, watchIndex) == True{} : Bool}, ) -> {state_invariant(table, n, Core.ClosureState{flags, rest}, watchIndex) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "state_invariant_added_targets_at_popped",
+      "text": "def state_invariant_added_targets_at_popped( +table: +List<+List<Nat>>, +n: Nat, +flags: +List<Bool>, +rest: +List<Nat>, +index: Nat, +hlen: {bool_list_length(flags) == n : Nat}, ) -> {state_invariant( table, n, Core.add_targets( Core.mention_table_at(table, index), n, Core.ClosureState{flags, rest}, ), index, ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "seed_flags_length",
+      "text": "def seed_flags_length( +remaining: Nat, +seeds: +List<Nat>, +index: Nat, ) -> {bool_list_length(Core.seed_flags(remaining, seeds, index)) == remaining : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_seed_flags_length",
+      "text": "def trim_seed_flags_length( +nodes: +List<Core.TrimNode>, +threshold: Nat, ) -> {bool_list_length(Core.trim_seed_flags(nodes, threshold)) == Core.node_list_length(nodes) : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "reach_seeds_included_loop_go",
+      "text": "def reach_seeds_included_loop_go( +seeds: +List<Nat>, +mentions: +List<+List<Nat>>, +remaining: Nat, +index: Nat, +hspan: {Nat.add(remaining, index) == Core.mention_table_length(mentions) : Nat}, ) -> {Core.reach_seeds_included_loop( Core.ReachRequest{seeds, mentions}, Core.reachable_indices(Core.ReachRequest{seeds, mentions}), remaining, index, ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "reach_seeds_included_proof",
+      "text": "def reach_seeds_included_proof( req: Core.ReachRequest, ) -> {Core.reach_seeds_included(req, Core.reachable_indices(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "process_queue_closed_at",
+      "text": "def process_queue_closed_at( +fuel: Nat, +n: Nat, +table: +List<+List<Nat>>, +state: Core.ClosureState, +watchIndex: Nat, +hlen: {bool_list_length(closure_state_flags(state)) == n : Nat}, +hInv: {state_invariant(table, n, state, watchIndex) == True{} : Bool}, ) -> {Bool.or( Bool.not(Core.bool_list_at(Core.process_queue(fuel, n, table, state), watchIndex)), mentions_true_in_flags( Core.valid_targets(Core.mention_table_at(table, watchIndex), n), Core.process_queue(fuel, n, table, state), ), ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "kept_ordered",
+      "text": "def kept_ordered( +flags: +List<Bool>, +start: Nat, ) -> {Core.indices_ordered(Core.kept_indices_from_flags(flags, start)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "reach_mentions_clause_from_flags",
+      "text": "def reach_mentions_clause_from_flags( +request: Core.ReachRequest, +flags: +List<Bool>, +watchIndex: Nat, +hFlagClosed: {Bool.or( Bool.not(Core.bool_list_at(flags, watchIndex)), mentions_true_in_flags(Core.reach_mentions_at(request, watchIndex), flags), ) == True{} : Bool}, ) -> {Bool.or( Bool.not(Core.contains_index(Core.kept_indices_from_flags(flags, 0n), watchIndex)), Core.all_mentions_contained( Core.reach_mentions_at(request, watchIndex), Core.kept_indices_from_flags(flags, 0n), ), ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "reach_mentions_closed_loop_go",
+      "text": "def reach_mentions_closed_loop_go( +seeds: +List<Nat>, +mentions: +List<+List<Nat>>, +remaining: Nat, +index: Nat, +hspan: {Nat.add(remaining, index) == Core.mention_table_length(mentions) : Nat}, ) -> {Core.reach_mentions_closed_loop( Core.ReachRequest{seeds, mentions}, Core.reachable_indices(Core.ReachRequest{seeds, mentions}), remaining, index, ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "reach_mentions_closed_proof",
+      "text": "def reach_mentions_closed_proof( req: Core.ReachRequest, ) -> {Core.reach_mentions_closed(req, Core.reachable_indices(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "all_true_flags_length",
+      "text": "def all_true_flags_length(+n: Nat) -> {bool_list_length(Core.all_true_flags(n)) == n : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "process_queue_length",
+      "text": "def process_queue_length( +fuel: Nat, +n: Nat, +table: +List<+List<Nat>>, +state: Core.ClosureState, +hlen: {bool_list_length(closure_state_flags(state)) == n : Nat}, ) -> {bool_list_length(Core.process_queue(fuel, n, table, state)) == n : Nat}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "kept_below_length",
+      "text": "def kept_below_length( +flags: +List<Bool>, +start: Nat, ) -> {Core.all_indices_below( Core.kept_indices_from_flags(flags, start), Nat.add(bool_list_length(flags), start), ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "reach_indices_ordered_proof",
+      "text": "def reach_indices_ordered_proof( req: Core.ReachRequest, ) -> {Core.indices_ordered(Core.reachable_indices(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "reach_indices_in_bounds_proof",
+      "text": "def reach_indices_in_bounds_proof( req: Core.ReachRequest, ) -> {Core.all_indices_below(Core.reachable_indices(req), Core.reach_node_count(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_effective_table_at",
+      "text": "def trim_effective_table_at( +nodes: +List<Core.TrimNode>, +index: Nat, +threshold: Nat, ) -> {Core.mention_table_at(Core.trim_effective_table(nodes, threshold), index) == Core.trim_mentions_step(nodes, index, threshold) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_mentions_at_eq_table",
+      "text": "def trim_mentions_at_eq_table( +nodes: +List<Core.TrimNode>, +index: Nat, +threshold: Nat, ) -> {Core.trim_mentions_at(Core.TrimRequest{nodes, threshold}, index) == Core.valid_targets( Core.mention_table_at(Core.trim_effective_table(nodes, threshold), index), Core.node_list_length(nodes), ) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_seed_flags_at",
+      "text": "def trim_seed_flags_at( +nodes: +List<Core.TrimNode>, +index: Nat, +threshold: Nat, +hbound: {Nat.is_lt(index, Core.node_list_length(nodes)) == True{} : Bool}, ) -> {Core.bool_list_at(Core.trim_seed_flags(nodes, threshold), index) == Core.trim_seed_step(nodes, index, threshold) : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_seeds_included_loop_go",
+      "text": "def trim_seeds_included_loop_go( +nodes: +List<Core.TrimNode>, +threshold: Nat, +remaining: Nat, +index: Nat, +hspan: {Nat.add(remaining, index) == Core.node_list_length(nodes) : Nat}, ) -> {Core.trim_seeds_included_loop( Core.TrimRequest{nodes, threshold}, Core.trimmed_indices(Core.TrimRequest{nodes, threshold}), remaining, index, ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_seeds_included_proof",
+      "text": "def trim_seeds_included_proof( req: Core.TrimRequest, ) -> {Core.trim_seeds_included(req, Core.trimmed_indices(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_mentions_clause_from_flags",
+      "text": "def trim_mentions_clause_from_flags( +nodes: +List<Core.TrimNode>, +threshold: Nat, +flags: +List<Bool>, +watchIndex: Nat, +hFlagClosed: {Bool.or( Bool.not(Core.bool_list_at(flags, watchIndex)), mentions_true_in_flags( Core.valid_targets( Core.mention_table_at(Core.trim_effective_table(nodes, threshold), watchIndex), Core.node_list_length(nodes), ), flags, ), ) == True{} : Bool}, ) -> {Bool.or( Bool.not(Core.contains_index(Core.kept_indices_from_flags(flags, 0n), watchIndex)), Core.all_mentions_contained( Core.trim_mentions_at(Core.TrimRequest{nodes, threshold}, watchIndex), Core.kept_indices_from_flags(flags, 0n), ), ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_mentions_closed_loop_go",
+      "text": "def trim_mentions_closed_loop_go( +nodes: +List<Core.TrimNode>, +threshold: Nat, +remaining: Nat, +index: Nat, +hspan: {Nat.add(remaining, index) == Core.node_list_length(nodes) : Nat}, ) -> {Core.trim_mentions_closed_loop( Core.TrimRequest{nodes, threshold}, Core.trimmed_indices(Core.TrimRequest{nodes, threshold}), remaining, index, ) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_mentions_closed_proof",
+      "text": "def trim_mentions_closed_proof( req: Core.TrimRequest, ) -> {Core.trim_mentions_closed(req, Core.trimmed_indices(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_indices_ordered_proof",
+      "text": "def trim_indices_ordered_proof( req: Core.TrimRequest, ) -> {Core.indices_ordered(Core.trimmed_indices(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_indices_in_bounds_proof",
+      "text": "def trim_indices_in_bounds_proof( req: Core.TrimRequest, ) -> {Core.all_indices_below(Core.trimmed_indices(req), Core.trim_node_count(req)) == True{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_effective_above_eq",
+      "text": "def trim_effective_above_eq( +nodes: +List<Core.TrimNode>, +index: Nat, +threshold: Nat, +hSeed: {Core.trim_seed_step(nodes, index, threshold) == True{} : Bool}, ) -> {Core.trim_mentions_step(nodes, index, threshold) == Core.node_above_mentions_at(nodes, index) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_effective_below_eq",
+      "text": "def trim_effective_below_eq( +nodes: +List<Core.TrimNode>, +index: Nat, +threshold: Nat, +hSeedFalse: {Core.trim_seed_step(nodes, index, threshold) == False{} : Bool}, ) -> {Core.trim_mentions_step(nodes, index, threshold) == Core.node_below_mentions_at(nodes, index) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_effective_mentions_at_or_above_proof",
+      "text": "def trim_effective_mentions_at_or_above_proof( req: Core.TrimRequest, index: Nat, hSeed: {Core.trim_is_seed(req, index) == True{} : Bool}, ) -> {Core.trim_mentions_at(req, index) == Core.trim_above_mentions_at(req, index) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_effective_mentions_below_proof",
+      "text": "def trim_effective_mentions_below_proof( req: Core.TrimRequest, index: Nat, hSeedFalse: {Core.trim_is_seed(req, index) == False{} : Bool}, ) -> {Core.trim_mentions_at(req, index) == Core.trim_below_mentions_at(req, index) : +List<Nat>}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_ge_zero_succ_false",
+      "text": "def nat_ge_zero_succ_false(+n: Nat) -> {Nat.is_ge(0n, Nat.add(1n, n)) == False{} : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "nat_ge_succ_succ_eq",
+      "text": "def nat_ge_succ_succ_eq(+a: Nat, +b: Nat) -> {Nat.is_ge(Nat.add(1n, a), Nat.add(1n, b)) == Nat.is_ge(a, b) : Bool}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_mentions_step_out_of_bounds",
+      "text": "def trim_mentions_step_out_of_bounds( +nodes: +List<Core.TrimNode>, +index: Nat, +threshold: Nat, +hge: {Nat.is_ge(index, Core.node_list_length(nodes)) == True{} : Bool}, ) -> {Core.trim_mentions_step(nodes, index, threshold) == Nil{} : +List<Nat>}:"
+    },
+    {
+      "file": "ProofLemmas.bend",
+      "kind": "def",
+      "name": "trim_out_of_bounds_proof",
+      "text": "def trim_out_of_bounds_proof( req: Core.TrimRequest, index: Nat, hge: {Nat.is_ge(index, Core.trim_node_count(req)) == True{} : Bool}, ) -> {Core.trim_mentions_at(req, index) == [] : +List<Nat>}:"
+    }
+  ]
+}
