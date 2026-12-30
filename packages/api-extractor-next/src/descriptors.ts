@@ -8,6 +8,7 @@ export type MutableImportDescriptor = {
   localName: string
   synthetic: boolean
   isTypeOnlyEverywhere: boolean
+  typeOnlyStyle?: 'phase' | 'inline'
 }
 export type DescriptorOptions = {
   readonly modulePath: string
@@ -15,6 +16,7 @@ export type DescriptorOptions = {
   readonly exportName: string
   readonly localName: string
   readonly isTypeOnly: boolean
+  readonly typeOnlyStyle?: 'phase' | 'inline'
   readonly synthetic?: boolean
 }
 export type ImportDescriptorTable = {
@@ -37,12 +39,16 @@ const adoptSourceIdentity = (descriptor: MutableImportDescriptor, options: Descr
   descriptor.exportName = options.exportName
   descriptor.localName = options.localName
   descriptor.synthetic = false
+  if (options.typeOnlyStyle !== undefined) descriptor.typeOnlyStyle = options.typeOnlyStyle
 }
 const updateDescriptor = (
   descriptor: MutableImportDescriptor, options: DescriptorOptions,
 ): MutableImportDescriptor => {
   adoptSourceIdentity(descriptor, options)
   descriptor.isTypeOnlyEverywhere = descriptor.isTypeOnlyEverywhere && options.isTypeOnly
+  if (descriptor.typeOnlyStyle === undefined && options.typeOnlyStyle !== undefined) {
+    descriptor.typeOnlyStyle = options.typeOnlyStyle
+  }
   return descriptor
 }
 const insertDescriptor = (byKey: Map<string, MutableImportDescriptor>, options: DescriptorOptions, key: string): MutableImportDescriptor => {
@@ -50,6 +56,7 @@ const insertDescriptor = (byKey: Map<string, MutableImportDescriptor>, options: 
     key, modulePath: options.modulePath, importKind: options.importKind, exportName: options.exportName,
     localName: options.localName, synthetic: options.synthetic === true,
     isTypeOnlyEverywhere: options.isTypeOnly,
+    ...(options.typeOnlyStyle === undefined ? {} : { typeOnlyStyle: options.typeOnlyStyle }),
   }
   byKey.set(key, descriptor)
   return descriptor

@@ -125,6 +125,7 @@ const importFactOf = (state: FactState, id: string): MutableFact => {
     importInfo: {
       modulePath: descriptor.modulePath, importKind: descriptor.importKind,
       exportName: descriptor.exportName, isTypeOnlyEverywhere: descriptor.isTypeOnlyEverywhere,
+      ...(descriptor.typeOnlyStyle === undefined ? {} : { typeOnlyStyle: descriptor.typeOnlyStyle }),
     },
     declarations: [], exportNames: [], typeOnlyExportNames: [], references: [],
     ...namespaceExportsField(state.indexData.namespaceExports.get(id)), consumed: false,

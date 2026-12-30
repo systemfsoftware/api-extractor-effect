@@ -23,6 +23,7 @@ export type ImportInfo = {
   readonly importKind: 'default' | 'named' | 'star' | 'equals' | 'importType'
   readonly exportName: string
   readonly isTypeOnlyEverywhere: boolean
+  readonly typeOnlyStyle?: 'phase' | 'inline'
 }
 
 export type TextPiece = { readonly kind: 'text'; readonly text: string }
