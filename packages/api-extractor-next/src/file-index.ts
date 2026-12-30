@@ -1,5 +1,8 @@
+import { Effect } from 'effect'
 import { isIdentifier, isStringLiteral, type Node, type SourceFile } from 'typescript/ast'
-import type { Checker, Symbol } from 'typescript/async'
+import type { Symbol } from 'typescript/async'
+import { compilerService, type Compiler } from './compiler.service.js'
+import type { ExtractFailure } from './errors.schema.js'
 import {
   commentOf, declarationStatementsOf, identifierNodesOf, identifierTextOf,
   isDefaultExport, isExported, nameNodeOf, variableGroupsOf, type VariableDeclarationGroup,
@@ -120,10 +123,14 @@ const buildFileIndex = (
   ]
   return { filePath, sourceFile, symbolIdByNode, symbolById: symbolsByIdOf(symbols), declarations }
 }
-export const indexFile = (input: { readonly checker: Checker; readonly sourceFile: SourceFile }): Promise<FileIndex> => {
-  const identifiers = identifierNodesOf(input.sourceFile)
-  const symbols = identifiers.length === 0
-    ? Promise.resolve<ReadonlyArray<Symbol | undefined>>([])
-    : input.checker.getSymbolAtLocation(identifiers)
-  return symbols.then((resolved) => buildFileIndex(input.sourceFile, identifiers, resolved))
-}
+export const indexFile = (input: {
+  readonly sourceFile: SourceFile
+}): Effect.Effect<FileIndex, ExtractFailure, Compiler> =>
+  Effect.gen(function* () {
+    const compiler = yield* compilerService
+    const identifiers = identifierNodesOf(input.sourceFile)
+    const symbols = identifiers.length === 0
+      ? yield* Effect.succeed<ReadonlyArray<Symbol | undefined>>([])
+      : yield* compiler.symbolsAt(identifiers)
+    return buildFileIndex(input.sourceFile, identifiers, symbols)
+  })

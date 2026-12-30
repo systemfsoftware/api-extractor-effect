@@ -4,6 +4,7 @@ packages:
   - test/*
 
 allowBuilds:
+  esbuild: false
   protobufjs: false
 
 catalog:

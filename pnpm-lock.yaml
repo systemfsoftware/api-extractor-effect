@@ -396,6 +396,9 @@ importers:
       '@microsoft/tsdoc':
         specifier: 'catalog:'
         version: 0.17.1
+      '@systemfsoftware/effect-machine':
+        specifier: 1.0.0-beta.3
+        version: 1.0.0-beta.3(effect@4.2.1)(oxc-parser@0.161.0)
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -2922,6 +2925,17 @@ packages:
 
   '@systemfsoftware/effect-machine@1.0.0-beta.1':
     resolution: {integrity: sha512-6y6RvX3/ZZiQdlTrNxIRZRp7M8BLjsKLhPymwhdoTNZS1GfU6CDMKL+zV3bDwNd9pFw6I8QPVpK6nVp71Yq4fg==}
+    engines: {node: '>=24.11.0'}
+    hasBin: true
+    peerDependencies:
+      effect: ^4.1.4
+      oxc-parser: '>=0.150.0 <0.162.0'
+    peerDependenciesMeta:
+      oxc-parser:
+        optional: true
+
+  '@systemfsoftware/effect-machine@1.0.0-beta.3':
+    resolution: {integrity: sha512-lirkUtEtPrUctLU6qVZw+WXV2OUBSShk01+zQm6JsmRw+SVEc6ab2xLqn4w1YUMFj1/AUV6gzAhyTnQBuJ5kVg==}
     engines: {node: '>=24.11.0'}
     hasBin: true
     peerDependencies:
@@ -6761,6 +6775,12 @@ snapshots:
       effect: 4.2.1
     optionalDependencies:
       oxc-parser: 0.162.0
+
+  '@systemfsoftware/effect-machine@1.0.0-beta.3(effect@4.2.1)(oxc-parser@0.161.0)':
+    dependencies:
+      effect: 4.2.1
+    optionalDependencies:
+      oxc-parser: 0.161.0
 
   '@systemfsoftware/effect-schema-discovery@2.1.8':
     dependencies:

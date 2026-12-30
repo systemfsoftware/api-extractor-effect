@@ -11,3 +11,17 @@ export class ExtractFailure extends ExtractFailureBase {
     return `API extraction failed while ${this.step}; the carried cause names the failure`
   }
 }
+
+const EntryPointNotFoundBase: Schema.Class<
+  EntryPointNotFound,
+  Schema.TaggedStruct<'EntryPointNotFound', { readonly entryPoint: Schema.String }>,
+  Cause.YieldableError
+> = Schema.TaggedError<EntryPointNotFound>()('EntryPointNotFound', { entryPoint: Schema.String })
+
+export class EntryPointNotFound extends EntryPointNotFoundBase {
+  override get message(): string {
+    return `Entry point "${this.entryPoint}" was not found in the TypeScript program`
+  }
+}
+
+export type CompilerFailure = ExtractFailure | EntryPointNotFound
