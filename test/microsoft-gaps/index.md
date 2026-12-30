@@ -1,6 +1,6 @@
 # Microsoft API Extractor gaps
 
-Each case was run with the repository's installed `@microsoft/api-extractor` 7.60.2 (bundled TypeScript 6.0.3). `microsoft/` holds its unedited output; `expected/` holds only the files where the output is wrong. `microsoft/messages.txt` is the CLI's console output with ANSI color sequences stripped; record new cases with `NO_COLOR=1` or strip the escape sequences before writing the file.
+Each case was run with the repository's installed `@microsoft/api-extractor` 7.61.2 (bundled TypeScript 6.0.3). `microsoft/` holds its unedited output; `expected/` holds only the files where the output is wrong. `microsoft/messages.txt` is the CLI's console output with ANSI color sequences stripped; record new cases with `NO_COLOR=1` or strip the escape sequences before writing the file.
 
 | Case | Family | Issue | Fault |
 | --- | --- | --- | --- |
