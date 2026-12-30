@@ -17,6 +17,8 @@
       url = "github:systemfsoftware/pnpm-release-management/337efd9d3cb73dc23d70808727a78c5c4fd865e2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # The proof kernel and compiler the workspace bend cores prove and build with.
+    bend.url = "github:systemfsoftware/bend/5838603c692e02cd8c368b988394e34bf328cb0e";
     # The sandbox that wraps the tools the checks shell out to.
     tool-sandbox = {
       url = "github:systemfsoftware/tool-sandbox/d5defc77d1bf20678fb65f045ccf863dea2eab85";
@@ -24,7 +26,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, systemfsoftware, are-the-types-wrong-effect, pnpm-release-management, tool-sandbox }:
+  outputs = { self, nixpkgs, systemfsoftware, are-the-types-wrong-effect, pnpm-release-management, bend, tool-sandbox }:
     let
       lib = nixpkgs.lib;
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -37,6 +39,7 @@
           inherit pkgs;
           src = self;
           pname = "api-extractor-effect";
+          nativeBuildInputs = [ bend.packages.${pkgs.stdenv.hostPlatform.system}.default ];
         };
     in
     {
@@ -79,6 +82,7 @@
             packages = [
               pkgs.nodejs_26
               pkgs.pnpm_12
+              bend.packages.${system}.default
               self.packages.${system}.fallow
               # version-management and github-release-management, which the
               # reusable release workflow runs through `nix develop --command`
