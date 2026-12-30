@@ -112,15 +112,17 @@ const statementRecordsOf = (
 ): ReadonlyArray<LocalDeclarationRecord> =>
   declarationStatementsOf(sourceFile).flatMap((statement) => statementRecordFor(filePath, symbolMap, statement, sourceFile))
 
+const sourceOrdered = <T extends { readonly node: Node }>(records: ReadonlyArray<T>): ReadonlyArray<T> =>
+  [...records].sort((left, right) => left.node.pos - right.node.pos)
 const buildFileIndex = (
   sourceFile: SourceFile, identifiers: ReadonlyArray<Node>, symbols: ReadonlyArray<Symbol | undefined>,
 ): FileIndex => {
   const filePath = sourceFile.fileName
   const symbolIdByNode = symbolMapOf(identifiers, symbols)
-  const declarations = [
+  const declarations = sourceOrdered([
     ...variableRecordsOf(filePath, symbolIdByNode, sourceFile),
     ...statementRecordsOf(filePath, symbolIdByNode, sourceFile),
-  ]
+  ])
   return { filePath, sourceFile, symbolIdByNode, symbolById: symbolsByIdOf(symbols), declarations }
 }
 export const indexFile = (input: {
