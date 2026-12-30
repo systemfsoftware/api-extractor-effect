@@ -34,8 +34,6 @@ def Laws.first_free_candidate_zero_implies_no_free_or_oob(req, idx, hno, hfirst)
       +cands = Core.candidates_of_entry(Core.entry_at_loop(entries, i))
       Aux.earlier_from_scan_zero(entries, globals, default_token, i, Core.list_length(cands), Aux.lt_succ_self(Core.list_length(cands)), hno, hfirst)
 
-def Laws.liveness_ready_request_has_nonzero_chosen(req, idx):
-  (Core.chosen_at(req, idx), hr => hlt => {==})
 
 def Laws.first_free_candidate_skips_earlier_blocked(req, idx, pos, hready, hlt, hpos, hprem):
   match req:
@@ -80,6 +78,22 @@ def Laws.ideal_blocked_takes_first_free_candidate(req, idx, h):
       +nf = Aux.name_at_fold(entries, globals, default_token, u0, i)
       %Equal.sym(Nat, Core.name_at(Core.assign_loop(entries, globals, default_token, u0, Nil{}), i), Aux.fold_choice(entries, globals, default_token, u0, i), nf) : {_ == Core.first_free_candidate(Core.AssignNamesRequest{entries, globals, default_token}, i) : Nat}
       Aux.ideal_blocked_choice_bool(entries, globals, default_token, i, h, Nat.is_lt(i, Core.entry_count_loop(entries, 0n)), {==})
+
+def liveness_free_eq(req: Core.AssignNamesRequest, idx: Nat, +free: Bool, hfree: {free == Core.ideal_is_free(req, idx) : Bool}) -> {Core.chosen_at(req, idx) == Core.choose_nat(free, Core.ideal_at(req, idx), Core.first_free_candidate(req, idx)) : Nat}:
+  match free:
+    case True{}:
+      +h = Equal.sym(Bool, True{}, Core.ideal_is_free(req, idx), hfree)
+      Laws.ideal_free_keeps_ideal(req, idx, h)
+    case False{}:
+      +h = Equal.sym(Bool, False{}, Core.ideal_is_free(req, idx), hfree)
+      Laws.ideal_blocked_takes_first_free_candidate(req, idx, h)
+
+def Laws.liveness_ready_request_has_nonzero_chosen(req, idx):
+  +r = req
+  +i = idx
+  +free = Core.ideal_is_free(r, i)
+  +chosen = Core.choose_nat(free, Core.ideal_at(r, i), Core.first_free_candidate(r, i))
+  (chosen, hr => hlt => liveness_free_eq(r, i, free, {==}))
 
 def Laws.assign_names_at_most_once(req, tok, hxu, hready):
   +r = req
