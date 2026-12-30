@@ -1,7 +1,7 @@
 import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
 import { type CompilerFailure, extractReport } from '@systemfsoftware/api-extractor-next'
 import { Effect } from 'effect'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,10 +34,36 @@ const configTextOf = (projectFolder: string): string => [
   '}',
 ].join('\n')
 
+const PACKAGE_JSON = '{"name":"@example/namespace-members","version":"1.0.0","types":"dist/index.d.ts"}\n'
+const TSCONFIG_BASE = `{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "declaration": true,
+    "skipLibCheck": false
+  }
+}
+`
+const TSCONFIG = '{"extends":"../tsconfig.base.json","include":["dist"]}\n'
+
+const writeProjectFiles = (fixturesRoot: string): void => {
+  writeFileSync(join(fixturesRoot, 'tsconfig.base.json'), TSCONFIG_BASE)
+  readdirSync(fixturesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .forEach((entry) => {
+      const folder = join(fixturesRoot, entry.name)
+      writeFileSync(join(folder, 'package.json'), PACKAGE_JSON)
+      writeFileSync(join(folder, 'tsconfig.json'), TSCONFIG)
+    })
+}
+
 const copyFixtures = (): { readonly root: string; readonly fixturesRoot: string } => {
   const root = mkdtempSync(join(tmpdir(), 'api-extractor-next-namespace-'))
   const fixturesRoot = join(root, 'namespace-members')
   cpSync(FIXTURE_ROOT, fixturesRoot, { recursive: true })
+  writeProjectFiles(fixturesRoot)
   return { root, fixturesRoot }
 }
 

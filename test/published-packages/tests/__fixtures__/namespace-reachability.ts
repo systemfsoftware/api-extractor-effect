@@ -57,13 +57,8 @@ const resolveAlias = (checker: ts.TypeChecker, symbol: ts.Symbol | undefined): t
   if (symbol === undefined) return undefined
   return (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol
 }
-const exportsOf = (checker: ts.TypeChecker, symbol: ts.Symbol): ReadonlyArray<ts.Symbol> => {
-  try {
-    return checker.getExportsOfModule(symbol)
-  } catch {
-    return []
-  }
-}
+const exportsOf = (checker: ts.TypeChecker, symbol: ts.Symbol): ReadonlyArray<ts.Symbol> =>
+  checker.getExportsOfModule(symbol)
 const isNamespaceSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol | undefined): symbol is ts.Symbol => {
   if (symbol === undefined) return false
   const namespaceFlags = ts.SymbolFlags.NamespaceModule | ts.SymbolFlags.Namespace | ts.SymbolFlags.ValueModule | ts.SymbolFlags.Module

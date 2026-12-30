@@ -20,6 +20,7 @@ export type KnownCause =
   | 'keyword-member-dropped'
   | 'library-diagnostic'
   | 'name-clash-not-renamed'
+  | 'namespace-member-alias-collision'
   | 'namespace-member-name-suffixed'
   | 'namespace-member-order'
   | 'needless-rename'
@@ -86,6 +87,12 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
     sentence:
       'When an imported or bundled name clashes with another name, Microsoft renames it with a numeric suffix while our report, rollup and doc model keep the original.',
     example: 'Node as Node_2 or namespace Plugin_2 in Microsoft versus Node or Plugin in ours.',
+  },
+  'namespace-member-alias-collision': {
+    sentence:
+      'The namespaced entry names a member behind a namespace with a __member_ alias; replacing that alias with the member name makes it collide with an existing import name in the report, so two distinct names in ours cannot pair one-to-one with Microsoft names.',
+    example:
+      'effect-atom local:Schema and local:schemaCodec: our interface Schema and import Schema$1 both become Microsoft Schema when __member_Schema is replaced with Schema.',
   },
   'namespace-member-name-suffixed': {
     sentence:
@@ -641,6 +648,8 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/differential-spec", output: "report", piece: "import { Schema } from 'effect';", digest: "59913032c197", cause: "unused-import-listed" },
   { package: "@systemfsoftware/differential-spec", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
   { package: "@systemfsoftware/effect-atom", output: "report", piece: "Atom", digest: "a658de85cc0c", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/effect-atom", output: "report", piece: "local:Schema", digest: "9eb28f360cd1", cause: "namespace-member-alias-collision" },
+  { package: "@systemfsoftware/effect-atom", output: "report", piece: "local:schemaCodec", digest: "69ead88bf846", cause: "namespace-member-alias-collision" },
   { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "import { Schema } from 'effect';", digest: "59913032c197", cause: "unused-import-listed" },
   { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
   { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "pairwiseFor", digest: "3bb881a7bcb2", cause: "needless-rename" },
@@ -665,6 +674,8 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "WalkVisitors", digest: "9d26c553f460", cause: "needless-rename" },
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "Walker", digest: "ef3ae8090ac0", cause: "needless-rename" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiff", digest: "7fa04342e169", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "local:loadConfigCell", digest: "3df6fa7427e6", cause: "name-clash-not-renamed" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "local:mcpServerLayer", digest: "f6b76d57157e", cause: "name-clash-not-renamed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "Plugin", digest: "8ae000a2b273", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "SourceParser", digest: "5feca6bfd352", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "OutputMode", digest: "3d8a756756c6", cause: "self-referencing-namespace-member" },

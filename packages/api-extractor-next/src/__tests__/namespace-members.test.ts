@@ -1,18 +1,71 @@
+import { NodeServices } from '@effect/platform-node'
 import { describe } from '@systemfsoftware/vitest'
+import { Effect, FileSystem, Path } from 'effect'
+import type { PlatformError } from 'effect/PlatformError'
 import { extractReport } from '../extract.js'
 
 const PACKAGE_NAME = '@example/namespace-members'
+const FIXTURE_ROOT = new URL('../../fixtures/namespace-members/', import.meta.url).pathname
+const packageJson = '{"name":"@example/namespace-members","version":"1.0.0","types":"dist/index.d.ts"}\n'
+const tsconfig = `{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "declaration": true,
+    "skipLibCheck": false
+  },
+  "include": ["dist"]
+}
+`
 
-const fixtureFolder = (name: string): string =>
-  new URL(`../../fixtures/namespace-members/${name}`, import.meta.url).pathname
+const copyTree = (
+  fileSystem: FileSystem.FileSystem,
+  path: Path.Path,
+  source: string,
+  destination: string,
+): Effect.Effect<void, PlatformError> =>
+  Effect.gen(function* () {
+    yield* fileSystem.makeDirectory(destination, { recursive: true })
+    const entries = yield* fileSystem.readDirectory(source)
+    yield* Effect.forEach(
+      entries,
+      (entry) => {
+        const from = path.join(source, entry)
+        const to = path.join(destination, entry)
+        return fileSystem.stat(from).pipe(
+          Effect.flatMap((info) =>
+            info.type === 'Directory'
+              ? copyTree(fileSystem, path, from, to)
+              : fileSystem.readFileString(from).pipe(Effect.flatMap((text) => fileSystem.writeFileString(to, text))),
+          ),
+        )
+      },
+      { discard: true },
+    )
+  })
+
+const withFixture = <A, E>(name: string, use: (folder: string) => Effect.Effect<A, E>) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const projectFolder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'api-extractor-next-namespace-test-' })
+    yield* fileSystem.writeFileString(path.join(projectFolder, 'package.json'), packageJson)
+    yield* fileSystem.writeFileString(path.join(projectFolder, 'tsconfig.json'), tsconfig)
+    yield* copyTree(fileSystem, path, path.join(FIXTURE_ROOT, name, 'dist'), path.join(projectFolder, 'dist'))
+    return yield* use(projectFolder)
+  })
 
 const reportOf = (name: string) =>
-  extractReport({
-    projectFolder: fixtureFolder(name),
-    entryPoint: 'dist/index.d.ts',
-    tsconfigFilePath: 'tsconfig.json',
-    packageName: PACKAGE_NAME,
-  })
+  withFixture(name, (projectFolder) =>
+    extractReport({
+      projectFolder,
+      entryPoint: 'dist/index.d.ts',
+      tsconfigFilePath: 'tsconfig.json',
+      packageName: PACKAGE_NAME,
+    }),
+  ).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 const reportWith = (body: ReadonlyArray<string>): string =>
   [
@@ -222,6 +275,30 @@ describe('namespace member declarations', (it) => {
         '    v: number;',
         '}',
         'export type { V }',
+      ]),
+    )
+  })
+
+  it('Should_PrintTheExportedName_When_DeclarationRefersToNamespaceMember', function* ({ expect }) {
+    const { reportText } = yield* reportOf('qualified')
+    yield* expect(reportText).toBe(
+      reportWith([
+        '// @public (undocumented)',
+        'export interface Thing {',
+        '    // (undocumented)',
+        '    value: number;',
+        '}',
+        '',
+        '// @public (undocumented)',
+        'export interface Use {',
+        '    // (undocumented)',
+        '    thing: X.Renamed;',
+        '}',
+        '',
+        '// @public (undocumented)',
+        'export namespace X {',
+        '    export { Thing as Renamed };',
+        '}',
       ]),
     )
   })
