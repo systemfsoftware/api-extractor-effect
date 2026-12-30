@@ -20,12 +20,15 @@ export type KnownCause =
   | 'keyword-member-dropped'
   | 'library-diagnostic'
   | 'name-clash-not-renamed'
+  | 'namespace-member-name-suffixed'
+  | 'namespace-member-order'
   | 'needless-rename'
   | 'reference-missing'
   | 'reference-unknown'
   | 'release-tag-message'
   | 'self-referencing-namespace-member'
   | 'star-export-lost'
+  | 'type-only-import-kept'
   | 'unused-import-listed'
 
 export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; readonly example: string }> = {
@@ -84,6 +87,16 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
       'When an imported or bundled name clashes with another name, Microsoft renames it with a numeric suffix while our report, rollup and doc model keep the original.',
     example: 'Node as Node_2 or namespace Plugin_2 in Microsoft versus Node or Plugin in ours.',
   },
+  'namespace-member-name-suffixed': {
+    sentence:
+      'Our report prints the namespace member declarations beside another declaration with the same name, so the namespace list suffixes that member name; Microsoft prints only the list and keeps the short name.',
+    example: 'Plugin prints Ignorer_2 as Ignorer in ours and Ignorer in Microsoft.',
+  },
+  'namespace-member-order': {
+    sentence:
+      'Microsoft omits the namespace member declarations from its report, so its item order lacks those declarations; our report prints them beside the namespace list in sorted order.',
+    example: 'conformance-spec order starts local:Answer, Conformance, local:Event in ours and Conformance, warnings in Microsoft.',
+  },
   'needless-rename': {
     sentence:
       'Microsoft renames a declaration with a numeric suffix to avoid a global name even when no printed declaration uses that global, and the renames propagate to interfaces that mention it, while our report keeps the source name.',
@@ -113,6 +126,11 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
     sentence:
       'Our declaration reader does not follow the star and namespace export forms used by stryker-ignorer-interface and stryker-framework-interface, so the exports, references, messages and export * line are missing in ours.',
     example: 'stryker-ignorer-interface loses 263 exports in every output and stryker-framework-interface loses export type * from in its report.',
+  },
+  'type-only-import-kept': {
+    sentence:
+      'Our report keeps a type-only import or star export as `import type` or `export type *` when every printed use is a type, while Microsoft prints a plain `import` or `export *`.',
+    example: 'import type { YieldableError } from \'effect/Cause\'; in ours versus import { YieldableError } from \'effect/Cause\'; in Microsoft, and export type * from in stryker-framework-interface versus export * from.',
   },
   'unused-import-listed': {
     sentence:
@@ -380,48 +398,12 @@ const KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-ignorer-kit", output: "report", piece: "IgnorerVisitors", digest: "acfcf880f67c", cause: "name-clash-not-renamed" },
   { package: "@systemfsoftware/stryker-ignorer-kit", output: "report", piece: "import { Node as Node_2 } from '@systemfsoftware/stryker-ignorer-interface';", digest: "f8db5eff84e6", cause: "name-clash-not-renamed" },
   { package: "@systemfsoftware/stryker-ignorer-kit", output: "report", piece: "import { Node } from '@systemfsoftware/stryker-ignorer-interface';", digest: "bf0be8d4d743", cause: "name-clash-not-renamed" },
-  { package: "@systemfsoftware/stryker-js", output: "alpha", piece: "GitDiff", digest: "895f84a1b05e", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "alpha", piece: "GitDiffSchema", digest: "f22f5c09b7b0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "alpha", piece: "ImportClosure", digest: "44802991a1f0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "alpha", piece: "SourceParser", digest: "a637a25848d1", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "beta", piece: "GitDiff", digest: "895f84a1b05e", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "beta", piece: "GitDiffSchema", digest: "f22f5c09b7b0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "beta", piece: "ImportClosure", digest: "44802991a1f0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "beta", piece: "SourceParser", digest: "a637a25848d1", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!GitDiff:namespace", digest: "7bbd261a466e", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!GitDiffSchema:namespace", digest: "383f8eec0b00", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!ImportClosure:namespace", digest: "cbf406be001c", cause: "better-than-microsoft" },
   { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!Plugin:namespace", digest: "1113441928ff", cause: "name-clash-not-renamed" },
   { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!Plugin_2:namespace", digest: "e7634fe4ae62", cause: "name-clash-not-renamed" },
-  { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!SourceParser:namespace", digest: "3cc834c20af8", cause: "better-than-microsoft" },
   { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!Worker:namespace", digest: "bd5e93fae851", cause: "name-clash-not-renamed" },
   { package: "@systemfsoftware/stryker-js", output: "doc-model", piece: "@systemfsoftware/stryker-js!Worker_2:namespace", digest: "ec8de228bd58", cause: "name-clash-not-renamed" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-missing-release-tag dist/lifecycle-CDoeuWwm.d.mts:4227:1", digest: "0eba1fbba5e9", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-missing-release-tag dist/lifecycle-CDoeuWwm.d.mts:4336:1", digest: "7c4b5ab7b685", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-missing-release-tag dist/lifecycle-CDoeuWwm.d.mts:4427:1", digest: "cc658e21b4a8", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-missing-release-tag dist/lifecycle-CDoeuWwm.d.mts:4501:1", digest: "0b564df3daba", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-undocumented dist/lifecycle-CDoeuWwm.d.mts:4227:1", digest: "617e696ef177", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-undocumented dist/lifecycle-CDoeuWwm.d.mts:4336:1", digest: "7249b8b6c288", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-undocumented dist/lifecycle-CDoeuWwm.d.mts:4427:1", digest: "ed3fb89ecfbc", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "messages", piece: "message ae-undocumented dist/lifecycle-CDoeuWwm.d.mts:4501:1", digest: "6aa2a3fcd0a9", cause: "release-tag-message" },
-  { package: "@systemfsoftware/stryker-js", output: "public", piece: "GitDiff", digest: "895f84a1b05e", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "public", piece: "GitDiffSchema", digest: "f22f5c09b7b0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "public", piece: "ImportClosure", digest: "44802991a1f0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "public", piece: "SourceParser", digest: "a637a25848d1", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiff", digest: "ab4b7a1f355c", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiffSchema", digest: "211ef986d912", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "ImportClosure", digest: "8941c213ca4d", cause: "better-than-microsoft" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "Plugin", digest: "cda8ae46f498", cause: "name-clash-not-renamed" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "SourceParser", digest: "7ac799cc814e", cause: "better-than-microsoft" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "Worker", digest: "e59317f310f2", cause: "name-clash-not-renamed" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { at as ImportClosure } from './lifecycle-CDoeuWwm.mjs';", digest: "fab06224c1d0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { dt as GitDiff } from './lifecycle-CDoeuWwm.mjs';", digest: "cb39b0ef4a96", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { ft as GitDiffSchema } from './lifecycle-CDoeuWwm.mjs';", digest: "32e131b9a8be", cause: "inline-import-not-listed" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { st as SourceParser } from './lifecycle-CDoeuWwm.mjs';", digest: "0fc0ca825f64", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "untrimmed", piece: "GitDiff", digest: "895f84a1b05e", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "untrimmed", piece: "GitDiffSchema", digest: "f22f5c09b7b0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "untrimmed", piece: "ImportClosure", digest: "44802991a1f0", cause: "better-than-microsoft" },
-  { package: "@systemfsoftware/stryker-js", output: "untrimmed", piece: "SourceParser", digest: "a637a25848d1", cause: "better-than-microsoft" },
   { package: "@systemfsoftware/stryker-js-angular", output: "doc-model", piece: "@systemfsoftware/stryker-js-angular!strykerFrameworks:var", digest: "51b6300678a8", cause: "reference-unknown" },
   { package: "@systemfsoftware/stryker-js-cli-contract", output: "doc-model", piece: "@systemfsoftware/stryker-js-cli-contract!Shard:var", digest: "f31dd6c61290", cause: "reference-unknown" },
   { package: "@systemfsoftware/stryker-js-cli-contract", output: "doc-model", piece: "@systemfsoftware/stryker-js-cli-contract!ShardPlan:type", digest: "c8aa168169f8", cause: "reference-unknown" },
@@ -630,6 +612,7 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/effect-machine", output: "report", piece: "Workflow", digest: "6db3cbe06923", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/effect-spec-runtime", output: "report", piece: "SpanRecorder", digest: "4b926d290730", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/storybook-gherkin", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
+  { package: "@systemfsoftware/stryker-framework-interface", output: "report", piece: "block 14", digest: "1fd0eddc62e0", cause: "type-only-import-kept" },
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "AccessorProperty$1", digest: "49e30bb6e931", cause: "needless-rename" },
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "AssignmentTargetPropertyProperty", digest: "4ba3af4a2557", cause: "needless-rename" },
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "BindingProperty$1", digest: "a1a51d270140", cause: "needless-rename" },
@@ -646,14 +629,9 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "TSPropertySignature$1", digest: "1dc963a55723", cause: "needless-rename" },
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "WalkVisitors", digest: "9d26c553f460", cause: "needless-rename" },
   { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "Walker", digest: "ef3ae8090ac0", cause: "needless-rename" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { at as ImportClosure } from './lifecycle-CDoeuWwm.mjs';", digest: "fab06224c1d0", cause: "chunk-namespace-members" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { dt as GitDiff } from './lifecycle-CDoeuWwm.mjs';", digest: "cb39b0ef4a96", cause: "chunk-namespace-members" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { ft as GitDiffSchema } from './lifecycle-CDoeuWwm.mjs';", digest: "32e131b9a8be", cause: "chunk-namespace-members" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { st as SourceParser } from './lifecycle-CDoeuWwm.mjs';", digest: "0fc0ca825f64", cause: "chunk-namespace-members" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiff", digest: "574d6492d27a", cause: "chunk-namespace-members" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiffSchema", digest: "211ef986d912", cause: "chunk-namespace-members" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "ImportClosure", digest: "8941c213ca4d", cause: "chunk-namespace-members" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "SourceParser", digest: "65dbe23d7c60", cause: "chunk-namespace-members" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "GitDiff", digest: "7fa04342e169", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "Plugin", digest: "8ae000a2b273", cause: "namespace-member-name-suffixed" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "SourceParser", digest: "5feca6bfd352", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "OutputMode", digest: "3d8a756756c6", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "RunEvent", digest: "a3df770acc86", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "StockCatalog", digest: "bacfd7b53993", cause: "self-referencing-namespace-member" },
@@ -664,6 +642,36 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "Mutant", digest: "952482cc2c20", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "TestRunner", digest: "acf5bd9b0e03", cause: "self-referencing-namespace-member" },
   { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "TypeQuery", digest: "ae7e333b6cbf", cause: "self-referencing-namespace-member" },
+  { package: "@systemfsoftware/conformance-spec", output: "report", piece: "import type { YieldableError } from 'effect/Cause';", digest: "bf4b21e88aac", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/conformance-spec", output: "report", piece: "order", digest: "d7a6db58add6", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/effect-atom-react", output: "report", piece: "import type { FunctionComponentElement } from 'react';", digest: "27bd5fda815b", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/effect-atom-react", output: "report", piece: "import type { ProviderProps } from 'react';", digest: "ce5a5db8b8f3", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/effect-atom-react", output: "report", piece: "order", digest: "df4bbd08d646", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/effect-sim-kernel", output: "report", piece: "order", digest: "1002b4884bd5", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/effect-spec-runtime", output: "report", piece: "import type { YieldableError } from 'effect/Cause';", digest: "bf4b21e88aac", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/effect-spec-runtime", output: "report", piece: "order", digest: "3a90dc59de79", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/differential-spec", output: "report", piece: "order", digest: "8c6fbbea42a4", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/effect-atom", output: "report", piece: "order", digest: "3c8aa653c14c", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/effect-machine", output: "report", piece: "order", digest: "7beace8b6c8e", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { Brand } from 'effect/Brand';", digest: "08868403dcd5", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { FileSystem } from 'effect/FileSystem';", digest: "81c934e51711", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { JsonSchema } from 'effect/JsonSchema';", digest: "4710b3e4ced9", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { McpServerClient } from 'effect/ai/McpSchema';", digest: "6e256a8b9a13", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { Path } from 'effect/Path';", digest: "4491cecb6b54", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { Scope } from 'effect/Scope';", digest: "d2f2a76c6590", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { Unify } from 'effect/Unify';", digest: "cd88ae405968", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { Union } from 'effect/Schema';", digest: "fa3306bd43d1", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "import type { YieldableError } from 'effect/Cause';", digest: "bf4b21e88aac", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "order", digest: "c8ead6df700a", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "import type { Brand } from 'effect/Brand';", digest: "08868403dcd5", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "import type { Unify } from 'effect/Unify';", digest: "cd88ae405968", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "order", digest: "0743bfb37a6c", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js-html-reporter", output: "report", piece: "order", digest: "e53170c476ef", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js-instrumenter", output: "report", piece: "import type { YieldableError } from 'effect/Cause';", digest: "bf4b21e88aac", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js-instrumenter", output: "report", piece: "order", digest: "c88dbce6309e", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "import type { YieldableError } from 'effect/Cause';", digest: "bf4b21e88aac", cause: "type-only-import-kept" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "order", digest: "a575055c50cf", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js-plugin-runtime", output: "report", piece: "order", digest: "09526785cf52", cause: "namespace-member-order" },
 ]
 
 export const comparisonMismatchesOf = (request: {

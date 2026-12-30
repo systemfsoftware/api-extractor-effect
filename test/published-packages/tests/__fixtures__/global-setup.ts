@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node'
 import { extractReport } from '@systemfsoftware/api-extractor-next'
-import { Effect, Stream } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -8,8 +8,14 @@ import { createRequire } from 'node:module'
 import { dirname, join, posix, resolve } from 'node:path'
 import { jsonText } from './json-text.js'
 import { messagesFromStderr, messagesText } from './messages.js'
+import { buildNamespaceEntry } from './namespace-reachability.js'
 import { NEW_EXTRACTOR_ONLY_PACKAGES, PUBLISHED_PACKAGES, type PublishedPackage } from './packages.js'
 import {
+  NAMESPACE_CONFIG_FILE,
+  NAMESPACE_OUTPUT_DIRECTORY,
+  namespaceMetadataPathOf,
+  namespaceOutputDirectoryOf,
+  namespaceReportPathOf,
   OUTPUT_FILES,
   PREPARED_ROOT,
   preparedPackageDirectory,
@@ -22,6 +28,12 @@ import { PublishedPackagesError } from './published-packages-error.schema.js'
 const requireFromHere = createRequire(import.meta.url)
 
 const PREPARE_CONCURRENCY = 4
+const NamespaceMetadataJson = Schema.fromJsonString(
+  Schema.Struct({
+    aliases: Schema.Array(Schema.Struct({ alias: Schema.String, name: Schema.String })),
+  }),
+  { space: 2 },
+)
 const DECLARATION_FILE = /\.d\.(ts|mts|cts)$/
 const WARNING_RULE = { logLevel: 'warning', addToApiReportFile: false }
 const MESSAGE_RULES = {
@@ -69,6 +81,23 @@ const tsconfigOf = (entry: string) => ({
     skipLibCheck: false,
   },
   include: [posix.dirname(entry)],
+})
+
+const namespaceConfigOf = (folder: string, entry: string) => ({
+  projectFolder: folder,
+  mainEntryPointFilePath: `<projectFolder>/${entry}`,
+  compiler: { tsconfigFilePath: '<projectFolder>/tsconfig.json' },
+  apiReport: {
+    enabled: true,
+    reportFileName: OUTPUT_FILES.report,
+    reportFolder: `<projectFolder>/${NAMESPACE_OUTPUT_DIRECTORY}/`,
+    reportTempFolder: `<projectFolder>/${NAMESPACE_OUTPUT_DIRECTORY}/temp/`,
+  },
+  docModel: { enabled: false },
+  dtsRollup: { enabled: false },
+  tsdocMetadata: { enabled: false },
+  newlineKind: 'lf',
+  messages: MESSAGE_RULES,
 })
 
 const configOf = (pkg: PublishedPackage, folder: string, tool: ToolName) => ({
@@ -170,6 +199,7 @@ type ToolRun = {
 const runTool = (
   tool: ToolName,
   folder: string,
+  configFileName = configFileNameOf(tool),
 ): Effect.Effect<ToolRun, PlatformError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -177,7 +207,7 @@ const runTool = (
       const handle = yield* spawner.spawn(
         ChildProcess.make(
           process.execPath,
-          [cliPathOf(tool), 'run', '--local', '--config', join(folder, configFileNameOf(tool))],
+          [cliPathOf(tool), 'run', '--local', '--config', join(folder, configFileName)],
           {
             cwd: folder,
             stdout: 'pipe',
@@ -271,6 +301,96 @@ const runNext = (pkg: PublishedPackage, folder: string): Effect.Effect<void, Pub
     })
   })
 
+const runNamespaceEntry = (
+  pkg: PublishedPackage,
+  folder: string,
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function* () {
+    const result = yield* Effect.try({
+      try: () => buildNamespaceEntry({ folder, entry: pkg.entry }),
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'microsoft',
+          step: 'building the namespaced entry',
+          cause,
+        }),
+    })
+    if (result === undefined) return
+    const metadataText = yield* Schema.encodeEffect(NamespaceMetadataJson)(result.metadata).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'microsoft',
+            step: 'encoding namespaced entry metadata',
+            cause,
+          }),
+      ),
+    )
+    yield* Effect.try({
+      try: () => writeFileSync(namespaceMetadataPathOf(pkg.name), metadataText),
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'microsoft',
+          step: 'writing namespaced entry metadata',
+          cause,
+        }),
+    })
+    const configText = yield* jsonText(namespaceConfigOf(folder, result.entry)).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'microsoft',
+            step: 'encoding namespaced api-extractor config',
+            cause,
+          }),
+      ),
+    )
+    yield* Effect.try({
+      try: () => {
+        mkdirSync(namespaceOutputDirectoryOf(pkg.name), { recursive: true })
+        writeFileSync(join(folder, NAMESPACE_CONFIG_FILE), configText)
+      },
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'microsoft',
+          step: 'writing namespaced api-extractor config',
+          cause,
+        }),
+    })
+    const run = yield* runTool('microsoft', folder, NAMESPACE_CONFIG_FILE).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'microsoft',
+            step: 'starting extractor on namespaced entry',
+            cause,
+          }),
+      ),
+    )
+    if (run.exitCode !== 0) {
+      return yield* new PublishedPackagesError({
+        packageName: pkg.name,
+        tool: 'microsoft',
+        step: `running extractor on namespaced entry (exit ${run.exitCode})`,
+        cause: run,
+      })
+    }
+    if (!existsSync(namespaceReportPathOf(pkg.name))) {
+      return yield* new PublishedPackagesError({
+        packageName: pkg.name,
+        tool: 'microsoft',
+        step: 'verifying namespaced extractor report',
+        cause: run,
+      })
+    }
+  })
+
 const preparePackage = (
   pkg: PublishedPackage,
 ): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
@@ -280,6 +400,7 @@ const preparePackage = (
     if (!NEW_EXTRACTOR_ONLY_PACKAGES.has(pkg.name)) yield* runAndCheck(pkg, 'ours', folder)
     yield* runAndCheck(pkg, 'microsoft', folder)
     yield* runNext(pkg, folder)
+    yield* runNamespaceEntry(pkg, folder)
   })
 
 const prepareAll: Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =

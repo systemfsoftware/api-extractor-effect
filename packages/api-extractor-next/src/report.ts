@@ -5,7 +5,10 @@ import { sortKeyOf } from './ordering.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import { exportLinesOf, importLineOf, synopsisOf } from './report-lines.js'
 
-type ReportContext = { readonly entityNames: ReadonlyMap<string, string> }
+type ReportContext = {
+  readonly entityNames: ReadonlyMap<string, string>
+  readonly namespaceExportNames: ReadonlyMap<string, ReadonlyMap<string, string>>
+}
 type RenderState = {
   readonly context: ReportContext
   readonly ordered: ReadonlyArray<ChildPiece>
@@ -20,8 +23,16 @@ const isIncludedDeclaration = (declaration: { readonly private: boolean }): bool
 const isSortableIncludedChild = (piece: ChildPiece): boolean => piece.sortable && isIncludedDeclaration(piece.declaration)
 const sortedIncludedChildren = (content: ReadonlyArray<Piece>): ReadonlyArray<ChildPiece> =>
   content.filter(isChildPiece).filter(isSortableIncludedChild)
+const signatureSortKeys: Partial<Record<Declaration['kind'], string>> = {
+  callSignature: '\u0000call',
+  constructor: '\u0000constructor',
+  constructSignature: '\u0000constructSignature',
+  indexSignature: '\u0000indexSignature',
+}
+const childSortKeyOf = (declaration: Declaration): string =>
+  signatureSortKeys[declaration.kind] ?? sortKeyOf(declaration.localName)
 const orderChildren = (children: ReadonlyArray<ChildPiece>): ReadonlyArray<ChildPiece> =>
-  [...children].sort((left, right) => Order.String(sortKeyOf(left.declaration.localName), sortKeyOf(right.declaration.localName)))
+  [...children].sort((left, right) => Order.String(childSortKeyOf(left.declaration), childSortKeyOf(right.declaration)))
 const entityNameOf = (context: ReportContext, id: string, fallback: string): string => context.entityNames.get(id) ?? fallback
 const renderPiecesToString = (pieces: ReadonlyArray<Piece>, context: ReportContext): string => {
   const writer = makeWriter()
@@ -35,8 +46,13 @@ const renderBracePiece = (writer: Writer, piece: Extract<Piece, { readonly kind:
   else writer.decreaseIndent()
   writer.write(piece.text)
 }
-const renderRefPiece = (writer: Writer, piece: Extract<Piece, { readonly kind: 'ref' }>, state: RenderState): void => {
-  writer.write(entityNameOf(state.context, piece.entityId, piece.originalName))
+const renderRefPiece = (
+  writer: Writer,
+  piece: Extract<Piece, { readonly kind: 'ref' }>,
+  state: RenderState,
+  qualifiedName?: string,
+): void => {
+  writer.write(qualifiedName ?? entityNameOf(state.context, piece.entityId, piece.originalName))
 }
 const renderNamespaceExportPiece = (
   writer: Writer, piece: Extract<Piece, { readonly kind: 'namespaceExport' }>, state: RenderState,
@@ -91,7 +107,32 @@ const renderPieces = (writer: Writer, pieces: ReadonlyArray<Piece>, context: Rep
     context, ordered: orderChildren(includedSortable), firstSeparator: separatorAt(includedSortable, 0),
     lastSeparator: separatorAt(includedSortable, includedSortable.length - 1), sortIndex: 0,
   }
-  pieces.forEach((piece) => renderPiece(writer, piece, state, inlineExport))
+  let qualifier: string | undefined
+  let lastRef: string | undefined
+  pieces.forEach((piece) => {
+    if (piece.kind === 'ref') {
+      const qualifiedName = qualifier === undefined
+        ? undefined
+        : context.namespaceExportNames.get(qualifier)?.get(piece.entityId)
+      renderRefPiece(writer, piece, state, qualifiedName)
+      lastRef = piece.entityId
+      qualifier = undefined
+      return
+    }
+    if (piece.kind === 'text') {
+      renderTextPiece(writer, piece)
+      if (piece.text === '.' && lastRef !== undefined) {
+        qualifier = lastRef
+      } else {
+        qualifier = undefined
+        if (piece.text.trim() !== '') lastRef = undefined
+      }
+      return
+    }
+    qualifier = undefined
+    lastRef = undefined
+    renderPiece(writer, piece, state, inlineExport)
+  })
 }
 const renderChild = (
   writer: Writer, piece: ChildPiece, separator: string, context: ReportContext, inlineExport: boolean,
@@ -197,7 +238,9 @@ const writeEntities = (writer: Writer, model: ApiModel, context: ReportContext):
 const writeStarExports = (writer: Writer, model: ApiModel): void => {
   if (model.starExportedExternalModulePaths.length === 0) return
   writer.writeLine()
-  model.starExportedExternalModulePaths.forEach((path) => writer.writeLine(`export * from "${path}";`))
+  model.starExportedExternalModulePaths.forEach((entry) =>
+    writer.writeLine(`${entry.typeOnly ? 'export type' : 'export'} * from "${entry.path}";`),
+  )
 }
 const writeLineAsComments = (writer: Writer, line: string): void => {
   line.split('\n').forEach((part) => {
@@ -211,9 +254,24 @@ const writePackageDocumentationNote = (writer: Writer, model: ApiModel): void =>
   writer.ensureSkippedLine()
   writeLineAsComments(writer, '(No @packageDocumentation comment for this package)')
 }
+const namespaceExportNamesOfEntity = (entity: Entity): ReadonlyMap<string, string> | undefined => {
+  const names = new Map(entity.namespaceExports?.map((item) => [item.entityId, item.exportName]) ?? [])
+  entity.declarations.forEach((declaration) => {
+    declaration.content.forEach((piece) => {
+      if (piece.kind === 'namespaceExport') names.set(piece.entityId, piece.exportedName)
+    })
+  })
+  return names.size === 0 ? undefined : names
+}
 export const formatApiReport = (model: ApiModel): string => {
   const context: ReportContext = {
     entityNames: new Map(model.entities.map((entity) => [entity.id, entity.nameForEmit])),
+    namespaceExportNames: new Map(
+      model.entities.flatMap((entity) => {
+        const names = namespaceExportNamesOfEntity(entity)
+        return names === undefined ? [] : [[entity.id, names] as const]
+      }),
+    ),
   }
   const writer = makeWriter()
   writer.setTrimLeadingSpaces(true)
