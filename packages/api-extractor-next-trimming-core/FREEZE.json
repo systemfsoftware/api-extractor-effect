@@ -1,0 +1,334 @@
+{
+  "schema": "bend-freeze/v2",
+  "status": "baking",
+  "first_registered_at": "2026-12-30T12:12:19.732Z",
+  "laws_sha256": "8829c0798c781b13d104fe838fc4e13271c39ee25e502e093c4ee8c2ed949720",
+  "bake": {
+    "min_soak_hours": 168,
+    "min_clean_runs": 5,
+    "min_workload_runs": 10,
+    "started_at": "2026-12-30T18:51:58.252Z",
+    "started_commit": "cbe979ba7383b01c9b0ea13ccf7d962373450b81"
+  },
+  "freeze": null,
+  "declarations": [
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "TrimNode",
+      "text": "type TrimNode is Data: TrimNode{level: Nat, mentions: +List<Nat>, kept_below_mentions: +List<Nat>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "TrimRequest",
+      "text": "type TrimRequest is Data: TrimRequest{nodes: +List<TrimNode>, threshold: Nat}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "ReachRequest",
+      "text": "type ReachRequest is Data: ReachRequest{seeds: +List<Nat>, mentions: +List<+List<Nat>>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_one_if",
+      "text": "def add_one_if(cond: Bool, +n: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "valid_target_step",
+      "text": "def valid_target_step(+keep: Bool, +target: Nat, +tail: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "valid_targets",
+      "text": "def valid_targets(+targets: +List<Nat>, +limit: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "mention_table_length",
+      "text": "def mention_table_length(+table: +List<+List<Nat>>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_list_length",
+      "text": "def node_list_length(+nodes: +List<TrimNode>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "index_count",
+      "text": "def index_count(+indices: +List<Nat>, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "contains_index",
+      "text": "def contains_index(+indices: +List<Nat>, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "all_indices_below",
+      "text": "def all_indices_below(+indices: +List<Nat>, +limit: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "indices_ordered_from",
+      "text": "def indices_ordered_from(+rest: +List<Nat>, +previous: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "indices_ordered",
+      "text": "def indices_ordered(+indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "indices_contained",
+      "text": "def indices_contained(+part: +List<Nat>, +whole: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "all_mentions_contained",
+      "text": "def all_mentions_contained(+mentions: +List<Nat>, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "bool_list_at",
+      "text": "def bool_list_at(+flags: +List<Bool>, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "bool_list_set_true",
+      "text": "def bool_list_set_true(+flags: +List<Bool>, +index: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "mention_table_at",
+      "text": "def mention_table_at(+table: +List<+List<Nat>>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "ClosureState",
+      "text": "type ClosureState is Data: ClosureState{flags: +List<Bool>, queue: +List<Nat>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "kept_indices_from_flags",
+      "text": "def kept_indices_from_flags(+flags: +List<Bool>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "queue_from_flags",
+      "text": "def queue_from_flags(+flags: +List<Bool>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_target_step",
+      "text": "def add_target_step(+eligible: Bool, +target: Nat, +state: ClosureState) -> ClosureState:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_targets",
+      "text": "def add_targets(+targets: +List<Nat>, +n: Nat, +state: ClosureState) -> ClosureState:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "all_true_flags",
+      "text": "def all_true_flags(+remaining: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "process_queue",
+      "text": "def process_queue( fuel: Nat, +n: Nat, +table: +List<+List<Nat>>, +state: ClosureState, ) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "seed_flags",
+      "text": "def seed_flags(+remaining: Nat, +seeds: +List<Nat>, +index: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_node_count",
+      "text": "def reach_node_count(+request: ReachRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_seed_at",
+      "text": "def reach_seed_at(+request: ReachRequest, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_mentions_at",
+      "text": "def reach_mentions_at(+request: ReachRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_seeds_included_loop",
+      "text": "def reach_seeds_included_loop( +request: ReachRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_seeds_included",
+      "text": "def reach_seeds_included(+request: ReachRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_mentions_closed_loop",
+      "text": "def reach_mentions_closed_loop( +request: ReachRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reach_mentions_closed",
+      "text": "def reach_mentions_closed(+request: ReachRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "reachable_indices",
+      "text": "def reachable_indices(+request: ReachRequest) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_level_at",
+      "text": "def node_level_at(+nodes: +List<TrimNode>, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_above_mentions_at",
+      "text": "def node_above_mentions_at(+nodes: +List<TrimNode>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "node_below_mentions_at",
+      "text": "def node_below_mentions_at(+nodes: +List<TrimNode>, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "choose_mentions",
+      "text": "def choose_mentions(+above: Bool, +mentions: +List<Nat>, +kept: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seed_step",
+      "text": "def trim_seed_step( +nodes: +List<TrimNode>, +index: Nat, +threshold: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_step",
+      "text": "def trim_mentions_step( +nodes: +List<TrimNode>, +index: Nat, +threshold: Nat, ) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_node_count",
+      "text": "def trim_node_count(+request: TrimRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_level_at",
+      "text": "def trim_level_at(+request: TrimRequest, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_is_seed",
+      "text": "def trim_is_seed(+request: TrimRequest, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_above_mentions_at",
+      "text": "def trim_above_mentions_at(+request: TrimRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_below_mentions_at",
+      "text": "def trim_below_mentions_at(+request: TrimRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_at",
+      "text": "def trim_mentions_at(+request: TrimRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seed_flags",
+      "text": "def trim_seed_flags(+nodes: +List<TrimNode>, +threshold: Nat) -> +List<Bool>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_effective_table",
+      "text": "def trim_effective_table( +nodes: +List<TrimNode>, +threshold: Nat, ) -> +List<+List<Nat>>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seeds_included_loop",
+      "text": "def trim_seeds_included_loop( +request: TrimRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_seeds_included",
+      "text": "def trim_seeds_included(+request: TrimRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_closed_loop",
+      "text": "def trim_mentions_closed_loop( +request: TrimRequest, +indices: +List<Nat>, +remaining: Nat, +index: Nat, ) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trim_mentions_closed",
+      "text": "def trim_mentions_closed(+request: TrimRequest, +indices: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "trimmed_indices",
+      "text": "def trimmed_indices(+request: TrimRequest) -> +List<Nat>:"
+    }
+  ]
+}
