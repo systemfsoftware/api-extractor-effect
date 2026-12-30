@@ -13,6 +13,8 @@ const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, 
 const tagRank = (tag: ReleaseTag): number => TAG_RANK[tag]
 const commentField = (comment: string | undefined): { readonly comment?: string } =>
   comment === undefined ? {} : { comment }
+const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
+  doc === undefined ? {} : { packageDocumentation: doc }
 const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined, packageName: string): Declaration => {
   const doc = effectiveDoc({ parsed: parseDoc({ commentText: raw.comment, kind: raw.kind, packageName }), parentTag })
   return {
@@ -328,5 +330,6 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
     typeReferenceDirectives: sortedUnique(facts.typeReferenceDirectives),
     libReferenceDirectives: sortedUnique(facts.libReferenceDirectives),
     hasPackageDocumentation: facts.hasPackageDocumentation,
+    ...packageDocumentationField(facts.packageDocumentation),
   }
 }

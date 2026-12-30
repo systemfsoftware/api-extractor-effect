@@ -1,8 +1,9 @@
-// Mirrors the proved trimming step in trimming.bend and PROOF.bend.
-// Nodes are indices 0..n-1; levels[i] is the node's release rank and mentions[i] the indices it names.
+// Nodes are indices 0..n-1; levels[i] is the node's release rank, mentions[i] the indices it names when written at or
+// above the threshold, and keptBelowMentions[i] the indices it names when kept below the threshold in full.
 export const trimmedIndices = (request: {
   readonly levels: ReadonlyArray<number>
   readonly mentions: ReadonlyArray<ReadonlyArray<number>>
+  readonly keptBelowMentions?: ReadonlyArray<ReadonlyArray<number>>
   readonly threshold: number
 }): ReadonlyArray<number> => {
   const kept = new Set<number>()
@@ -16,7 +17,9 @@ export const trimmedIndices = (request: {
   while (queue.length > 0) {
     const index = queue.shift()
     if (index === undefined) break
-    for (const target of request.mentions[index] ?? []) {
+    const below = (request.levels[index] ?? 0) < request.threshold
+    const mentions = (below ? request.keptBelowMentions?.[index] : undefined) ?? request.mentions[index] ?? []
+    for (const target of mentions) {
       if (!kept.has(target)) {
         kept.add(target)
         queue.push(target)

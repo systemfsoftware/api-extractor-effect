@@ -1,11 +1,9 @@
 import { makeWriter, type Writer } from './indented-writer.js'
-import type { ApiModel, Declaration, DeclarationKind, Entity, Piece, ReleaseTag } from './model.js'
-import { entityIdsOfPieces } from './piece-ids.js'
+import type { ApiModel, Declaration, DeclarationKind, Entity, Piece } from './model.js'
 import type { RollupVariant } from './request.schema.js'
 import { namespaceMemberAliasesOf, type NamespaceMemberAliases } from './rollup-aliases.js'
-import { trimmedIndices } from './trimming/trimmed.js'
+import { entityLevel, keptEntityIdsOf, levelIn, reachableEntitiesOf, releaseRank } from './rollup-trimming.js'
 
-const RELEASE_RANK: Record<ReleaseTag, number> = { none: 3, internal: 0, alpha: 1, beta: 2, public: 3 }
 const THRESHOLD: Record<RollupVariant, number> = { untrimmed: -1, alpha: 1, beta: 2, public: 3 }
 
 export type RollupFormatOptions = {
@@ -20,60 +18,6 @@ type RollupContext = {
   readonly namespaceMemberAliases: NamespaceMemberAliases
   readonly threshold: number
   readonly omitTrimmingComments: boolean
-}
-
-const releaseRank = (tag: ReleaseTag): number => RELEASE_RANK[tag]
-
-const entityLevel = (entity: Entity): number =>
-  entity.kind === 'import'
-    ? (entity.exportNames.length > 0 ? 3 : -1)
-    : releaseRank(entity.maxEffectiveReleaseTag)
-
-const isIncludedDeclaration = (declaration: { readonly private: boolean }): boolean => !declaration.private
-const mentionIdsOf = (entity: Entity): ReadonlyArray<string> => {
-  if (entity.namespaceExports !== undefined) {
-    return entity.namespaceExports.map((item) => item.entityId)
-  }
-  const content = entity.declarations
-    .filter(isIncludedDeclaration)
-    .flatMap((declaration) => declaration.content)
-  return [...new Set(entityIdsOfPieces(isIncludedDeclaration)(content))]
-}
-
-const reachableEntitiesOf = (
-  model: ApiModel,
-  byId: ReadonlyMap<string, Entity>,
-): ReadonlyArray<Entity> => {
-  const reachable = new Set<string>()
-  const stack: Array<string> = model.entities
-    .filter((entity) => entity.exportNames.length > 0)
-    .map((entity) => entity.id)
-  while (stack.length > 0) {
-    const id = stack.pop()
-    if (id === undefined || reachable.has(id)) continue
-    reachable.add(id)
-    const entity = byId.get(id)
-    if (entity === undefined) continue
-    mentionIdsOf(entity).forEach((target) => {
-      if (!reachable.has(target)) stack.push(target)
-    })
-  }
-  return model.entities.filter((entity) => reachable.has(entity.id))
-}
-
-const keptEntityIdsOf = (
-  reachable: ReadonlyArray<Entity>,
-  threshold: number,
-): ReadonlySet<string> => {
-  const indexById = new Map(reachable.map((entity, index) => [entity.id, index]))
-  const levels = reachable.map(entityLevel)
-  const mentions = reachable.map((entity) =>
-    mentionIdsOf(entity).flatMap((id) => {
-      const index = indexById.get(id)
-      return index === undefined ? [] : [index]
-    }))
-  const kept = trimmedIndices({ levels, mentions, threshold })
-  return new Set(kept.map((index) => reachable[index]?.id).filter((id): id is string => id !== undefined))
 }
 
 const isInlineExport = (entity: Entity): boolean =>
@@ -244,6 +188,7 @@ const renderPieces = (
   let afterQualifierDot = false
   pieces.forEach((piece) => {
     if (piece.kind === 'namespaceExport') {
+      if (levelIn({ byId: context.byId, threshold: context.threshold, entityId: piece.entityId }) < context.threshold) return
       if (wroteNamespaceExport) writer.write(', ')
       writer.write(namespaceExportText(context, piece))
       wroteNamespaceExport = true
@@ -297,6 +242,7 @@ const renderSyntheticNamespace = (
   writer.writeLine(`${inlineExport ? 'export ' : ''}declare namespace ${entity.rollupNameForEmit} {`)
   writer.increaseIndent()
   const clauses = (entity.namespaceExports ?? [])
+    .filter((item) => levelIn({ byId: context.byId, threshold: context.threshold, entityId: item.entityId }) >= context.threshold)
     .map((item) => {
       const name = context.names.get(item.entityId) ?? item.exportName
       return name === item.exportName ? name : `${name} as ${item.exportName}`
@@ -352,10 +298,16 @@ export const formatRollup = (options: RollupFormatOptions): string => {
     threshold,
     omitTrimmingComments: options.omitTrimmingComments === true,
   }
-  const reachable = reachableEntitiesOf(model, context.byId)
-  const kept = keptEntityIdsOf(reachable, threshold)
+  const reachable = reachableEntitiesOf({ model, byId: context.byId })
+  const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold })
   const writer = makeWriter()
   writer.setTrimLeadingSpaces(true)
+  if (model.packageDocumentation !== undefined) {
+    writer.setTrimLeadingSpaces(false)
+    writer.writeLine(model.packageDocumentation)
+    writer.setTrimLeadingSpaces(true)
+    writer.ensureSkippedLine()
+  }
   const directives = [
     ...model.typeReferenceDirectives.map((directive) => `/// <reference types="${directive}" />`),
     ...model.libReferenceDirectives.map((directive) => `/// <reference lib="${directive}" />`),
