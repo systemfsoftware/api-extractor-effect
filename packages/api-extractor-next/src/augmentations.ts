@@ -8,7 +8,7 @@ import { Compiler, type CompilerMethods, type CompilerSources } from './compiler
 import { cutDeclarationAt, declarationKindOfNode } from './cut.js'
 import { LocalModuleAugmentation, ScriptGlobalDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
-import type { RawAugmentation } from './model.js'
+import type { RawAugmentation, RawDeclaration, RawPiece } from './model.js'
 import { isRelativeModuleSpecifier } from './module-specifier.js'
 import type { ExtractReportRequest } from './request.schema.js'
 import type { ExtractionIndex } from './resolver-types.js'
@@ -144,6 +144,64 @@ const cutContextOf = (index: FileIndex, indexData: ExtractionIndex) => ({
   shadowedNames: index.shadowedNames,
   bindingRenames: new Map<Node, string>(),
 })
+const fieldKeyOf = (name: string, value: string): string => `${name}:${value.length}:${value};`
+const fieldsKeyOf = (fields: ReadonlyArray<readonly [string, string]>): string =>
+  fields.map(([name, value]) => fieldKeyOf(name, value)).join('')
+const flagKeyOf = (value: true | undefined): string => (value === true ? '1' : '0')
+const namesKeyOf = (names: ReadonlyArray<string> | undefined): string =>
+  names === undefined ? 'none' : names.map((name) => `${name.length}:${name}`).join('|')
+const listKeyOf = (items: ReadonlyArray<string>): string =>
+  items.map((item) => `${item.length}:${item}`).join('|')
+const pieceKeyOf = (piece: RawPiece): string => {
+  if (piece.kind === 'text') {
+    return fieldsKeyOf([['kind', 'text'], ['text', piece.text], ['accessDot', flagKeyOf(piece.accessDot)]])
+  }
+  if (piece.kind === 'brace') return fieldsKeyOf([['kind', 'brace'], ['text', piece.text]])
+  if (piece.kind === 'ref') {
+    return fieldsKeyOf([
+      ['kind', 'ref'],
+      ['entityId', piece.entityId],
+      ['originalName', piece.originalName],
+      ['heritage', flagKeyOf(piece.heritage)],
+      ['qualifier', flagKeyOf(piece.qualifier)],
+      ['shadowedNames', namesKeyOf(piece.shadowedNames)],
+    ])
+  }
+  if (piece.kind === 'namespaceExport') {
+    return fieldsKeyOf([
+      ['kind', 'namespaceExport'],
+      ['entityId', piece.entityId],
+      ['originalName', piece.originalName],
+      ['exportedName', piece.exportedName],
+    ])
+  }
+  if (piece.kind === 'importType') {
+    return fieldsKeyOf([
+      ['kind', 'importType'],
+      ['entityId', piece.entityId],
+      ['nestedQualifier', piece.nestedQualifier],
+      ['shadowedNames', namesKeyOf(piece.shadowedNames)],
+      ['typeArguments', listKeyOf(piece.typeArguments.map((argumentsList) =>
+        listKeyOf(argumentsList.map(pieceKeyOf))))],
+    ])
+  }
+  return fieldsKeyOf([
+    ['kind', 'child'],
+    ['separator', piece.separator],
+    ['sortable', piece.sortable ? '1' : '0'],
+    ['synopsis', piece.synopsis ? '1' : '0'],
+    ['declaration', declarationKeyOf(piece.declaration)],
+  ])
+}
+const declarationKeyOf = (declaration: RawDeclaration): string =>
+  fieldsKeyOf([
+    ['kind', declaration.kind],
+    ['localName', declaration.localName],
+    ['private', declaration.private ? '1' : '0'],
+    ['isConst', flagKeyOf(declaration.isConst)],
+    ['comment', declaration.comment ?? ''],
+    ['content', listKeyOf(declaration.content.map(pieceKeyOf))],
+  ])
 const rawAugmentationOf = (input: {
   readonly request: ExtractReportRequest
   readonly index: FileIndex
@@ -166,19 +224,16 @@ const rawAugmentationOf = (input: {
     kind: input.kind,
     ...(input.moduleName === undefined ? {} : { moduleName: input.moduleName }),
     owners: input.owners,
-    sortKey: `${input.moduleName ?? 'global'}\u0000${declaration.comment ?? ''}\u0000${node.getText(sourceFile)}`,
+    sortKey: `${input.moduleName ?? 'global'}\u0000${node.getText(sourceFile)}\u0000${declarationKeyOf(declaration)}`,
     declaration,
   }
 }
-const augmentationKeyOf = (augmentation: RawAugmentation): string => {
-  const fields = [
-    augmentation.kind,
-    augmentation.moduleName ?? '',
-    augmentation.declaration.comment ?? '',
-    augmentation.sortKey,
-  ]
-  return fields.map((field) => `${field.length}:${field}`).join('|')
-}
+const augmentationKeyOf = (augmentation: RawAugmentation): string =>
+  fieldsKeyOf([
+    ['kind', augmentation.kind],
+    ['moduleName', augmentation.moduleName ?? ''],
+    ['declaration', declarationKeyOf(augmentation.declaration)],
+  ])
 const mergeAugmentations = (
   augmentations: ReadonlyArray<RawAugmentation>,
 ): ReadonlyArray<RawAugmentation> => {

@@ -1,6 +1,7 @@
 ---
 title: Declaration augmentations belong to the reachable declaration graph, not the top-level statement list
 date: 2026-12-30
+last_updated: 2026-12-30
 category: logic-errors
 module: "@systemfsoftware/api-extractor-next"
 problem_type: logic_error
@@ -48,8 +49,10 @@ silently omit behaviour the source promised.
   top-level interface: moving it into a module rollup changes its meaning or drops it.
 - A namespace or `export default` inside a block is rewritten as if it were a top-level entity.
 - A member inside the block carries a release tag and appears in the public rollup.
-- The same augmentation text appears twice in the published declarations, and the report or rollup
-  prints it twice.
+- The same augmentation block appears twice in the published declarations over the same resolved
+  declarations, and the report or rollup prints it twice.
+- Two blocks have equal source text but name different declarations, and deduplication keeps one
+  block against the wrong entry's type.
 
 ## Architectural invariants
 
@@ -60,9 +63,12 @@ silently omit behaviour the source promised.
 - **One model node per augmentation block.** Store its kind, module name when present, owner
   entries, stable sort key, and declaration with resolved references. Report and rollup writers
   render from this model only; they never inspect the syntax tree.
-- **A block's identity is its kind, module name, comment and text.** Two identical blocks reached
-  through more than one file or owner set are one model node whose owner entries are the union of
-  both; the report and rollup write it once. A repeated block is not a second declaration.
+- **A block's identity is its kind, module name, cut declaration content and every reference's
+  resolved declaration target.** Equal source text alone never merges blocks: the comment and
+  written form must match, and each name in the block must resolve to the same declaration on
+  both sides. Two blocks that match are one model node whose owner entries are the union of
+  both; the report and rollup write it once. A repeated block is not a second declaration, and
+  equal text over different declarations stays two blocks.
 - **References inside a block resolve like any other piece.** Cut the block with exports
   preserved and identifier targets intact so a reference to a renamed declaration gets the
   rollup name, while a name declared inside the block stays local text and is never confused
@@ -121,6 +127,9 @@ silently omit behaviour the source promised.
   only that member.
 - A published package whose entry repeats the same global augmentation; extraction writes it
   once to the report and rollup, and its known-difference entry records the single block.
+- Two entries with equal block text over different local types, proving both blocks stay with
+  their own renamed type and strict consumers of each entry compile alone; and two entries with
+  equal block text over one shared imported type, proving one block is written once.
 - A consumer compile with `strict` and `skipLibCheck: false` as the final proof: text equality
   alone cannot prove the emitted block still type-checks in consumer code. Compile each rollup
   variant in its own TypeScript program: global augmentations in two variants collide on type

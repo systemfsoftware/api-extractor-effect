@@ -401,6 +401,26 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     },
   },
   {
+    name: 'g3-same-text-different-types',
+    packageName: 'same-text-different-types',
+    files: ['index.d.ts', 'b.d.ts'],
+    expectedFiles: [
+      'report.api.md', 'shared.d.ts', 'augmentation.d.ts', 'augmentation-2.d.ts', 'index.d.ts', 'b.d.ts',
+    ],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
+    name: 'g3-same-text-shared-type',
+    packageName: 'same-text-shared-type',
+    files: ['o.d.ts', 'index.d.ts', 'b.d.ts'],
+    expectedFiles: ['report.api.md', 'shared.d.ts', 'index.d.ts', 'b.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
     name: 'g3-side-effect-import',
     packageName: 'side-effect-import',
     files: ['index.d.ts', 'augment.d.ts'],
@@ -1001,6 +1021,38 @@ declare const values: number[]
 export const value = values.zz()
 `,
     expectFailureText: "Property 'zz' does not exist",
+  },
+  {
+    name: 'g3-same-text-different-types-owner-index',
+    gapCase: 'g3-same-text-different-types',
+    consumer: `import './index.js'
+declare const values: number[]
+export const value: 1 = values.zz().i
+`,
+  },
+  {
+    name: 'g3-same-text-different-types-owner-b',
+    gapCase: 'g3-same-text-different-types',
+    consumer: `import './b.js'
+declare const values: number[]
+export const value: 1 = values.zz().b
+`,
+  },
+  {
+    name: 'g3-same-text-shared-type-entry-index',
+    gapCase: 'g3-same-text-shared-type',
+    consumer: `import './index.js'
+declare const values: number[]
+export const value: 1 = values.zz().i
+`,
+  },
+  {
+    name: 'g3-same-text-shared-type-entry-b',
+    gapCase: 'g3-same-text-shared-type',
+    consumer: `import './b.js'
+declare const values: number[]
+export const value: 1 = values.zz().i
+`,
   },
   {
     name: 'g3-three-entries-two-owners',

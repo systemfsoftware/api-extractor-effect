@@ -22,6 +22,8 @@ Each case was run with the repository's installed `@microsoft/api-extractor` 7.6
 | [g3-multi-entry-missing-export](g3-multi-entry-missing-export/case.md) | G3 | 3898 | an owner entry borrows a type another entry exports for a block reference |
 | [g3-owner-only-block-two-entries](g3-owner-only-block-two-entries/case.md) | G3 | 3557 | a block owned by one entry leaks through the shared file to another entry |
 | [g3-three-entries-two-owners](g3-three-entries-two-owners/case.md) | G3 | 3557 | two owner sets of blocks share one file instead of numbered owner files sorted by entry names |
+| [g3-same-text-different-types](g3-same-text-different-types/case.md) | G3 | - | identical block text over different referenced types keeps both blocks |
+| [g3-same-text-shared-type](g3-same-text-shared-type/case.md) | G3 | - | identical block text over one shared type merges into one block |
 | [g3-side-effect-import](g3-side-effect-import/case.md) | G3 | 3898 | a side-effect import hides the block in its module |
 | [g3-block-missing-export](g3-block-missing-export/case.md) | G3 | 3898 | a type named by a block is missing without a `MissingExport` error |
 | [g3-local-augmentation](g3-local-augmentation/case.md) | G3 | 1709 | a block augmenting a local package file is written as a module that does not ship |
