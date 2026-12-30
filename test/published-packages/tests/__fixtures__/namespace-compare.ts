@@ -141,12 +141,29 @@ const normalizeBlock = (
     .map(normalizeExportListLine)
     .join('\n')
 
+type NamespaceBlock = {
+  readonly piece: string
+  readonly text: string
+}
+
+const naturalNameOfBlock = (
+  rawText: string,
+  fallbackName: string,
+  metadata: NamespaceEntryMetadata,
+  aliasTargets: ReadonlyMap<string, string>,
+): string => {
+  const natural = [...metadata.aliases]
+    .sort((left, right) => right.alias.length - left.alias.length)
+    .find(({ alias }) => new RegExp(`(?<![\\w$])${escapeRegex(alias)}(?![\\w$])`).test(rawText))
+  return natural?.name ?? replaceAliases(fallbackName, aliasTargets)
+}
+
 const namespaceBlocksOf = (input: {
   readonly namespaceReport: string
   readonly metadata: NamespaceEntryMetadata
   readonly aliasTargets: ReadonlyMap<string, string>
   readonly qualifiedRenames: ReadonlyMap<string, string>
-}): ReadonlyMap<string, number> => {
+}): ReadonlyArray<NamespaceBlock> => {
   const aliasPatterns = input.metadata.aliases.map(
     ({ alias }) => new RegExp(`(?<![\\w$])${escapeRegex(alias)}(?![\\w$])`),
   )
@@ -157,12 +174,32 @@ const namespaceBlocksOf = (input: {
     existing.push(block.text)
     grouped.set(block.name, existing)
   })
-  const texts = new Map<string, number>()
+  return [...grouped.entries()].map(([name, parts]) => {
+    const rawText = parts.join('\n\n')
+    return {
+      piece: `local:${naturalNameOfBlock(rawText, name, input.metadata, input.aliasTargets)}`,
+      text: normalizeBlock(rawText, input.aliasTargets, input.qualifiedRenames),
+    }
+  })
+}
+
+const printedBlocksOf = (input: {
+  readonly report: string
+  readonly aliasTargets: ReadonlyMap<string, string>
+  readonly qualifiedRenames: ReadonlyMap<string, string>
+}): Map<string, number> => {
+  const grouped = new Map<string, Array<string>>()
+  reportBlocksOf(input.report).blocks.forEach((block) => {
+    const existing = grouped.get(block.name) ?? []
+    existing.push(block.text)
+    grouped.set(block.name, existing)
+  })
+  const counts = new Map<string, number>()
   grouped.forEach((parts) => {
     const normalized = normalizeBlock(parts.join('\n\n'), input.aliasTargets, input.qualifiedRenames)
-    texts.set(normalized, (texts.get(normalized) ?? 0) + 1)
+    counts.set(normalized, (counts.get(normalized) ?? 0) + 1)
   })
-  return texts
+  return counts
 }
 
 export const namespaceMatchedDifferencesOf = (input: {
@@ -180,13 +217,15 @@ export const namespaceMatchedDifferencesOf = (input: {
   const namespaceImports = new Set(
     namespaceParts.imports.map((line) => normalizeImportLine(line, aliasTargets)),
   )
-  const remainingBlocks = new Map(namespaceBlocksOf({
+  const remainingBlocks = namespaceBlocksOf({
     namespaceReport: input.namespaceReport,
     metadata: input.metadata,
     aliasTargets,
     qualifiedRenames,
-  }))
-  return input.differences.filter((difference) => {
+  })
+  const printedBlocks = printedBlocksOf({ report: input.oursReport, aliasTargets, qualifiedRenames })
+  const usedBlocks = new Set<number>()
+  const keptDifferences = input.differences.filter((difference) => {
     if (difference.microsoft !== '<missing>') return true
     if (difference.piece === 'order') return true
     if (difference.piece.startsWith('import ')) {
@@ -194,9 +233,21 @@ export const namespaceMatchedDifferencesOf = (input: {
     }
     if (!difference.piece.startsWith('local:')) return true
     const normalized = normalizeBlock(difference.ours, aliasTargets, qualifiedRenames)
-    const count = remainingBlocks.get(normalized) ?? 0
-    if (count === 0) return true
-    remainingBlocks.set(normalized, count - 1)
+    const index = remainingBlocks.findIndex((block, candidate) => !usedBlocks.has(candidate) && block.text === normalized)
+    if (index < 0) return true
+    usedBlocks.add(index)
+    const printedCount = printedBlocks.get(normalized) ?? 0
+    if (printedCount > 0) printedBlocks.set(normalized, printedCount - 1)
     return false
   })
+  const leftoverDifferences = remainingBlocks.flatMap((block, index) => {
+    if (usedBlocks.has(index)) return []
+    const printedCount = printedBlocks.get(block.text) ?? 0
+    if (printedCount > 0) {
+      printedBlocks.set(block.text, printedCount - 1)
+      return []
+    }
+    return [{ piece: block.piece, ours: '<missing>', microsoft: block.text }]
+  }).sort((left, right) => left.piece.localeCompare(right.piece) || left.microsoft.localeCompare(right.microsoft))
+  return [...keptDifferences, ...leftoverDifferences]
 }
