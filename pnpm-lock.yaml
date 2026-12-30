@@ -405,6 +405,9 @@ importers:
       '@systemfsoftware/api-extractor-next-naming-core':
         specifier: workspace:^
         version: link:../api-extractor-next-naming-core
+      '@systemfsoftware/api-extractor-next-trimming-core':
+        specifier: workspace:^
+        version: link:../api-extractor-next-trimming-core
       '@systemfsoftware/effect-machine':
         specifier: 1.0.0-beta.3
         version: 1.0.0-beta.3(effect@4.2.1)(oxc-parser@0.150.0)
@@ -454,6 +457,7 @@ importers:
 
   packages/api-extractor-next-cutting-core: {}
   packages/api-extractor-next-naming-core: {}
+  packages/api-extractor-next-trimming-core: {}
 
   test/api-extractor:
     devDependencies:
