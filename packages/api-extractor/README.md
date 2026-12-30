@@ -6,8 +6,10 @@ package's API report and the public declaration files its `package.json` `export
 ## Install
 
 ```sh
-npm install @systemfsoftware/api-extractor
+npm install @systemfsoftware/api-extractor@beta
 ```
+
+`latest` is still the 0.x extractor; this beta is published under the `beta` dist-tag.
 
 Node.js `>=26.0.0`. Its peers are `effect@^4.1.7` and `typescript@>=7.1.0-beta <8`.
 
