@@ -294,6 +294,25 @@ describe('extractOutputs on import meaning', (it) => {
     })
   })
 
+  it('Should_FailWithMissingExport_When_AugmentationNamesUnexportedType', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      "import type { Hidden } from './hidden.js'\n/** @public */\nexport interface Widget { size: number }\ndeclare global {\n  interface Window {\n    hidden: Hidden;\n  }\n}\n",
+      [['hidden.d.ts', 'export interface Hidden { value: string }\n']],
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Hidden',
+      declaration: 'Window.hidden',
+      missing: expect.arrayContaining([
+        expect.objectContaining({
+          typeName: 'Hidden',
+          sourceFile: 'hidden.d.ts',
+          declarationFile: 'index.d.ts',
+        }),
+      ]),
+    })
+  })
+
   it('Should_FailWithMissingExport_When_LocalImportTypeMemberIsNotExported', function* ({ expect }) {
     const error = yield* dtsErrorOf(
       "/** @public */\nexport type T = { b: import('./lib.js').L }\n",
