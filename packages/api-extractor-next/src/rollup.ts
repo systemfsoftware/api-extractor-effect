@@ -80,11 +80,11 @@ const isInlineExport = (entity: Entity): boolean =>
   entity.shouldInlineExport ||
   (entity.kind === 'namespace' &&
     entity.exportNames.length === 1 &&
-    entity.exportNames[0] === entity.nameForEmit &&
-    !entity.typeOnlyExportNames.includes(entity.nameForEmit))
+    entity.exportNames[0] === entity.rollupNameForEmit &&
+    !entity.typeOnlyExportNames.includes(entity.rollupNameForEmit))
 
 const importLineOfRollup = (entity: Entity, info: NonNullable<Entity['importInfo']>): string => {
-  const name = entity.nameForEmit
+  const name = entity.rollupNameForEmit
   const typeOnly = info.isTypeOnlyEverywhere
   const namedClause = (imported: string): string => {
     const clause = imported === name ? imported : `${imported} as ${name}`
@@ -123,10 +123,10 @@ const exportLineOfRollup = (entity: Entity, exportName: string): string => {
   const typeOnly = entity.typeOnlyExportNames.includes(exportName)
   if (exportName === 'default') {
     return typeOnly
-      ? `export type { ${entity.nameForEmit} as default };`
-      : `export default ${entity.nameForEmit};`
+      ? `export type { ${entity.rollupNameForEmit} as default };`
+      : `export default ${entity.rollupNameForEmit};`
   }
-  const clause = entity.nameForEmit === exportName ? exportName : `${entity.nameForEmit} as ${exportName}`
+  const clause = entity.rollupNameForEmit === exportName ? exportName : `${entity.rollupNameForEmit} as ${exportName}`
   return `export ${typeOnly ? 'type ' : ''}{ ${clause} };`
 }
 
@@ -294,7 +294,7 @@ const renderSyntheticNamespace = (
   inlineExport: boolean,
 ): void => {
   writer.ensureSkippedLine()
-  writer.writeLine(`${inlineExport ? 'export ' : ''}declare namespace ${entity.nameForEmit} {`)
+  writer.writeLine(`${inlineExport ? 'export ' : ''}declare namespace ${entity.rollupNameForEmit} {`)
   writer.increaseIndent()
   const clauses = (entity.namespaceExports ?? [])
     .map((item) => {
@@ -333,7 +333,7 @@ const renderEntity = (
     if (trimmed) {
       if (!context.omitTrimmingComments) {
         writer.ensureSkippedLine()
-        writer.writeLine(`/* Excluded declaration from this release type: ${entity.nameForEmit} */`)
+        writer.writeLine(`/* Excluded declaration from this release type: ${entity.rollupNameForEmit} */`)
       }
       return
     }
@@ -346,7 +346,7 @@ export const formatRollup = (options: RollupFormatOptions): string => {
   const { model } = options
   const threshold = THRESHOLD[options.variant]
   const context: RollupContext = {
-    names: new Map(model.entities.map((entity) => [entity.id, entity.nameForEmit])),
+    names: new Map(model.entities.map((entity) => [entity.id, entity.rollupNameForEmit])),
     byId: new Map(model.entities.map((entity) => [entity.id, entity])),
     namespaceMemberAliases: namespaceMemberAliasesOf(model),
     threshold,
@@ -380,7 +380,7 @@ export const formatRollup = (options: RollupFormatOptions): string => {
     if (!kept.has(entity.id)) {
       if (!context.omitTrimmingComments) {
         writer.ensureSkippedLine()
-        writer.writeLine(`/* Excluded from this release type: ${entity.nameForEmit} */`)
+        writer.writeLine(`/* Excluded from this release type: ${entity.rollupNameForEmit} */`)
       }
       continue
     }

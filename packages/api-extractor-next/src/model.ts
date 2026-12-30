@@ -68,6 +68,7 @@ type EntityBase = {
   readonly typeOnlyExportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
   readonly nameForEmit: string
+  readonly rollupNameForEmit: string
   readonly sortKey: string
   readonly canonicalReference: string
   readonly consumable: boolean

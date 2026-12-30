@@ -128,12 +128,13 @@ const declarationsOfLocal = (raw: Extract<RawEntityFact, { readonly kind: 'local
   return [first, ...rest]
 }
 const entityCommonOf = (
-  raw: RawEntityFact, packageName: string, nameForEmit: string, exportNames: ReadonlyArray<string>, consumable: boolean,
+  raw: RawEntityFact, packageName: string, nameForEmit: string, rollupNameForEmit: string,
+  exportNames: ReadonlyArray<string>, consumable: boolean,
 ) => {
   const typeOnlyExportNames = typeOnlyNamesOf(raw, exportNames)
   return {
     id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), exportNames, typeOnlyExportNames,
-    references: raw.references, nameForEmit, sortKey: sortKeyOf(nameForEmit),
+    references: raw.references, nameForEmit, rollupNameForEmit, sortKey: sortKeyOf(nameForEmit),
     canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
     consumable,
     shouldInlineExport: shouldInlineExport(raw, exportNames, typeOnlyExportNames, nameForEmit),
@@ -167,9 +168,11 @@ const buildEntityMatch = pipe(
     import: (raw, common, namespaceExports, packageName) => buildImportEntity(raw, common, namespaceExports, packageName),
   }),
 )
-const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: string, consumable: boolean): Entity => {
+const buildEntity = (
+  raw: RawEntityFact, packageName: string, nameForEmit: string, rollupNameForEmit: string, consumable: boolean,
+): Entity => {
   const exportNames = sortedUnique(raw.exportNames)
-  const common = entityCommonOf(raw, packageName, nameForEmit, exportNames, consumable)
+  const common = entityCommonOf(raw, packageName, nameForEmit, rollupNameForEmit, exportNames, consumable)
   const namespaceExports = namespaceExportsOf(raw)
   return buildEntityMatch(common, namespaceExports, packageName, raw)
 }
@@ -281,15 +284,25 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
   const visibleIds = visibleEntityIdsOf(facts.entities)
   const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id) || reachableSet.has(entity.id))
   const namedIds = new Set(namedEntities.map((entity) => entity.id))
-  const nameOrder = [...namedEntities, ...facts.entities.filter((entity) => !namedIds.has(entity.id))]
-  const entries = nameOrder.map((entity) => ({
+  const entries = namedEntities.map((entity) => ({
     idealName: idealNameOf(entity),
     exportNames: entity.exportNames,
     declared: isConsumable(entity) || entity.importInfo !== undefined,
   }))
   const names = assignNames({ entries, globalNames: facts.globalNames })
-  const nameById = new Map(nameOrder.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
+  const nameById = new Map(namedEntities.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
   const nameOf = (entity: RawEntityFact): string => nameById.get(entity.id) ?? entity.localName
+  const rollupNameOrder = [...namedEntities, ...facts.entities.filter((entity) => !namedIds.has(entity.id))]
+  const rollupEntries = rollupNameOrder.map((entity) => ({
+    idealName: idealNameOf(entity),
+    exportNames: entity.exportNames,
+    declared: isConsumable(entity) || entity.importInfo !== undefined,
+  }))
+  const rollupNames = assignNames({ entries: rollupEntries, globalNames: facts.globalNames })
+  const rollupNameById = new Map(
+    rollupNameOrder.map((entity, index) => [entity.id, nameAt(rollupNames, index, entity.localName)]),
+  )
+  const rollupNameOf = (entity: RawEntityFact): string => rollupNameById.get(entity.id) ?? entity.localName
   const sortKeys = facts.entities.map((entity) => sortKeyOf(nameOf(entity)))
   const order = facts.entities.map((_, index) => index).sort(compareSortKeys(sortKeys))
   const rankOfId = new Map<string, number>()
@@ -302,7 +315,7 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
     const entity = facts.entities[entityIndex]
     return entity === undefined
       ? []
-      : [buildEntity(entity, facts.packageName, nameOf(entity), printedRanks.has(rank))]
+      : [buildEntity(entity, facts.packageName, nameOf(entity), rollupNameOf(entity), printedRanks.has(rank))]
   })
   return {
     packageName: facts.packageName, entryPoint: facts.entryPoint, entities,
