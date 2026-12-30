@@ -1,5 +1,5 @@
 import { NodeServices } from '@effect/platform-node'
-import { extractReport } from '@systemfsoftware/api-extractor-next'
+import { extractOutputs } from '@systemfsoftware/api-extractor-next'
 import { Effect, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -19,8 +19,12 @@ import {
   OUTPUT_FILES,
   PREPARED_ROOT,
   preparedPackageDirectory,
+  nextErrorPathOf,
+  nextFilePathOf,
+  ROLLUP_OUTPUTS,
   TOOL_NAMES,
   TOOL_OUTPUT_FILES,
+  type RollupOutput,
   type ToolName,
 } from './prepared.js'
 import { PublishedPackagesError } from './published-packages-error.schema.js'
@@ -58,6 +62,8 @@ const cliPathOf = (tool: ToolName): string =>
   tool === 'ours'
     ? join(packageRootOf('@systemfsoftware/api-extractor'), 'dist', 'cli.mjs')
     : join(packageRootOf('@microsoft/api-extractor'), 'bin', 'api-extractor')
+
+const tscPathOf = (): string => join(packageRootOf('typescript'), 'bin', 'tsc')
 
 const configFileNameOf = (tool: ToolName): string => (tool === 'ours' ? 'api-extractor.json' : 'api-extractor.microsoft.json')
 
@@ -271,14 +277,105 @@ const runAndCheck = (
     })
   })
 
-const runNext = (pkg: PublishedPackage, folder: string): Effect.Effect<void, PublishedPackagesError> =>
+const writeNextFile = (pkg: PublishedPackage, file: string, text: string): Effect.Effect<void, PublishedPackagesError> =>
+  Effect.try({
+    try: () => writeFileSync(nextFilePathOf({ packageName: pkg.name, file }), text),
+    catch: (cause) =>
+      new PublishedPackagesError({
+        packageName: pkg.name,
+        tool: 'next',
+        step: `writing next ${file}`,
+        cause,
+      }),
+  })
+
+const errorLinesOf = (stdout: string, stderr: string): ReadonlyArray<string> =>
+  `${stdout}${stderr}`.split('\n').filter((line) => /error TS\d+/.test(line))
+
+const ownErrorLinesOf = (variant: RollupOutput, lines: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const file = `next/${variant}.d.ts`
+  return lines.filter((line) => line.startsWith(`${file}(`) || line.startsWith(`${file}:`))
+}
+
+const typecheckRollup = (
+  pkg: PublishedPackage,
+  folder: string,
+  variant: RollupOutput,
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(
+          process.execPath,
+          [
+            tscPathOf(), '--noEmit', '--strict', '--skipLibCheck', 'false', '--target', 'es2022',
+            '--module', 'nodenext', '--moduleResolution', 'nodenext', '--pretty', 'false', `next/${variant}.d.ts`,
+          ],
+          { cwd: folder, stdout: 'pipe', stderr: 'pipe', env: { NO_COLOR: '1', FORCE_COLOR: '0' }, extendEnv: true },
+        ),
+      ).pipe(
+        Effect.mapError(
+          (cause) =>
+            new PublishedPackagesError({
+              packageName: pkg.name,
+              tool: 'next',
+              step: `starting rollup typecheck for ${variant}`,
+              cause,
+            }),
+        ),
+      )
+      const [stdout, stderr] = yield* Effect.all(
+        [
+          Stream.decodeText(handle.stdout).pipe(Stream.mkString),
+          Stream.decodeText(handle.stderr).pipe(Stream.mkString),
+        ],
+        { concurrency: 2 },
+      )
+      const exitCode = yield* handle.exitCode
+      const lines = errorLinesOf(stdout, stderr)
+      if (exitCode !== 0 && lines.length === 0) {
+        return yield* new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'next',
+          step: `running rollup typecheck for ${variant}`,
+          cause: `${stdout}${stderr}`,
+        })
+      }
+      const own = ownErrorLinesOf(variant, lines)
+      yield* writeNextFile(pkg, `${variant}.typecheck.txt`, own.length === 0 ? '' : `${own.join('\n')}\n`)
+    }),
+  ).pipe(
+    Effect.mapError((cause) =>
+      Schema.is(PublishedPackagesError)(cause)
+        ? cause
+        : new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'next',
+            step: `running rollup typecheck for ${variant}`,
+            cause,
+          }),
+    ),
+  )
+
+const runNext = (
+  pkg: PublishedPackage,
+  folder: string,
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
-    const result = yield* extractReport({
+    const request = {
       projectFolder: folder,
       entryPoint: pkg.entry,
       tsconfigFilePath: 'tsconfig.json',
       packageName: pkg.name,
-    }).pipe(
+    }
+    const result = yield* extractOutputs(request).pipe(
+      Effect.map((value) => ({ ok: true as const, value })),
+      Effect.catchTag('MissingExport', (error) =>
+        Effect.succeed({
+          ok: false as const,
+          error: { tag: error._tag, typeName: error.typeName, declaration: error.declaration },
+        })),
       Effect.mapError(
         (cause) =>
           new PublishedPackagesError({
@@ -289,16 +386,37 @@ const runNext = (pkg: PublishedPackage, folder: string): Effect.Effect<void, Pub
           }),
       ),
     )
-    yield* Effect.try({
-      try: () => writeFileSync(outputPathOf(pkg.name, 'next', OUTPUT_FILES.report), result.reportText),
-      catch: (cause) =>
-        new PublishedPackagesError({
-          packageName: pkg.name,
-          tool: 'next',
-          step: 'writing next report',
-          cause,
-        }),
-    })
+    if (!result.ok) {
+      const errorText = yield* jsonText(result.error).pipe(
+        Effect.mapError(
+          (cause) =>
+            new PublishedPackagesError({
+              packageName: pkg.name,
+              tool: 'next',
+              step: 'encoding next extractor error',
+              cause,
+            }),
+        ),
+      )
+      yield* Effect.try({
+        try: () => writeFileSync(nextErrorPathOf(pkg.name), errorText),
+        catch: (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'next',
+            step: 'writing next extractor error',
+            cause,
+          }),
+      })
+      return
+    }
+    yield* writeNextFile(pkg, OUTPUT_FILES.report, result.value.reportText)
+    for (const variant of ROLLUP_OUTPUTS) {
+      yield* writeNextFile(pkg, `${variant}.d.ts`, result.value.rollups[variant])
+    }
+    for (const variant of ROLLUP_OUTPUTS) {
+      yield* typecheckRollup(pkg, folder, variant)
+    }
   })
 
 const runNamespaceEntry = (

@@ -11,11 +11,13 @@ import { sortKeyOf } from './ordering.js'
 
 const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, beta: 2, public: 3 }
 const tagRank = (tag: ReleaseTag): number => TAG_RANK[tag]
+const commentField = (comment: string | undefined): { readonly comment?: string } =>
+  comment === undefined ? {} : { comment }
 const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined, packageName: string): Declaration => {
   const doc = effectiveDoc({ parsed: parseDoc({ commentText: raw.comment, kind: raw.kind, packageName }), parentTag })
   return {
-    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, doc, warnings: [],
-    content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
+    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, ...commentField(raw.comment), doc,
+    warnings: [], content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
   }
 }
 const buildChildPiece = (raw: RawChildPiece, parentTag: ReleaseTag, packageName: string): Piece => ({

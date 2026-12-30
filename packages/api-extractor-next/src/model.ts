@@ -54,6 +54,7 @@ export type Declaration = {
   readonly kind: DeclarationKind
   readonly localName: string
   readonly private: boolean
+  readonly comment?: string
   readonly doc: DocInfo
   readonly warnings: ReadonlyArray<string>
   readonly content: ReadonlyArray<Piece>

@@ -8,9 +8,13 @@ import { namespaceMatchedDifferencesOf } from './namespace-compare.js'
 import {
   namespaceMetadataPathOf,
   namespaceReportPathOf,
+  NEXT_ERROR_FILE,
+  nextFilePathOf,
   OUTPUT_FILES,
   preparedPackageDirectory,
+  ROLLUP_OUTPUTS,
   type OutputName,
+  type RollupOutput,
   type ToolName,
 } from './prepared.js'
 import { PublishedPackagesError } from './published-packages-error.schema.js'
@@ -21,6 +25,13 @@ const JsonText = Schema.fromJsonString(Schema.Json, { space: 2 })
 const NamespaceMetadataJson = Schema.fromJsonString(
   Schema.Struct({
     aliases: Schema.Array(Schema.Struct({ alias: Schema.String, name: Schema.String })),
+  }),
+)
+const NextErrorJson = Schema.fromJsonString(
+  Schema.Struct({
+    tag: Schema.Literal('MissingExport'),
+    typeName: Schema.String,
+    declaration: Schema.String,
   }),
 )
 const PLACEHOLDER_PACKAGE = '@tool/package'
@@ -131,15 +142,18 @@ const messagesPairFor = (
     return messageDifferencePartsOf({ ours, microsoft })
   })
 
-const nextReportPathOf = (packageName: string): string =>
-  join(preparedPackageDirectory(packageName), 'next', OUTPUT_FILES.report)
+const readNextFileFor = (
+  packageName: string,
+  file: string,
+  step: string,
+): Effect.Effect<string, PublishedPackagesError> =>
+  Effect.try({
+    try: () => readFileSync(nextFilePathOf({ packageName, file }), 'utf8'),
+    catch: (cause) => new PublishedPackagesError({ packageName, tool: 'next', step, cause }),
+  })
 
 const readNextReportFor = (packageName: string): Effect.Effect<string, PublishedPackagesError> =>
-  Effect.try({
-    try: () => readFileSync(nextReportPathOf(packageName), 'utf8'),
-    catch: (cause) =>
-      new PublishedPackagesError({ packageName, tool: 'next', step: 'reading next report', cause }),
-  })
+  readNextFileFor(packageName, OUTPUT_FILES.report, 'reading next report')
 
 const readNamespaceReportFor = (packageName: string): Effect.Effect<string, PublishedPackagesError> =>
   Effect.try({
@@ -181,6 +195,49 @@ export const nextReportDifferencesOf = (request: {
   })
 
 const rollupOutputs = new Set<OutputName>(['untrimmed', 'alpha', 'beta', 'public'])
+
+export const nextRollupDifferencesOf = (request: {
+  readonly packageName: string
+  readonly output: RollupOutput
+}): Effect.Effect<ReadonlyArray<DifferenceSide>, PublishedPackagesError> =>
+  Effect.gen(function* () {
+    const next = yield* readNextFileFor(
+      request.packageName,
+      `${request.output}.d.ts`,
+      `reading next ${request.output} rollup`,
+    )
+    const microsoft = yield* readTextFor(request.packageName, 'microsoft', OUTPUT_FILES[request.output])
+    return rollupDifferencePartsOf({ ours: next, microsoft })
+  })
+
+export const nextRollupTypecheckDiagnosticsOf = (
+  packageName: string,
+): Effect.Effect<ReadonlyArray<string>, PublishedPackagesError> =>
+  Effect.gen(function* () {
+    const diagnostics: Array<string> = []
+    for (const variant of ROLLUP_OUTPUTS) {
+      const text = yield* readNextFileFor(
+        packageName,
+        `${variant}.typecheck.txt`,
+        `reading next ${variant} rollup typecheck`,
+      )
+      diagnostics.push(...text.split('\n').filter((line) => line.trim() !== ''))
+    }
+    return diagnostics
+  })
+
+export const nextMissingExportOf = (
+  packageName: string,
+): Effect.Effect<{ readonly typeName: string; readonly declaration: string }, PublishedPackagesError> =>
+  Effect.gen(function* () {
+    const text = yield* readNextFileFor(packageName, NEXT_ERROR_FILE, 'reading next missing-export error')
+    const decoded = yield* Schema.decodeEffect(NextErrorJson)(text).pipe(
+      Effect.mapError(
+        (cause) => new PublishedPackagesError({ packageName, tool: 'next', step: 'decoding missing-export error', cause }),
+      ),
+    )
+    return { typeName: decoded.typeName, declaration: decoded.declaration }
+  })
 
 export const outputDifferencesOf = (request: {
   readonly packageName: string

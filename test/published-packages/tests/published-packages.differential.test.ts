@@ -2,10 +2,21 @@ import { Differential } from '@systemfsoftware/differential-spec'
 import { Effect } from 'effect'
 import { Digest } from 'effect/crypto'
 import * as fc from 'fast-check'
-import { nextReportDifferencesOf, outputDifferencesOf } from './__fixtures__/compare.js'
+import {
+  nextMissingExportOf,
+  nextReportDifferencesOf,
+  nextRollupDifferencesOf,
+  nextRollupTypecheckDiagnosticsOf,
+  outputDifferencesOf,
+} from './__fixtures__/compare.js'
 import { comparisonMismatchesOf, nextComparisonMismatchesOf } from './__fixtures__/known-differences.js'
-import { NEW_EXTRACTOR_ONLY_PACKAGES, PUBLISHED_PACKAGES } from './__fixtures__/packages.js'
-import type { OutputName } from './__fixtures__/prepared.js'
+import {
+  MISSING_EXPORT_PACKAGES,
+  NEW_EXTRACTOR_ONLY_PACKAGES,
+  PUBLISHED_PACKAGES,
+  type MissingExportExpectation,
+} from './__fixtures__/packages.js'
+import { ROLLUP_OUTPUTS, type OutputName, type RollupOutput } from './__fixtures__/prepared.js'
 
 const HOST_BOUND = { timeout: 10_000, reason: 'reads prepared extractor output files from disk' }
 const RUN_BUDGET = 1
@@ -29,6 +40,72 @@ const compareOutput = (packageName: string, output: OutputName, label: string): 
     .assert((expected, actual) => expected === actual)
 }
 
+const nextRollupLabelOf = (output: RollupOutput): string => {
+  if (output === 'untrimmed') return 'The next untrimmed rollup'
+  if (output === 'alpha') return 'The next alpha-trimmed rollup'
+  if (output === 'beta') return 'The next beta-trimmed rollup'
+  return 'The next public rollup'
+}
+
+const compareNextRollup = (packageName: string, output: RollupOutput): void => {
+  Differential.compare({
+    name: `${nextRollupLabelOf(output)} for ${packageName} matches Microsoft API Extractor except for known differences`,
+    reference: (_name: string) => Effect.succeed(0),
+    candidate: (name: string) =>
+      nextRollupDifferencesOf({ packageName: name, output }).pipe(
+        Effect.flatMap((differences) =>
+          nextComparisonMismatchesOf({ packageName: name, output, differences }),
+        ),
+        Effect.provide(DIGEST_LAYER),
+        Effect.map((mismatches) => {
+          for (const line of mismatches) process.stdout.write(`${line}\n`)
+          return mismatches.length
+        }),
+      ),
+  })
+    .on(fc.constant(packageName), { runBudget: RUN_BUDGET, hostBound: HOST_BOUND })
+    .assert((expected, actual) => expected === actual)
+}
+
+const compareNextRollupTypecheck = (packageName: string): void => {
+  Differential.compare({
+    name: `The next rollups for ${packageName} typecheck strictly with skipLibCheck off`,
+    reference: (_name: string) => Effect.succeed(0),
+    candidate: (name: string) =>
+      nextRollupTypecheckDiagnosticsOf(name).pipe(
+        Effect.map((diagnostics) => {
+          for (const line of diagnostics) process.stdout.write(`${line}\n`)
+          return diagnostics.length
+        }),
+      ),
+  })
+    .on(fc.constant(packageName), { runBudget: RUN_BUDGET, hostBound: HOST_BOUND })
+    .assert((expected, actual) => expected === actual)
+}
+
+const compareNextMissingExport = (packageName: string, expected: MissingExportExpectation): void => {
+  Differential.compare({
+    name: `The next extractor fails ${packageName} with the missing export ${expected.typeName}`,
+    reference: (_name: string) => Effect.succeed(0),
+    candidate: (name: string) =>
+      nextMissingExportOf(name).pipe(
+        Effect.map((missing) => {
+          const mismatches: Array<string> = []
+          if (missing.typeName !== expected.typeName) {
+            mismatches.push(`expected type ${expected.typeName}, got ${missing.typeName}`)
+          }
+          if (missing.declaration !== expected.declaration) {
+            mismatches.push(`expected declaration ${expected.declaration}, got ${missing.declaration}`)
+          }
+          for (const line of mismatches) process.stdout.write(`${name}: ${line}\n`)
+          return mismatches.length
+        }),
+      ),
+  })
+    .on(fc.constant(packageName), { runBudget: RUN_BUDGET, hostBound: HOST_BOUND })
+    .assert((expectedCount, actual) => expectedCount === actual)
+}
+
 const compareNextReport = (packageName: string, label: string): void => {
   Differential.compare({
     name: `${label} for ${packageName} matches Microsoft API Extractor except for known differences`,
@@ -50,7 +127,14 @@ const compareNextReport = (packageName: string, label: string): void => {
 }
 
 for (const { name } of PUBLISHED_PACKAGES) {
-  compareNextReport(name, 'The next API report')
+  const missing = MISSING_EXPORT_PACKAGES.get(name)
+  if (missing !== undefined) {
+    compareNextMissingExport(name, missing)
+  } else {
+    compareNextReport(name, 'The next API report')
+    for (const output of ROLLUP_OUTPUTS) compareNextRollup(name, output)
+    compareNextRollupTypecheck(name)
+  }
   if (NEW_EXTRACTOR_ONLY_PACKAGES.has(name)) continue
   compareOutput(name, 'report', 'The API report')
   compareOutput(name, 'untrimmed', 'The untrimmed rollup')

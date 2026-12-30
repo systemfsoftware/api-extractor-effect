@@ -55,4 +55,23 @@ export class UnresolvedExport extends UnresolvedExportBase {
   }
 }
 
-export type CompilerFailure = ExtractFailure | EntryPointNotFound | EntryPointNotModule | UnresolvedExport
+const MissingExportBase: Schema.Class<
+  MissingExport,
+  Schema.TaggedStruct<
+    'MissingExport',
+    { readonly entryPoint: Schema.String; readonly typeName: Schema.String; readonly declaration: Schema.String }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<MissingExport>()('MissingExport', {
+  entryPoint: Schema.String,
+  typeName: Schema.String,
+  declaration: Schema.String,
+})
+
+export class MissingExport extends MissingExportBase {
+  override get message(): string {
+    return `The public API reaches type "${this.typeName}" through declaration "${this.declaration}" in entry point "${this.entryPoint}", but the entry point does not export it. Export "${this.typeName}" from the entry point.`
+  }
+}
+
+export type CompilerFailure = ExtractFailure | EntryPointNotFound | EntryPointNotModule | UnresolvedExport | MissingExport
