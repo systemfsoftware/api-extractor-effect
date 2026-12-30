@@ -6,9 +6,5 @@ export const ExtractReportRequestSchema = Schema.Struct({
   tsconfigFilePath: Schema.String,
   packageName: Schema.String,
 })
-
 export type ExtractReportRequest = typeof ExtractReportRequestSchema.Type
-
-export type ExtractReportResult = {
-  readonly reportText: string
-}
+export type ExtractReportResult = { readonly reportText: string }

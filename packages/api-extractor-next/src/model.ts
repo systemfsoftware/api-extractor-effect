@@ -1,23 +1,9 @@
 export type ReleaseTag = 'none' | 'internal' | 'alpha' | 'beta' | 'public'
 export type ReportVariant = 'complete' | 'alpha' | 'beta' | 'public'
 export type DeclarationKind =
-  | 'callSignature'
-  | 'class'
-  | 'constructSignature'
-  | 'constructor'
-  | 'enum'
-  | 'enumMember'
-  | 'entryPoint'
-  | 'function'
-  | 'getter'
-  | 'indexSignature'
-  | 'interface'
-  | 'method'
-  | 'namespace'
-  | 'property'
-  | 'setter'
-  | 'typeAlias'
-  | 'variable'
+  | 'callSignature' | 'class' | 'constructSignature' | 'constructor' | 'enum' | 'enumMember' | 'entryPoint'
+  | 'function' | 'getter' | 'indexSignature' | 'interface' | 'method' | 'namespace' | 'property' | 'setter'
+  | 'typeAlias' | 'variable'
 
 export type DocInfo = {
   readonly releaseTag: ReleaseTag
@@ -130,6 +116,7 @@ export type RawEntityFact = {
   readonly exportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
   readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly targetId: string }>
+  readonly consumed?: true
 }
 
 export type EntryExportFact = { readonly exportName: string; readonly entityId: string }
