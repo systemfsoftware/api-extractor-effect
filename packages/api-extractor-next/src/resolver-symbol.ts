@@ -32,6 +32,7 @@ const isExternalNamespaceExport = (boundary: SpecifierInfo): boolean =>
 const descriptorOptionsOf = (boundary: SpecifierInfo) => ({
   modulePath: boundary.modulePath, importKind: boundary.importKind, exportName: boundary.exportName,
   localName: boundary.localName, isTypeOnly: boundary.isTypeOnly,
+  ...(boundary.typeOnlyStyle === undefined ? {} : { typeOnlyStyle: boundary.typeOnlyStyle }),
 })
 const localResolutionOf = (symbol: Symbol): Resolution => ({ kind: 'local', symbolId: symbol.id })
 const importResolutionOf = (descriptorKey: string): Resolution => ({ kind: 'import', descriptorKey })

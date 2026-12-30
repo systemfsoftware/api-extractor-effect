@@ -1,5 +1,5 @@
 import { Match, Order, pipe } from 'effect'
-import { effectiveDoc, parseDoc } from './doc.js'
+import { effectiveDoc, parseDoc, publicCommentOf } from './doc.js'
 import type {
   ApiModel, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
   RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
@@ -28,7 +28,7 @@ const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined
   const doc = effectiveDoc({ parsed: parseDoc({ commentText: raw.comment, kind: raw.kind, packageName }), parentTag })
   return {
     id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, ...isConstField(raw.isConst),
-    ...commentField(raw.comment), doc,
+    ...commentField(publicCommentOf(raw.comment)), doc,
     warnings: [], content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
   }
 }

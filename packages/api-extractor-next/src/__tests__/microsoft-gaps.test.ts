@@ -319,12 +319,72 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     variant: 'untrimmed',
     omitTrimmingComments: false,
   },
+  {
+    name: 'g1-namespace-members',
+    packageName: 'namespace-members',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-module-declaration',
+    packageName: 'module-decl',
+    files: ['index.d.ts'],
+    expectedFiles: ['rollup.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-global-augmentation',
+    packageName: 'global-aug',
+    files: ['index.d.ts'],
+    expectedFiles: ['rollup.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g8-export-var',
+    packageName: 'export-var',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g10-private-remarks',
+    packageName: 'private-remarks',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g13-union-member-tags',
+    packageName: 'union-tags',
+    files: ['index.d.ts'],
+    expectedFiles: ['rollup.d.ts'],
+    variant: 'public',
+    omitTrimmingComments: true,
+  },
+  {
+    name: 'g13-export-statement-internal',
+    packageName: 'export-statement',
+    files: ['index.d.ts', 'secret.d.ts'],
+    expectedFiles: ['rollup.d.ts'],
+    variant: 'public',
+    omitTrimmingComments: true,
+  },
 ]
 
 const OPEN_GAPS: ReadonlyMap<string, string> = new Map([
   [
-    'g5-inline-type-import/report.api.md',
-    'G5: the report writer is unchanged in this unit and prints import type instead of import { type X }',
+    'g3-module-declaration/rollup.d.ts',
+    'G3: ambient module declarations are not part of the model, so the rollup writer cannot emit them',
+  ],
+  [
+    'g3-global-augmentation/rollup.d.ts',
+    'G3: global augmentation declarations are not part of the model, so the rollup writer cannot emit them',
   ],
   [
     'g5-type-only-class-export/report.api.md',
@@ -337,6 +397,14 @@ const OPEN_GAPS: ReadonlyMap<string, string> = new Map([
   [
     'g9-report-warning-location/report.api.md',
     'G9: the warning footer and message families are the messages and report units, not this one',
+  ],
+  [
+    'g13-union-member-tags/rollup.d.ts',
+    'G13: release tags on union members are not modelled, so trimming cannot drop a single member',
+  ],
+  [
+    'g13-export-statement-internal/rollup.d.ts',
+    'G13: a TSDoc release tag on an export statement is not attached to the re-exported declarations',
   ],
 ])
 
