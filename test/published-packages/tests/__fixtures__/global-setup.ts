@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node'
 import { extractOutputs } from '@systemfsoftware/api-extractor-next'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, HashSet, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -390,8 +390,8 @@ const typecheckRollup = (
         [pkg.entry],
         `checking ${pkg.name} source diagnostics for ${options.label} for ${variant}`,
       )
-      const sourceSuffixes = new Set(sourceLines.map(diagnosticSuffixOf))
-      diagnostics = own.filter((line) => !sourceSuffixes.has(diagnosticSuffixOf(line)))
+      const sourceSuffixes = HashSet.fromIterable(sourceLines.map(diagnosticSuffixOf))
+      diagnostics = own.filter((line) => !HashSet.has(sourceSuffixes, diagnosticSuffixOf(line)))
     }
     yield* writeTextAt(
       pkg,
