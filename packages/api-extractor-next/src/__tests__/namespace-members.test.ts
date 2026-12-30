@@ -67,6 +67,16 @@ const reportOf = (name: string) =>
     }),
   ).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
+const failureOf = (name: string) =>
+  withFixture(name, (projectFolder) =>
+    extractReport({
+      projectFolder,
+      entryPoint: 'dist/index.d.ts',
+      tsconfigFilePath: 'tsconfig.json',
+      packageName: PACKAGE_NAME,
+    }).pipe(Effect.flip),
+  ).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
 const reportWith = (body: ReadonlyArray<string>): string =>
   [
     '## API Report File for "@example/namespace-members"',
@@ -155,8 +165,17 @@ describe('namespace member declarations', (it) => {
     )
   })
 
-  it('Should_PrintAnUnexportedMemberTypeWithoutExport_When_ReachedDeclarationMentionsIt', function* ({ expect }) {
-    const { reportText } = yield* reportOf('unexported')
+  it('Should_FailWithMissingExport_When_ReachedNamespaceMemberTypeIsNotExported', function* ({ expect }) {
+    const failure = yield* failureOf('unexported')
+    yield* expect(failure).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'U',
+      declaration: 'A.u',
+    })
+  })
+
+  it('Should_PrintAnExportedMemberType_When_ReachedDeclarationMentionsIt', function* ({ expect }) {
+    const { reportText } = yield* reportOf('unexported-exported')
     yield* expect(reportText).toBe(
       reportWith([
         '// @public (undocumented)',
@@ -174,7 +193,7 @@ describe('namespace member declarations', (it) => {
         '}',
         '',
         '// @public (undocumented)',
-        'interface U {',
+        'export interface U {',
         '    // (undocumented)',
         '    flag: boolean;',
         '}',

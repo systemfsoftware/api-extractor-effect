@@ -101,6 +101,7 @@ export type ApiModel = {
   readonly typeReferenceDirectives: ReadonlyArray<string>
   readonly libReferenceDirectives: ReadonlyArray<string>
   readonly hasPackageDocumentation: boolean
+  readonly packageDocumentation?: string
 }
 
 export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
@@ -180,5 +181,6 @@ export type ExtractionFacts = {
   readonly typeReferenceDirectives: ReadonlyArray<string>
   readonly libReferenceDirectives: ReadonlyArray<string>
   readonly hasPackageDocumentation: boolean
+  readonly packageDocumentation?: string
   readonly globalNames: ReadonlyArray<string>
 }

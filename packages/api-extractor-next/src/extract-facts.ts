@@ -37,10 +37,12 @@ const referencesOf = (declarations: ReadonlyArray<RawDeclaration>, ownId: string
   return [...new Set(ids)].filter((id) => id !== ownId)
 }
 const packageDocumentationMatch = (entryText: string): string | undefined => /^\s*(\/\*\*[\s\S]*?\*\/)/.exec(entryText)?.[1]
-const packageUsesDocumentation = (entryText: string): boolean => {
+const packageDocumentationOf = (entryText: string): string | undefined => {
   const doc = packageDocumentationMatch(entryText)
-  return doc !== undefined && /@packageDocumentation/i.test(doc)
+  return doc !== undefined && /@packageDocumentation/i.test(doc) ? doc : undefined
 }
+const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
+  doc === undefined ? {} : { packageDocumentation: doc }
 type DirectiveField = 'typeReferenceDirectives' | 'libReferenceDirectives'
 const directiveTextOf = (sourceFile: SourceFile, directive: { readonly pos: number; readonly end: number }): ReadonlyArray<string> => {
   const text = sourceFile.text.slice(directive.pos, directive.end)
@@ -217,14 +219,18 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
 const assembleFacts = (input: {
   readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly entryText: string; readonly globalNames: ReadonlyArray<string>
-}): ExtractionFacts => ({
-  packageName: input.request.packageName, entryPoint: input.request.entryPoint,
-  entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
-  starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
-  typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
-  libReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'libReferenceDirectives' }),
-  hasPackageDocumentation: packageUsesDocumentation(input.entryText), globalNames: input.globalNames,
-})
+}): ExtractionFacts => {
+  const packageDocumentation = packageDocumentationOf(input.entryText)
+  return {
+    packageName: input.request.packageName, entryPoint: input.request.entryPoint,
+    entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
+    starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
+    typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
+    libReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'libReferenceDirectives' }),
+    hasPackageDocumentation: packageDocumentation !== undefined,
+    ...packageDocumentationField(packageDocumentation), globalNames: input.globalNames,
+  }
+}
 const factsFromIndexes = (input: {
   readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
