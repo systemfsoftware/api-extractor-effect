@@ -3,6 +3,7 @@ import type { ApiModel, Entity, EntryPointFacts } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import {
   reportContextOf, renderReportEntity, usedImportIdsOf, writeDirectiveLines, writeImportLine,
+  writeReportAugmentations,
 } from './report.js'
 
 type EntryExports = {
@@ -86,6 +87,7 @@ export const formatMultiEntryReport = (model: ApiModel): string => {
     })
   })
   const printed = new Set<string>()
+  const printedAugmentations = new Set<string>()
   const usedImportIds = usedImportIdsOf(model)
   const writer = makeWriter()
   writer.setTrimLeadingSpaces(true)
@@ -124,6 +126,11 @@ export const formatMultiEntryReport = (model: ApiModel): string => {
         renderBody: false,
       })
     })
+    const entryAugmentations = model.augmentations.filter((augmentation) =>
+      !printedAugmentations.has(augmentation.id) &&
+      (augmentation.owners.length === 0 || augmentation.owners.includes(entry.exportPath)))
+    writeReportAugmentations({ writer, augmentations: entryAugmentations, context })
+    entryAugmentations.forEach((augmentation) => printedAugmentations.add(augmentation.id))
     starExportLinesOf(entry).forEach((line) => writer.writeLine(line))
     if (index === model.entries.length - 1) writePackageDocumentationNote(writer, model)
     writer.ensureSkippedLine()

@@ -133,15 +133,44 @@ const isHeritageBaseReference = (reference: ReferenceUse, target: Entity | undef
 
 const entryLabelOf = (model: ApiModel, entry: EntryPointFacts): string =>
   model.entries.length === 1 ? model.entryPoint : entry.exportPath
+const findingOf = (input: {
+  readonly rawReference: ReferenceUse
+  readonly byId: ReadonlyMap<string, Entity>
+  readonly exported: ReadonlySet<string>
+  readonly entryPoint: string
+  readonly declarationFile: string
+  readonly selfId?: string
+}): MissingExportFinding | undefined => {
+  const reference = nestedReferenceOf(input.rawReference, input.byId)
+  const target = input.byId.get(reference.entityId)
+  const entity = target
+  const isMissing = entity !== undefined && entity.kind !== 'import' && !input.exported.has(reference.entityId)
+  const intermediateModuleObject = input.rawReference.qualifier === true && target?.kind === 'namespace'
+  if (
+    intermediateModuleObject ||
+    reference.entityId === input.selfId ||
+    !isMissing ||
+    isHeritageBaseReference(input.rawReference, target)
+  ) return undefined
+  const emittedName = target?.nameForEmit ?? reference.name
+  const firstDeclarationId = target?.declarations[0]?.id ?? ''
+  return {
+    entryPoint: input.entryPoint,
+    typeName: reference.name === '' ? emittedName : reference.name,
+    declaration: reference.path.join('.'),
+    entityId: reference.entityId,
+    emittedName,
+    localName: target?.localName ?? emittedName,
+    sourceFile: firstDeclarationId.replace(/:\d+$/, ''),
+    declarationFile: input.declarationFile,
+    ...modulePathField(target?.kind === 'namespace' ? target.modulePath : undefined),
+  }
+}
 const findingsForEntry = (
   model: ApiModel, byId: ReadonlyMap<string, Entity>, entry: EntryPointFacts,
 ): ReadonlyArray<MissingExportFinding> => {
   const exported = exportedIdsOf(model, byId, entry)
   const entryPoint = entryLabelOf(model, entry)
-  const isMissing = (id: string): boolean => {
-    const entity = byId.get(id)
-    return entity !== undefined && entity.kind !== 'import' && !exported.has(id)
-  }
   const findings: Array<MissingExportFinding> = []
   const seenFindings = new Set<string>()
   const visited = new Set<string>()
@@ -162,33 +191,19 @@ const findingsForEntry = (
     const use = contentUseOf(entity.declarations, [entity.nameForEmit], false)
     use.references.forEach((rawReference) => {
       const reference = nestedReferenceOf(rawReference, byId)
-      const target = byId.get(reference.entityId)
-      const intermediateModuleObject = rawReference.qualifier === true && target?.kind === 'namespace'
-      if (
-        !intermediateModuleObject &&
-        reference.entityId !== entity.id &&
-        isMissing(reference.entityId) &&
-        !isHeritageBaseReference(rawReference, target)
-      ) {
-        const declaration = reference.path.join('.')
-        const key = `${reference.entityId}|${declaration}`
+      const finding = findingOf({
+        rawReference,
+        byId,
+        exported,
+        entryPoint,
+        selfId: entity.id,
+        declarationFile: (entity.declarations[0]?.id ?? '').replace(/:\d+$/, ''),
+      })
+      if (finding !== undefined) {
+        const key = `${finding.entityId}|${finding.declaration}`
         if (!seenFindings.has(key)) {
           seenFindings.add(key)
-          const emittedName = target?.nameForEmit ?? reference.name
-          const firstDeclarationId = target?.declarations[0]?.id ?? ''
-          const sourceFile = firstDeclarationId.replace(/:\d+$/, '')
-          const declarationFile = (entity.declarations[0]?.id ?? '').replace(/:\d+$/, '')
-          findings.push({
-            entryPoint,
-            typeName: reference.name === '' ? emittedName : reference.name,
-            declaration,
-            entityId: reference.entityId,
-            emittedName,
-            localName: target?.localName ?? emittedName,
-            sourceFile,
-            declarationFile,
-            ...modulePathField(target?.kind === 'namespace' ? target.modulePath : undefined),
-          })
+          findings.push(finding)
         }
       }
       if (reference.entityId !== entity.id && !visited.has(reference.entityId)) {
@@ -197,6 +212,46 @@ const findingsForEntry = (
     })
   }
   return findings
+}
+const augmentationFindingsOf = (
+  model: ApiModel, byId: ReadonlyMap<string, Entity>,
+): ReadonlyArray<MissingExportFinding> => {
+  const exportedByEntry = new Map<EntryPointFacts, ReadonlySet<string>>()
+  const exportedFor = (entry: EntryPointFacts): ReadonlySet<string> => {
+    const cached = exportedByEntry.get(entry)
+    if (cached !== undefined) return cached
+    const exported = exportedIdsOf(model, byId, entry)
+    exportedByEntry.set(entry, exported)
+    return exported
+  }
+  return model.augmentations.flatMap((augmentation) => {
+    const owners = augmentation.owners.length === 0
+      ? model.entries.slice(0, 1)
+      : model.entries.filter((entry) => augmentation.owners.includes(entry.exportPath))
+    const checkedOwners = owners.length > 0 ? owners : model.entries.slice(0, 1)
+    const use = contentUseOf([augmentation.declaration], [], false)
+    const findings: Array<MissingExportFinding> = []
+    const seen = new Set<string>()
+    checkedOwners.forEach((owner) => {
+      const exported = exportedFor(owner)
+      const entryPoint = entryLabelOf(model, owner)
+      use.references.forEach((rawReference) => {
+        const finding = findingOf({
+          rawReference,
+          byId,
+          exported,
+          entryPoint,
+          declarationFile: augmentation.declaration.id.replace(/:\d+$/, ''),
+        })
+        if (finding === undefined) return
+        const key = `${entryPoint}|${finding.entityId}|${finding.declaration}`
+        if (seen.has(key)) return
+        seen.add(key)
+        findings.push(finding)
+      })
+    })
+    return findings
+  })
 }
 
 export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFinding> => {
@@ -211,6 +266,13 @@ export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFi
         findings.push(finding)
       }
     })
+  })
+  augmentationFindingsOf(model, byId).forEach((finding) => {
+    const key = `${finding.entryPoint}|${finding.entityId}|${finding.declaration}`
+    if (!seenFindings.has(key)) {
+      seenFindings.add(key)
+      findings.push(finding)
+    }
   })
   return findings
 }
