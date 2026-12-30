@@ -1,0 +1,9 @@
+
+api-extractor 7.60.2  - https://api-extractor.com/
+
+Analysis will use the bundled TypeScript version 6.0.3
+
+ERROR: Internal Error: Unable to analyze the export "__name__" in
+<projectFolder>/index.d.ts
+
+You have encountered a software defect. Please consider reporting the issue to the maintainers of this application.

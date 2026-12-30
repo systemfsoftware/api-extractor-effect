@@ -3,6 +3,15 @@ import { Match } from 'effect'
 import type { DeclarationKind, DocInfo, ReleaseTag } from './model.js'
 
 const parser = new TSDocParser()
+const PRIVATE_REMARKS_TAG = /@privateRemarks\b/
+
+export const publicCommentOf = (comment: string | undefined): string | undefined => {
+  if (comment === undefined || !PRIVATE_REMARKS_TAG.test(comment)) return comment
+  const docComment = parser.parseString(comment).docComment
+  if (docComment.privateRemarks === undefined) return comment
+  docComment.privateRemarks = undefined
+  return docComment.emitAsTsdoc().replace(/\n$/, '')
+}
 
 export type ParsedDoc = {
   readonly declaredReleaseTag: ReleaseTag
