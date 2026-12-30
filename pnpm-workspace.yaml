@@ -27,14 +27,14 @@ catalog:
   "@systemfsoftware/tsdown-config": ^0.2.5
   "@systemfsoftware/vitest": ^4.7.0
   "@systemfsoftware/vitest-config": ^0.3.2
-  "@types/node": ^26.6.11
+  "@types/node": ^26.6.12
   effect: 4.2.1
   oxlint: ~1.93.0
   oxlint-tsgolint: 7.0.2007
-  oxc-parser: 0.163.0
-  oxc-transform: 0.163.0
+  oxc-parser: 0.164.0
+  oxc-transform: 0.164.0
   tsdown: 0.23.8
-  turbo: 2.11.13
+  turbo: 2.11.17
   typescript: 7.1.2
   vite: 8.4.1
   vitest: 5.1.2
