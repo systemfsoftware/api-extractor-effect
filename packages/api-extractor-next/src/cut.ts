@@ -24,6 +24,7 @@ type CutOptions = {
   readonly isRoot: boolean
   readonly comment?: string
   readonly variablePrefix?: string
+  readonly localName?: string
   readonly mode?: CutMode
   readonly anonymousName?: { readonly entityId: string; readonly originalName: string }
 }
@@ -231,7 +232,15 @@ const namespaceExportFor = (node: ExportSpecifierNode, context: CutContext): Fla
 }
 const namespaceExportResult = (node: Node, context: CutContext, mode: CutMode): FlatResult | undefined =>
   isNamespaceExportSpecifier(node, mode) ? namespaceExportFor(node, context) : undefined
+const isAccessDotNode = (node: Node): boolean => {
+  if (node.kind !== SyntaxKind.DotToken) return false
+  const parentKind = node.parent.kind
+  return parentKind === SyntaxKind.QualifiedName || parentKind === SyntaxKind.PropertyAccessExpression
+}
 const textOrBraceLeaf = (node: Node, context: CutContext): FlatResult => {
+  if (isAccessDotNode(node)) {
+    return { pieces: [{ kind: 'text', text: '.', accessDot: true }], skipGapAfter: false }
+  }
   const text = textOf(node, context.sourceFile)
   return isIdentifier(node) ? identifierLeaf(node, text, context) : textLeaf(text)
 }
@@ -333,7 +342,8 @@ const cutDeclaration = (node: Node, context: CutContext, options: CutOptions): R
   const start = node.getStart(sourceFile)
   const comment = commentForCut(node, options, sourceFile)
   return {
-    id: `${sourceFile.fileName}:${start}`, kind: kindOrDefault(node), localName: localNameOf({ node, sourceFile }),
+    id: `${sourceFile.fileName}:${start}`, kind: kindOrDefault(node),
+    localName: options.localName ?? localNameOf({ node, sourceFile }),
     private: isPrivateDeclaration(node), ...isConstField(isConstVariable(node)),
     ...(comment === undefined ? {} : { comment }),
     content: cutContent(node, contextForNode(node, context), options),

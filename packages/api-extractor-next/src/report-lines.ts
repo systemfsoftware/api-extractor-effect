@@ -67,14 +67,18 @@ const exportLineOf = (
     ? defaultExportLine(entity, typeOnly)
     : namedExportLine(entity, exportName, typeOnly)
 }
-export const exportLinesFor = (
-  entity: Entity,
-  exportNames: ReadonlyArray<string>,
-  typeOnlyNames: ReadonlyArray<string> = entity.typeOnlyExportNames,
-  inline: boolean = entity.shouldInlineExport,
-): ReadonlyArray<string> =>
-  inline
+export type ExportLinesForOptions = {
+  readonly entity: Entity
+  readonly exportNames: ReadonlyArray<string>
+  readonly typeOnlyNames?: ReadonlyArray<string>
+  readonly inline?: boolean
+}
+export const exportLinesFor = (options: ExportLinesForOptions): ReadonlyArray<string> => {
+  const typeOnlyNames = options.typeOnlyNames ?? options.entity.typeOnlyExportNames
+  const inline = options.inline ?? options.entity.shouldInlineExport
+  return inline
     ? []
-    : exportNames.map((exportName) => exportLineOf(entity, exportName, typeOnlyNames))
+    : options.exportNames.map((exportName) => exportLineOf(options.entity, exportName, typeOnlyNames))
+}
 export const exportLinesOf = (entity: Entity): ReadonlyArray<string> =>
-  exportLinesFor(entity, entity.exportNames)
+  exportLinesFor({ entity, exportNames: entity.exportNames })

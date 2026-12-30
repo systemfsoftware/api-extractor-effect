@@ -22,6 +22,14 @@ export const MISSING_EXPORT_PACKAGES: ReadonlyMap<string, MissingExportExpectati
   ['@systemfsoftware/stryker-js-instrumenter', { typeName: 'ScriptHooks', declaration: 'FormatHooks' }],
   ['@systemfsoftware/stryker-js-plugin-interface', { typeName: 'check', declaration: 'CheckerRpcs' }],
   ['@systemfsoftware/stryker-js-plugin-runtime', { typeName: 'workerServerLayerOf', declaration: 'workerServerLayer' }],
+  ['@systemfsoftware/stryker-js-typescript-checker', { typeName: 'TypeId', declaration: 'nodes' }],
+])
+
+export const MULTI_ENTRY_PACKAGES: ReadonlySet<string> = new Set([
+  '@systemfsoftware/effect-machine',
+  '@systemfsoftware/stryker-js',
+  '@systemfsoftware/stryker-ignorer-kit',
+  '@systemfsoftware/stryker-js-typescript-checker',
 ])
 
 export const NEW_EXTRACTOR_ONLY_PACKAGES: ReadonlySet<string> = new Set([

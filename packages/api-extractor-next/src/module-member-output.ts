@@ -61,9 +61,22 @@ const isDroppedQualifier = (piece: RawRefPiece, context: RewriteContext): boolea
   return target?.kind === 'namespace' && !context.exported.has(piece.entityId)
 }
 
-const withoutFirstDot = (text: string): string | undefined => {
-  const index = text.indexOf('.')
-  return index < 0 ? undefined : `${text.slice(0, index)}${text.slice(index + 1)}`
+const isAccessDotPiece = (piece: RawPiece | undefined): boolean =>
+  piece !== undefined && piece.kind === 'text' && piece.accessDot === true
+const skipAfterDroppedQualifier = (pieces: ReadonlyArray<RawPiece>, start: number): number => {
+  let index = start
+  while (index < pieces.length && !isAccessDotPiece(pieces[index])) {
+    if (pieces[index]?.kind !== 'text') return start
+    index += 1
+  }
+  if (index >= pieces.length) return start
+  index += 1
+  while (index < pieces.length) {
+    const piece = pieces[index]
+    if (piece?.kind !== 'text' || piece.text.trim() !== '') break
+    index += 1
+  }
+  return index
 }
 
 const rewriteImportType = (piece: RawImportTypePiece, context: RewriteContext): RawImportTypePiece => {
@@ -96,16 +109,7 @@ const rewritePieces = (pieces: ReadonlyArray<RawPiece>, context: RewriteContext)
       continue
     }
     if (piece.kind === 'ref' && isDroppedQualifier(piece, context)) {
-      const next = pieces[index + 1]
-      if (next !== undefined && next.kind === 'text') {
-        const text = withoutFirstDot(next.text)
-        if (text !== undefined) {
-          if (text !== '') result.push({ kind: 'text', text })
-          index += 2
-          continue
-        }
-      }
-      index += 1
+      index = skipAfterDroppedQualifier(pieces, index + 1)
       continue
     }
     result.push(rewritePiece(piece, context))

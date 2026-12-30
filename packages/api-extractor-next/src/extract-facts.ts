@@ -59,7 +59,8 @@ const anonymousNameField = (
     ? { anonymousName: { entityId: `local:${record.symbolId}`, originalName: record.localName } }
     : {}
 const cutOptionsForRecord = (record: LocalDeclarationRecord) => ({
-  isRoot: true, ...commentField(record.comment), ...prefixField(record.variablePrefix),
+  isRoot: true, localName: record.localName,
+  ...commentField(record.comment), ...prefixField(record.variablePrefix),
   ...anonymousNameField(record),
 })
 const recordContext = (index: FileIndex, indexData: ExtractionIndex) => ({

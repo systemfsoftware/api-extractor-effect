@@ -113,7 +113,7 @@ export type ApiModel = {
   readonly packageDocumentation?: string
 }
 
-export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
+export type RawTextPiece = { readonly kind: 'text'; readonly text: string; readonly accessDot?: true }
 export type RawRefPiece = {
   readonly kind: 'ref'
   readonly entityId: string

@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { Effect, Layer, Path } from 'effect'
+import { Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import { buildModel } from './build-model.js'
 import { Compiler } from './compiler.service.js'
 import {
@@ -32,22 +31,27 @@ const relativeSourceFile = (root: string, sourceFile: string): string => {
 }
 
 const packageExportsOf = (projectFolder: string): Effect.Effect<{
-  readonly present: boolean; readonly value: unknown
-}, ExtractFailure> =>
-  Effect.try({
-    try: () => {
-      const file = `${projectFolder}/package.json`
-      if (!existsSync(file)) return { present: false, value: undefined }
-      const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
-      if (typeof parsed !== 'object' || parsed === null) return { present: false, value: undefined }
-      const record = parsed as Record<string, unknown>
-      return { present: Object.hasOwn(record, 'exports'), value: record['exports'] }
-    },
-    catch: (cause) => ExtractFailure.make({ step: 'read package.json exports', cause }),
+  readonly present: boolean; readonly value: Schema.Json | undefined
+}, ExtractFailure, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const file = `${projectFolder}/package.json`
+    const exists = yield* fileSystem.exists(file).pipe(
+      Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
+    )
+    if (!exists) return { present: false, value: undefined }
+    const text = yield* fileSystem.readFileString(file).pipe(
+      Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
+    )
+    const parsed = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(text).pipe(
+      Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
+    )
+    if (!Schema.is(Schema.JsonObject)(parsed)) return { present: false, value: undefined }
+    return { present: Object.hasOwn(parsed, 'exports'), value: parsed['exports'] }
   })
 const resolvedEntriesOf = (
   request: ExtractReportRequest,
-): Effect.Effect<ReadonlyArray<PackageEntryPoint>, CompilerFailure> =>
+): Effect.Effect<ReadonlyArray<PackageEntryPoint>, CompilerFailure, FileSystem.FileSystem> =>
   packageExportsOf(request.projectFolder).pipe(
     Effect.flatMap((packageExports) => {
       const resolution = resolvePackageEntryPoints({
@@ -102,7 +106,7 @@ const extractedModelWithEntries = (
 
 const extractedModel = (
   request: ExtractReportRequest,
-): Effect.Effect<ApiModel, CompilerFailure> =>
+): Effect.Effect<ApiModel, CompilerFailure, FileSystem.FileSystem> =>
   resolvedEntriesOf(request).pipe(
     Effect.flatMap((entries) => extractedModelWithEntries(request, entries)),
   )
@@ -122,12 +126,12 @@ const rollupOf = (input: {
 }
 export const extractReport = (
   request: ExtractReportRequest,
-): Effect.Effect<ExtractReportResult, CompilerFailure> =>
+): Effect.Effect<ExtractReportResult, CompilerFailure, FileSystem.FileSystem> =>
   extractedModel(request).pipe(Effect.map((model) => ({ reportText: reportTextOf(model) })))
 
 export const extractRollup = (
   request: ExtractRollupRequest,
-): Effect.Effect<ExtractRollupResult, CompilerFailure> =>
+): Effect.Effect<ExtractRollupResult, CompilerFailure, FileSystem.FileSystem> =>
   extractedModel(request).pipe(
     Effect.map((model) => {
       const omitTrimmingComments = request.omitTrimmingComments === true
@@ -141,7 +145,7 @@ export const extractRollup = (
 
 export const extractOutputs = (
   request: ExtractOutputsRequest,
-): Effect.Effect<ExtractOutputsResult, CompilerFailure> =>
+): Effect.Effect<ExtractOutputsResult, CompilerFailure, FileSystem.FileSystem> =>
   extractedModel(request).pipe(
     Effect.map((model) => {
       const omitTrimmingComments = request.omitTrimmingComments === true
@@ -151,13 +155,13 @@ export const extractOutputs = (
       const alpha = of('alpha')
       const beta = of('beta')
       const publicRollup = of('public')
-      const allFiles = [untrimmed, alpha, beta, publicRollup].every((item) => item.files !== undefined)
-        ? {
-          untrimmed: untrimmed.files as RollupFiles,
-          alpha: alpha.files as RollupFiles,
-          beta: beta.files as RollupFiles,
-          public: publicRollup.files as RollupFiles,
-        }
+      const untrimmedFiles = untrimmed.files
+      const alphaFiles = alpha.files
+      const betaFiles = beta.files
+      const publicFiles = publicRollup.files
+      const allFiles = untrimmedFiles !== undefined && alphaFiles !== undefined &&
+          betaFiles !== undefined && publicFiles !== undefined
+        ? { untrimmed: untrimmedFiles, alpha: alphaFiles, beta: betaFiles, public: publicFiles }
         : undefined
       return {
         reportText: reportTextOf(model),

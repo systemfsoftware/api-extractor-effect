@@ -3,6 +3,7 @@ export {
   EntryPointNotModule,
   ExtractFailure,
   MissingExport,
+  PackageExportsMismatch,
   UnresolvedExport,
   UnwritableDeclaration,
 } from './errors.schema.js'

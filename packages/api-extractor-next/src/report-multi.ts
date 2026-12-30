@@ -60,9 +60,9 @@ const writePackageCodeHeader = (
   usedImportIds: ReadonlySet<string>,
 ): void => {
   writer.writeLine('```ts\n')
-  writeDirectiveLines(writer, model)
+  writeDirectiveLines({ writer, model })
   writer.ensureSkippedLine()
-  model.entities.forEach((entity) => writeImportLine(writer, entity, usedImportIds))
+  model.entities.forEach((entity) => writeImportLine({ writer, entity, usedImportIds }))
   writer.ensureSkippedLine()
 }
 const writePackageDocumentationNote = (
@@ -105,8 +105,8 @@ export const formatMultiEntryReport = (model: ApiModel): string => {
       const renderBody = !printed.has(entity.id)
       if (!renderBody && names.length === 0) return
       const inlineExport = renderBody && entity.shouldInlineExport && names.includes(entity.nameForEmit)
-      renderReportEntity(writer, entity, context, {
-        exportNames: names, typeOnlyNames, inlineExport, renderBody,
+      renderReportEntity({
+        writer, entity, context, exportNames: names, typeOnlyNames, inlineExport, renderBody,
       })
       if (renderBody) printed.add(entity.id)
     })
@@ -114,7 +114,10 @@ export const formatMultiEntryReport = (model: ApiModel): string => {
       if (assignedEntry.get(entity.id) === index) return
       const names = entryExports?.names.get(entity.id) ?? []
       if (names.length === 0) return
-      renderReportEntity(writer, entity, context, {
+      renderReportEntity({
+        writer,
+        entity,
+        context,
         exportNames: names,
         typeOnlyNames: entryExports?.typeOnlyNames.get(entity.id) ?? [],
         inlineExport: false,

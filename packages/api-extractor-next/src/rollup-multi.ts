@@ -6,18 +6,31 @@ import {
 } from './rollup.js'
 import { entityLevel, keptEntityIdsOf, reachableEntitiesOf } from './rollup-trimming.js'
 
-const SHARED_FILE_NAME = 'shared.d.ts'
-const TRAILING_DTS = /\.d\.ts$/
-const entryFileNameOf = (exportPath: string, used: Set<string>): string => {
-  const base = exportPath === '.' ? 'index.d.ts' : `${exportPath.replace(/^\.\//, '')}.d.ts`
+const declarationExtensionOf = (entryPoint: string): string => {
+  if (entryPoint.endsWith('.d.mts')) return '.d.mts'
+  if (entryPoint.endsWith('.d.cts')) return '.d.cts'
+  return '.d.ts'
+}
+const sharedFileNameOf = (model: ApiModel): string =>
+  `shared${declarationExtensionOf(model.entries[0]?.entryPoint ?? '')}`
+const entryFileNameOf = (entry: EntryPointFacts, used: Set<string>): string => {
+  const extension = declarationExtensionOf(entry.entryPoint)
+  const base = entry.exportPath === '.'
+    ? `index${extension}`
+    : `${entry.exportPath.replace(/^\.\//, '')}${extension}`
   let candidate = base
   let suffix = 2
   while (used.has(candidate)) {
-    candidate = `${base.slice(0, -'.d.ts'.length)}-${suffix}.d.ts`
+    candidate = `${base.slice(0, -extension.length)}-${suffix}${extension}`
     suffix += 1
   }
   used.add(candidate)
   return candidate
+}
+const moduleExtensionOf = (fileName: string): string => {
+  if (fileName.endsWith('.d.mts')) return '.mjs'
+  if (fileName.endsWith('.d.cts')) return '.cjs'
+  return '.js'
 }
 const dirNameOf = (file: string): string => {
   const slash = file.lastIndexOf('/')
@@ -35,7 +48,8 @@ const relativeModuleOf = (fromFile: string, toFile: string): string => {
   const rest = toParts.slice(common).join('/')
   const joined = up + rest
   const prefixed = joined.startsWith('.') ? joined : `./${joined}`
-  return prefixed.replace(TRAILING_DTS, '.js')
+  const extension = moduleExtensionOf(toFile)
+  return prefixed.replace(/\.d\.(?:mts|cts|ts)$/, extension)
 }
 const sharedExportableIdsOf = (
   model: ApiModel,
@@ -57,12 +71,12 @@ const sharedRollupTextOf = (
   variant: RollupVariant,
   omitTrimmingComments: boolean,
 ): string => {
-  const context = rollupContextOf(model, variant, omitTrimmingComments)
+  const context = rollupContextOf({ model, variant, omitTrimmingComments })
   const reachable = reachableEntitiesOf({ model, byId: context.byId })
   const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
   const sharedExported = sharedExportableIdsOf(model, context.byId, kept, context.threshold)
   const writer = makeWriter()
-  writeRollupPreamble(writer, model, reachable, kept)
+  writeRollupPreamble({ writer, model, reachable, kept })
   let wroteClause = false
   for (const entity of reachable) {
     if (entity.kind === 'import') {
@@ -82,7 +96,7 @@ const sharedRollupTextOf = (
       }
       continue
     }
-    renderSharedEntity(writer, entity, context, !included)
+    renderSharedEntity({ writer, entity, context, keptBelowLevel: !included })
     if (sharedExported.has(entity.id)) {
       writer.ensureSkippedLine()
       writer.writeLine(`export { ${entity.rollupNameForEmit} };`)
@@ -98,10 +112,11 @@ const sharedRollupTextOf = (
 const thinRollupTextOf = (
   entry: EntryPointFacts,
   fileName: string,
+  sharedFileName: string,
   context: ReturnType<typeof rollupContextOf>,
   sharedExported: ReadonlySet<string>,
 ): string => {
-  const specifier = relativeModuleOf(fileName, SHARED_FILE_NAME)
+  const specifier = relativeModuleOf(fileName, sharedFileName)
   const lines: Array<string> = []
   entry.entryExports.forEach((item) => {
     if (!sharedExported.has(item.entityId)) return
@@ -127,21 +142,24 @@ export const formatRollupFiles = (options: {
   readonly variant: RollupVariant
   readonly omitTrimmingComments?: boolean
 }): RollupFiles => {
-  const context = rollupContextOf(options.model, options.variant, options.omitTrimmingComments === true)
+  const context = rollupContextOf({
+    model: options.model, variant: options.variant, omitTrimmingComments: options.omitTrimmingComments === true,
+  })
   const reachable = reachableEntitiesOf({ model: options.model, byId: context.byId })
   const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
   const sharedExported = sharedExportableIdsOf(options.model, context.byId, kept, context.threshold)
-  const usedNames = new Set<string>([SHARED_FILE_NAME])
+  const sharedFileName = sharedFileNameOf(options.model)
+  const usedNames = new Set<string>([sharedFileName])
   const entries: Array<EntryRollupFile> = options.model.entries.map((entry) => {
-    const fileName = entryFileNameOf(entry.exportPath, usedNames)
+    const fileName = entryFileNameOf(entry, usedNames)
     return {
       exportPath: entry.exportPath,
       fileName,
-      text: thinRollupTextOf(entry, fileName, context, sharedExported),
+      text: thinRollupTextOf(entry, fileName, sharedFileName, context, sharedExported),
     }
   })
   const shared: RollupFile = {
-    fileName: SHARED_FILE_NAME,
+    fileName: sharedFileName,
     text: sharedRollupTextOf(options.model, options.variant, options.omitTrimmingComments === true),
   }
   return { shared, entries }

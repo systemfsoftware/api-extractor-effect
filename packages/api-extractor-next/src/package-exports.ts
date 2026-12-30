@@ -1,3 +1,4 @@
+import { Schema } from 'effect'
 import type { PackageEntryPoint } from './request.schema.js'
 
 export type EntryPointResolution =
@@ -7,12 +8,12 @@ export type EntryPointResolution =
 type RawEntry = { readonly exportPath: string; readonly entryPoint: string }
 const isDeclarationPath = (value: string): boolean => /\.d\.[cm]?ts$/.test(value)
 const normalizePath = (value: string): string => (value.startsWith('./') ? value.slice(2) : value)
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isRecord = (value: Schema.Json | undefined): value is Schema.JsonObject => Schema.is(Schema.JsonObject)(value)
+const isJsonArray = (value: Schema.Json | undefined): value is Schema.JsonArray => Array.isArray(value)
 
-const typesPathOf = (value: unknown): string | undefined => {
+const typesPathOf = (value: Schema.Json | undefined): string | undefined => {
   if (typeof value === 'string') return isDeclarationPath(value) ? normalizePath(value) : undefined
-  if (Array.isArray(value)) {
+  if (isJsonArray(value)) {
     for (const item of value) {
       const found = typesPathOf(item)
       if (found !== undefined) return found
@@ -30,13 +31,13 @@ const typesPathOf = (value: unknown): string | undefined => {
   }
   return undefined
 }
-const subpathEntriesOf = (value: Readonly<Record<string, unknown>>): ReadonlyArray<RawEntry> =>
+const subpathEntriesOf = (value: Schema.JsonObject): ReadonlyArray<RawEntry> =>
   Object.entries(value).flatMap(([exportPath, target]) => {
     if (!exportPath.startsWith('.') || exportPath.includes('*')) return []
     const entryPoint = typesPathOf(target)
     return entryPoint === undefined ? [] : [{ exportPath, entryPoint }]
   })
-const entriesOfExports = (value: unknown): ReadonlyArray<RawEntry> => {
+const entriesOfExports = (value: Schema.Json | undefined): ReadonlyArray<RawEntry> => {
   if (isRecord(value)) {
     const subpaths = subpathEntriesOf(value)
     if (subpaths.length > 0) return subpaths
@@ -51,7 +52,7 @@ const entriesDescription = (entries: ReadonlyArray<PackageEntryPoint>): string =
   entries.map((entry) => `${entry.exportPath} -> ${entry.entryPoint}`).join(', ')
 
 export const resolvePackageEntryPoints = (input: {
-  readonly exportsValue: unknown
+  readonly exportsValue: Schema.Json | undefined
   readonly exportsPresent: boolean
   readonly entryPoint: string | undefined
 }): EntryPointResolution => {
@@ -74,9 +75,15 @@ export const resolvePackageEntryPoints = (input: {
       })),
     }
   }
+  if (input.exportsPresent) {
+    return mismatch(
+      'package.json "exports" has no typed entry',
+      'Add a typed export ("types" pointing to a .d.ts, .d.mts or .d.cts file) to package.json "exports", or remove "exports" to use the request entryPoint.',
+    )
+  }
   if (input.entryPoint === undefined) {
     return mismatch(
-      'package.json "exports" has no typed entry and the request has no entryPoint',
+      'package.json has no "exports" and the request has no entryPoint',
       'Add a typed export ("types" pointing to a .d.ts, .d.mts or .d.cts file) to package.json "exports", or pass entryPoint in the request.',
     )
   }

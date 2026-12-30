@@ -1,8 +1,9 @@
 import { NodeServices } from '@effect/platform-node'
 import { describe } from '@systemfsoftware/vitest'
 import { Effect, FileSystem, Path, Schema } from 'effect'
+import { API } from 'typescript/async'
 import { extractOutputs, MissingExport, UnwritableDeclaration, type CompilerFailure } from '../mod.js'
-import type { RollupVariant } from '../request.schema.js'
+import type { RollupFiles, RollupVariant } from '../request.schema.js'
 
 const GAPS_ROOT = new URL('../../../../test/microsoft-gaps/', import.meta.url).pathname
 
@@ -20,6 +21,8 @@ type GapCase = {
   readonly omitTrimmingComments: boolean
   readonly missingExport?: MissingExportExpectation
   readonly localPackages?: ReadonlyArray<string>
+  readonly exports?: Schema.JsonObject
+  readonly entryPoint?: string
 }
 
 const REPORT_AND_ROLLUP = ['report.api.md', 'rollup.d.ts'] as const
@@ -85,9 +88,43 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     name: 'g2-exports-subpaths',
     packageName: 'multi-entry',
     files: ['index.d.ts', 'extra.d.ts'],
-    expectedFiles: ['extra.api.md', 'extra.d.ts'],
+    expectedFiles: ['report.api.md', 'shared.d.ts', 'index.d.ts', 'extra.d.ts'],
     variant: 'untrimmed',
     omitTrimmingComments: false,
+    exports: {
+      '.': { types: './index.d.ts' },
+      './extra': { types: './extra.d.ts' },
+    },
+  },
+  {
+    name: 'g2-anonymous-default-class',
+    packageName: 'anonymous-default-class',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g2-anonymous-default-function',
+    packageName: 'anonymous-default-function',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g2-shared-class-entries',
+    packageName: 'shared-class',
+    files: ['a.d.ts', 'b.d.ts', 'c.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    entryPoint: 'a.d.ts',
+    exports: {
+      './a': { types: './a.d.ts' },
+      './b': { types: './b.d.ts' },
+      './c': { types: './c.d.ts' },
+    },
   },
   {
     name: 'g4-bundled-export-alias',
@@ -208,8 +245,6 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
 ]
 
 const OPEN_GAPS: ReadonlyMap<string, string> = new Map([
-  ['g2-exports-subpaths/extra.api.md', 'G2: package.json exports subpath discovery is the next unit'],
-  ['g2-exports-subpaths/extra.d.ts', 'G2: package.json exports subpath discovery is the next unit'],
   [
     'g5-inline-type-import/report.api.md',
     'G5: the report writer is unchanged in this unit and prints import type instead of import { type X }',
@@ -254,12 +289,16 @@ const TSCONFIG_WITH_PATHS = `{
 }
 `
 
-const packageJsonOf = (name: string): string => `{
-  "name": "${name}",
-  "version": "1.0.0",
-  "types": "./index.d.ts"
-}
-`
+const packageJsonOf = (
+  name: string,
+  exportsValue?: Schema.JsonObject,
+): Effect.Effect<string, Schema.SchemaError> =>
+  Schema.encodeEffect(Schema.fromJsonString(Schema.Json))({
+    name,
+    version: '1.0.0',
+    types: './index.d.ts',
+    ...(exportsValue === undefined ? {} : { exports: exportsValue }),
+  }).pipe(Effect.map((text) => `${text}\n`))
 
 const writeProjectFile = (
   fileSystem: FileSystem.FileSystem,
@@ -289,7 +328,8 @@ const prepareProject = (gapCase: GapCase) =>
         yield* fileSystem.readFileString(path.join(sourceFolder, file)),
       )
     }
-    yield* writeProjectFile(fileSystem, path, projectFolder, 'package.json', packageJsonOf(gapCase.packageName))
+    const packageJson = yield* packageJsonOf(gapCase.packageName, gapCase.exports)
+    yield* writeProjectFile(fileSystem, path, projectFolder, 'package.json', packageJson)
     yield* writeProjectFile(
       fileSystem,
       path,
@@ -298,12 +338,9 @@ const prepareProject = (gapCase: GapCase) =>
       gapCase.localPackages === undefined ? TSCONFIG : TSCONFIG_WITH_PATHS,
     )
     for (const localPackage of gapCase.localPackages ?? []) {
+      const localPackageJson = yield* packageJsonOf(localPackage)
       yield* writeProjectFile(
-        fileSystem,
-        path,
-        projectFolder,
-        path.join(localPackage, 'package.json'),
-        packageJsonOf(localPackage),
+        fileSystem, path, projectFolder, path.join(localPackage, 'package.json'), localPackageJson,
       )
     }
     return projectFolder
@@ -312,6 +349,7 @@ const prepareProject = (gapCase: GapCase) =>
 type ExtractOutputsResult = {
   readonly reportText: string
   readonly rollups: Readonly<Record<RollupVariant, string>>
+  readonly rollupFiles?: Readonly<Record<RollupVariant, RollupFiles>>
 }
 
 type Outcome =
@@ -331,6 +369,11 @@ const actualOf = (
 ): string | undefined => {
   if (file === 'report.api.md') return outcome.value.reportText
   if (file === 'rollup.d.ts') return outcome.value.rollups[gapCase.variant]
+  const files = outcome.value.rollupFiles?.[gapCase.variant]
+  if (files !== undefined) {
+    if (file === files.shared.fileName) return files.shared.text
+    return files.entries.find((entry) => entry.fileName === file)?.text
+  }
   return undefined
 }
 
@@ -408,12 +451,73 @@ const caseFailuresOf = (gapCase: GapCase, outcome: Outcome) =>
     return failures
   })
 
+const consumerTsconfig = `{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": false,
+    "noEmit": true
+  },
+  "include": ["consumer.ts"]
+}
+`
+const consumerSource = `import { Widget } from './a.js'
+import { Alias } from './b.js'
+declare const widget: Widget
+const alias: Alias = widget
+const back: Widget = alias
+export { alias, back }
+`
+const rollupDiagnosticsOf = (folder: string) =>
+  Effect.gen(function* () {
+    const api = new API()
+    return yield* Effect.gen(function* () {
+      const parsed = yield* Effect.promise(() => api.parseConfigFile(`${folder}/tsconfig.json`))
+      const program = yield* Effect.promise(() => api.createProgram(parsed.fileNames, parsed.options))
+      return yield* Effect.gen(function* () {
+        const groups = yield* Effect.promise(() => Promise.all([
+          program.getProgramDiagnostics(),
+          program.getSyntacticDiagnostics(),
+          program.getSemanticDiagnostics(),
+        ]))
+        return groups.flatMap((diagnostics) =>
+          diagnostics.map((item) => `${item.fileName ?? ''}:${item.code}:${item.text}`),
+        )
+      }).pipe(Effect.ensuring(Effect.promise(() => program.dispose())))
+    }).pipe(Effect.ensuring(Effect.promise(() => api.close())))
+  })
+
+const sharedClassConsumerFailuresOf = (result: ExtractOutputsResult) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const rollupFiles = result.rollupFiles
+    if (rollupFiles === undefined) return ['no rollup files']
+    const failures: Array<string> = []
+    for (const variant of ['untrimmed', 'alpha', 'beta', 'public'] as const) {
+      const files = rollupFiles[variant]
+      const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: `microsoft-gap-consumer-${variant}-` })
+      const write = (name: string, text: string) =>
+        fileSystem.writeFileString(path.join(folder, name), text)
+      yield* write('package.json', '{"name":"consumer","type":"module"}\n')
+      yield* write('tsconfig.json', consumerTsconfig)
+      yield* write('consumer.ts', consumerSource)
+      yield* write(files.shared.fileName, files.shared.text)
+      for (const entry of files.entries) yield* write(entry.fileName, entry.text)
+      const failuresForVariant = yield* rollupDiagnosticsOf(folder)
+      if (failuresForVariant.length > 0) failures.push(`${variant}: ${failuresForVariant.join('; ')}`)
+    }
+    return failures
+  })
+
 const runCase = (gapCase: GapCase) =>
   Effect.gen(function* () {
     const projectFolder = yield* prepareProject(gapCase)
     const outcome = yield* extractOutputs({
       projectFolder,
-      entryPoint: 'index.d.ts',
+      entryPoint: gapCase.entryPoint ?? 'index.d.ts',
       tsconfigFilePath: 'tsconfig.json',
       packageName: gapCase.packageName,
       omitTrimmingComments: gapCase.omitTrimmingComments,
@@ -446,6 +550,38 @@ describe('Microsoft API Extractor gap cases', (it) => {
         expectedOpenCount,
         staleOpen: [],
       })
+    },
+    60_000,
+  )
+
+  it(
+    'Should_TypecheckSharedClassConsumer_When_TwoEntriesShareOneClass',
+    function* ({ expect }) {
+      const diagnostics = yield* Effect.gen(function* () {
+        const gapCase: GapCase = {
+          name: 'g2-shared-class-entries',
+          packageName: 'shared-class-rollups',
+          files: ['a.d.ts', 'b.d.ts'],
+          expectedFiles: [],
+          variant: 'untrimmed',
+          omitTrimmingComments: false,
+          entryPoint: 'a.d.ts',
+          exports: {
+            './a': { types: './a.d.ts' },
+            './b': { types: './b.d.ts' },
+          },
+        }
+        const projectFolder = yield* prepareProject(gapCase)
+        const result = yield* extractOutputs({
+          projectFolder,
+          entryPoint: 'a.d.ts',
+          tsconfigFilePath: 'tsconfig.json',
+          packageName: gapCase.packageName,
+          omitTrimmingComments: false,
+        })
+        return yield* sharedClassConsumerFailuresOf(result)
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+      yield* expect(diagnostics).toEqual([])
     },
     60_000,
   )

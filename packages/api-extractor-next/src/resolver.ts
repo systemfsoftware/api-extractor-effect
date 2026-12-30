@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
 import type { Node } from 'typescript/ast'
 import { Compiler, type CompilerEntrySource, type CompilerMethods, type CompilerSources } from './compiler.service.js'
 import { makeDescriptorTable } from './descriptors.js'
@@ -56,13 +56,13 @@ const resolverStateOf = (
 })
 
 const relabelEntryFailure = (error: CompilerFailure, entryPoint: string): CompilerFailure => {
-  if (error._tag === 'EntryPointNotModule') return EntryPointNotModule.make({ entryPoint })
-  if (error._tag === 'UnresolvedExport') {
+  if (Schema.is(EntryPointNotModule)(error)) return EntryPointNotModule.make({ entryPoint })
+  if (Schema.is(UnresolvedExport)(error)) {
     return UnresolvedExport.make({
       entryPoint, exportName: error.exportName, modulePath: error.modulePath,
     })
   }
-  if (error._tag === 'UnwritableDeclaration') {
+  if (Schema.is(UnwritableDeclaration)(error)) {
     return UnwritableDeclaration.make({
       entryPoint, declaration: error.declaration, reason: error.reason,
     })
