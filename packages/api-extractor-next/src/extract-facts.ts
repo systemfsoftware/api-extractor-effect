@@ -11,6 +11,7 @@ import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } 
 type MutableFact = {
   readonly id: string; readonly kind: 'local' | 'import'; readonly localName: string; readonly importInfo?: ImportInfo
   readonly declarations: ReadonlyArray<RawDeclaration>; readonly exportNames: Array<string>
+  readonly typeOnlyExportNames: Array<string>
   readonly references: ReadonlyArray<string>; readonly namespaceExports?: ReadonlyArray<NamespaceExportFact>; consumed: boolean
 }
 type FactState = {
@@ -96,7 +97,7 @@ const localFactOf = (state: FactState, id: string): MutableFact => {
   const records = recordsForSymbol(state, Number(id.slice('local:'.length)))
   const declarations = declarationsForRecords(records, state.indexes, state.indexData)
   return registerFact(state, {
-    id, kind: 'local', localName: firstLocalName(records, id), declarations, exportNames: [],
+    id, kind: 'local', localName: firstLocalName(records, id), declarations, exportNames: [], typeOnlyExportNames: [],
     references: referencesOf(declarations, id), consumed: false,
   })
 }
@@ -113,7 +114,7 @@ const importFactOf = (state: FactState, id: string): MutableFact | undefined => 
       modulePath: descriptor.modulePath, importKind: descriptor.importKind,
       exportName: descriptor.exportName, isTypeOnlyEverywhere: descriptor.isTypeOnlyEverywhere,
     },
-    declarations: [], exportNames: [], references: [],
+    declarations: [], exportNames: [], typeOnlyExportNames: [], references: [],
     ...namespaceExportsField(state.indexData.namespaceExports.get(id)), consumed: false,
   })
 }
@@ -124,7 +125,7 @@ const namespaceExportsOf = (
 ): ReadonlyArray<NamespaceExportFact> => exports.get(id) ?? []
 const namespaceFactOf = (state: FactState, id: string): MutableFact => registerFact(state, {
   id, kind: namespaceKindOf(state.indexData.namespaceKinds, id), localName: namespaceLocalNameOf(state.indexData.namespaceNames, id),
-  declarations: [], exportNames: [], references: [],
+  declarations: [], exportNames: [], typeOnlyExportNames: [], references: [],
   namespaceExports: namespaceExportsOf(state.indexData.namespaceExports, id), consumed: false,
 })
 const importOrNamespaceFactOf = (state: FactState, id: string): MutableFact | undefined =>
@@ -136,9 +137,17 @@ const ensureFact = (state: FactState, id: string): MutableFact | undefined =>
 const addExportName = (fact: MutableFact, exportName: string): void => {
   if (!fact.exportNames.includes(exportName)) fact.exportNames.push(exportName)
 }
-const addEntryExport = (state: FactState, entry: { readonly exportName: string; readonly entityId: string }): void => {
+const addTypeOnlyExportName = (fact: MutableFact, exportName: string): void => {
+  if (!fact.typeOnlyExportNames.includes(exportName)) fact.typeOnlyExportNames.push(exportName)
+}
+const addEntryExport = (
+  state: FactState,
+  entry: { readonly exportName: string; readonly entityId: string; readonly typeOnly?: true },
+): void => {
   const fact = ensureFact(state, entry.entityId)
-  if (fact !== undefined) addExportName(fact, entry.exportName)
+  if (fact === undefined) return
+  addExportName(fact, entry.exportName)
+  if (entry.typeOnly === true) addTypeOnlyExportName(fact, entry.exportName)
 }
 const visitFact = (state: FactState, visited: Set<string>, id: string): void => {
   if (visited.has(id)) return
@@ -172,8 +181,8 @@ const namespaceFieldOf = (
     : { namespaceExports: namespaceExports.map((item) => ({ exportName: item.exportName, targetId: item.entityId })) }
 const rawFactOf = (fact: MutableFact): RawEntityFact => ({
   id: fact.id, kind: fact.kind, localName: fact.localName, ...importInfoField(fact.importInfo),
-  declarations: fact.declarations, exportNames: fact.exportNames, references: fact.references,
-  ...namespaceFieldOf(fact.namespaceExports), ...consumedField(fact.consumed),
+  declarations: fact.declarations, exportNames: fact.exportNames, typeOnlyExportNames: fact.typeOnlyExportNames,
+  references: fact.references, ...namespaceFieldOf(fact.namespaceExports), ...consumedField(fact.consumed),
 })
 const consumedIdsOf = (indexData: ExtractionIndex): ReadonlySet<string> => {
   const ids = new Set<string>()

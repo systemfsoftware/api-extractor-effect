@@ -60,6 +60,7 @@ export type Entity = {
   readonly importInfo?: ImportInfo
   readonly declarations: ReadonlyArray<Declaration>
   readonly exportNames: ReadonlyArray<string>
+  readonly typeOnlyExportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
   readonly nameForEmit: string
   readonly sortKey: string
@@ -70,11 +71,13 @@ export type Entity = {
   readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly entityId: string }>
 }
 
+export type StarExportPath = { readonly path: string; readonly typeOnly: boolean }
+
 export type ApiModel = {
   readonly packageName: string
   readonly entryPoint: string
   readonly entities: ReadonlyArray<Entity>
-  readonly starExportedExternalModulePaths: ReadonlyArray<string>
+  readonly starExportedExternalModulePaths: ReadonlyArray<StarExportPath>
   readonly typeReferenceDirectives: ReadonlyArray<string>
   readonly libReferenceDirectives: ReadonlyArray<string>
   readonly hasPackageDocumentation: boolean
@@ -114,19 +117,20 @@ export type RawEntityFact = {
   readonly importInfo?: ImportInfo
   readonly declarations: ReadonlyArray<RawDeclaration>
   readonly exportNames: ReadonlyArray<string>
+  readonly typeOnlyExportNames?: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
   readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly targetId: string }>
   readonly consumed?: true
 }
 
-export type EntryExportFact = { readonly exportName: string; readonly entityId: string }
+export type EntryExportFact = { readonly exportName: string; readonly entityId: string; readonly typeOnly?: true }
 
 export type ExtractionFacts = {
   readonly packageName: string
   readonly entryPoint: string
   readonly entities: ReadonlyArray<RawEntityFact>
   readonly entryExports: ReadonlyArray<EntryExportFact>
-  readonly starExportedExternalModulePaths: ReadonlyArray<string>
+  readonly starExportedExternalModulePaths: ReadonlyArray<StarExportPath>
   readonly typeReferenceDirectives: ReadonlyArray<string>
   readonly libReferenceDirectives: ReadonlyArray<string>
   readonly hasPackageDocumentation: boolean

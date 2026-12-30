@@ -3,7 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast'
 import type { CompilerMethods } from './compiler.service.js'
 import type { ImportDescriptorTable } from './descriptors.js'
 import type { FileIndex } from './file-index.js'
-import type { EntryExportFact } from './model.js'
+import type { EntryExportFact, StarExportPath } from './model.js'
 import type { SpecifierInfo } from './syntax-imports.js'
 
 export type NamespaceExportFact = {
@@ -38,7 +38,7 @@ export type ExtractionIndex = {
   readonly identifierTargets: ReadonlyMap<Node, string>
   readonly importTypeTargets: ReadonlyMap<Node, { readonly targetId: string; readonly nestedQualifier: string }>
   readonly entryExports: ReadonlyArray<EntryExportFact>
-  readonly externalStarPaths: ReadonlyArray<string>
+  readonly externalStarPaths: ReadonlyArray<StarExportPath>
   readonly namespaceExports: ReadonlyMap<string, ReadonlyArray<NamespaceExportFact>>
   readonly namespaceNames: ReadonlyMap<string, string>
   readonly namespaceKinds: ReadonlyMap<string, 'local' | 'import'>

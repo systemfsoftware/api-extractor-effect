@@ -176,7 +176,9 @@ const writeEntities = (writer: Writer, model: ApiModel, context: ReportContext):
 const writeStarExports = (writer: Writer, model: ApiModel): void => {
   if (model.starExportedExternalModulePaths.length === 0) return
   writer.writeLine()
-  model.starExportedExternalModulePaths.forEach((path) => writer.writeLine(`export * from "${path}";`))
+  model.starExportedExternalModulePaths.forEach((entry) =>
+    writer.writeLine(`${entry.typeOnly ? 'export type' : 'export'} * from "${entry.path}";`),
+  )
 }
 const writeLineAsComments = (writer: Writer, line: string): void => {
   line.split('\n').forEach((part) => {

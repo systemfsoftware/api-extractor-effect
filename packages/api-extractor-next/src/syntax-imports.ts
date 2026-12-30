@@ -17,7 +17,12 @@ export type SpecifierInfo = {
   readonly isTypeOnly: boolean
   readonly namespaceExport: boolean
 }
-export type StarExportInfo = { readonly modulePath: string; readonly moduleSpecifier: Node; readonly sourceFile: SourceFile }
+export type StarExportInfo = {
+  readonly modulePath: string
+  readonly moduleSpecifier: Node
+  readonly sourceFile: SourceFile
+  readonly isTypeOnly: boolean
+}
 export type FileImportSyntax = {
   readonly specifiersByNode: ReadonlyMap<Node, SpecifierInfo>
   readonly starExports: ReadonlyArray<StarExportInfo>
@@ -149,7 +154,7 @@ const recordExportWithPath = (
 ): void => {
   const clause = declaration.exportClause
   if (clause === undefined) {
-    syntax.starExports.push({ modulePath, moduleSpecifier, sourceFile })
+    syntax.starExports.push({ modulePath, moduleSpecifier, sourceFile, isTypeOnly: declaration.isTypeOnly })
     return
   }
   recordExportClause(syntax, declaration, clause, moduleSpecifier, modulePath, sourceFile)
