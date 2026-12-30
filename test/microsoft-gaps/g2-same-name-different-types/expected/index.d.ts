@@ -1,1 +1,1 @@
-export { Options } from './shared.js';
+export { Options_2 as Options } from './shared.js';

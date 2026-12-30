@@ -4,4 +4,4 @@ Fault: two entries export different declarations named `Options`; a shared file 
 
 Proof: `./` exports `Options { a: 1 }`; `./b` exports `Options { b: 1 }` and `Use = Options`.
 
-Expected: the second declaration is named `Options_2` in the shared file and report; the thin `./b` file exports it as `Options`.
+Expected: the two declarations are named `Options_2` and `Options_3` in the shared file and report; the thin `./b` file exports `Options_3` as `Options`.
