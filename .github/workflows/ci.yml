@@ -1,27 +1,26 @@
 name: CI
 
 on:
-  pull_request:
   push:
-    branches: [main, beta]
-  # The reusable release workflow dispatches this file on the release PR branch.
+    branches: [mergify/merge-queue/**]
+  pull_request:
+    types: [opened, reopened, synchronize]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # A pull request runs the affected lint, typecheck and build, then attw; a Mergify queue draft and main run the
-  # whole workspace and its tests. One job, so the runner and Nix setup are paid once.
   checks:
-    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@6c7bbe6a87ef1651ed49e88254cee11441e233a4
+    uses: systemfsoftware/systemfsoftware/.github/workflows/reusable-ci.yml@dbfb4810246e886f718888230c6dd6f31b363454
     with:
       commitlint: false
       changeset: true
-      fast: export TURBO_SCM_BASE="$BASE" TURBO_SCM_HEAD="$HEAD" && pnpm lint:fallow && pnpm exec turbo run typecheck lint --affected && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
-      full: pnpm lint:fallow && pnpm lint && pnpm typecheck && pnpm build && PATH="$(nix build --no-link --print-out-paths .#attw)/bin:$PATH" pnpm --filter @systemfsoftware/api-extractor attw && pnpm test && pnpm proof && nix run github:systemfsoftware/gritlint/7ac51e520580edbb04c2bcb33079ad4ec59a107f#gritlint -- check .
-
+      flake-outputs: |
+        [
+          {"output": ".#attw", "command": "attw --version"},
+          {"output": ".#fallow", "command": "fallow --help"},
+          {"output": ".#test-timings", "command": "f=$(mktemp); printf '[]' > \"$f\"; test-timings latest --listing \"$f\""}
+        ]
+      fast: scripts/check --static
+      full: scripts/check
