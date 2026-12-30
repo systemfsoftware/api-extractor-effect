@@ -75,9 +75,19 @@ silently omit behaviour the source promised.
   refused, resolved or not, because no relative module file ships beside the rollup. Resolve
   through the compiler so `.ts`, `.mts`, `.cts`, and `.tsx` targets are named; fail with a typed
   `LocalModuleAugmentation` naming the file, the block text and the direct declaration change.
-- **Missing-export judgment includes block references.** A reference from a block to a type no
-  entry exports is a missing export; a member the block itself declares is not. Judge against
-  the union of all typed entries' exports.
+- **Missing-export judgment is per owner entry.** A block belongs to the entries whose reachable
+  graph holds it. Judge every block reference once for each owner entry against that entry's
+  own exports, and name the owner in the finding; pooling exports across entries hides a
+  missing export in one entry because a sibling entry exports the type.
+- **A consumer sees exactly the blocks its entry reaches.** A block owned by every entry goes
+  once into the shared declaration file. A block owned by a smaller owner set goes once into
+  its own owner-set file, which imports the names it needs from the shared file; only the
+  owner entries' thin files import that owner-set file for its side effect. Copying a block
+  into several entry files declares its types and members more than once.
+- **Owner-set file names come from entry names only.** Sort each owner set's paths, sort sets
+  by their joined paths, and number the files `augmentation.d.ts`, `augmentation-2.d.ts`, ...,
+  stepping past names reserved by package.json entries and the shared file. No hash and no
+  dependence on file traversal order.
 - **Trimming and ordering are model properties.** Block order comes from a stable key, not the
   file system order, and block members pass through the same release-tag trimming as ordinary
   declarations while the block's references count as kept mentions.
@@ -89,6 +99,11 @@ silently omit behaviour the source promised.
   rollup once.
 - A two-entry case with a renamed shared declaration, checked by a strict consumer that reads
   the augmented member through the renamed type.
+- A multi-entry case whose block names a type only another entry exports, asserting
+  `MissingExport` names the owner entry.
+- A two-entry owner-only block case and a three-entry two-owner-set case, where strict
+  consumers prove the owner sees its block and a non-owner fails to compile when using the
+  added member.
 - A case whose block names an unexported type, asserting `MissingExport` against the block.
 - A local `declare module './local.js'` case and a `./local.ts` case, asserting the typed
   `LocalModuleAugmentation` refusal and its exact target; an unresolved `./nope.js` case asserts

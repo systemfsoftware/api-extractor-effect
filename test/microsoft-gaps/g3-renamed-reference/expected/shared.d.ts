@@ -11,9 +11,3 @@ declare interface Widget_2 {
 }
 
 export { Widget_2 };
-
-declare global {
-    interface Window {
-        widget: Widget_2;
-    }
-}

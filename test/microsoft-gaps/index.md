@@ -18,7 +18,10 @@ Each case was run with the repository's installed `@microsoft/api-extractor` 7.6
 | [g3-module-declaration](g3-module-declaration/case.md) | G3 | 2090 | `declare module` is dropped from the rollup and report |
 | [g3-global-augmentation](g3-global-augmentation/case.md) | G3 | 3898 | `declare global` is dropped from the rollup and report |
 | [g3-renamed-reference](g3-renamed-reference/case.md) | G3 | 3898 | a block's reference to a renamed declaration keeps the old name |
-| [g3-two-entries](g3-two-entries/case.md) | G3 | 3557 | an augmentation block is not shared by two entries |
+| [g3-two-entries](g3-two-entries/case.md) | G3 | 3557 | a block reached by one entry leaks to consumers of another entry |
+| [g3-multi-entry-missing-export](g3-multi-entry-missing-export/case.md) | G3 | 3898 | an owner entry borrows a type another entry exports for a block reference |
+| [g3-owner-only-block-two-entries](g3-owner-only-block-two-entries/case.md) | G3 | 3557 | a block owned by one entry leaks through the shared file to another entry |
+| [g3-three-entries-two-owners](g3-three-entries-two-owners/case.md) | G3 | 3557 | two owner sets of blocks share one file instead of numbered owner files sorted by entry names |
 | [g3-side-effect-import](g3-side-effect-import/case.md) | G3 | 3898 | a side-effect import hides the block in its module |
 | [g3-block-missing-export](g3-block-missing-export/case.md) | G3 | 3898 | a type named by a block is missing without a `MissingExport` error |
 | [g3-local-augmentation](g3-local-augmentation/case.md) | G3 | 1709 | a block augmenting a local package file is written as a module that does not ship |

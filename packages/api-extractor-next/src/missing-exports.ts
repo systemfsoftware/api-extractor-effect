@@ -216,26 +216,39 @@ const findingsForEntry = (
 const augmentationFindingsOf = (
   model: ApiModel, byId: ReadonlyMap<string, Entity>,
 ): ReadonlyArray<MissingExportFinding> => {
-  const exported = new Set(model.entries.flatMap((entry) => [...exportedIdsOf(model, byId, entry)]))
+  const exportedByEntry = new Map<EntryPointFacts, ReadonlySet<string>>()
+  const exportedFor = (entry: EntryPointFacts): ReadonlySet<string> => {
+    const cached = exportedByEntry.get(entry)
+    if (cached !== undefined) return cached
+    const exported = exportedIdsOf(model, byId, entry)
+    exportedByEntry.set(entry, exported)
+    return exported
+  }
   return model.augmentations.flatMap((augmentation) => {
-    const owner = model.entries.find((entry) => augmentation.owners.includes(entry.exportPath)) ?? model.entries[0]
-    const entryPoint = owner === undefined ? model.entryPoint : entryLabelOf(model, owner)
+    const owners = augmentation.owners.length === 0
+      ? model.entries.slice(0, 1)
+      : model.entries.filter((entry) => augmentation.owners.includes(entry.exportPath))
+    const checkedOwners = owners.length > 0 ? owners : model.entries.slice(0, 1)
     const use = contentUseOf([augmentation.declaration], [], false)
     const findings: Array<MissingExportFinding> = []
     const seen = new Set<string>()
-    use.references.forEach((rawReference) => {
-      const finding = findingOf({
-        rawReference,
-        byId,
-        exported,
-        entryPoint,
-        declarationFile: augmentation.declaration.id.replace(/:\d+$/, ''),
+    checkedOwners.forEach((owner) => {
+      const exported = exportedFor(owner)
+      const entryPoint = entryLabelOf(model, owner)
+      use.references.forEach((rawReference) => {
+        const finding = findingOf({
+          rawReference,
+          byId,
+          exported,
+          entryPoint,
+          declarationFile: augmentation.declaration.id.replace(/:\d+$/, ''),
+        })
+        if (finding === undefined) return
+        const key = `${entryPoint}|${finding.entityId}|${finding.declaration}`
+        if (seen.has(key)) return
+        seen.add(key)
+        findings.push(finding)
       })
-      if (finding === undefined) return
-      const key = `${finding.entityId}|${finding.declaration}`
-      if (seen.has(key)) return
-      seen.add(key)
-      findings.push(finding)
     })
     return findings
   })

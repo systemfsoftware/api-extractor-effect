@@ -11,15 +11,3 @@ declare interface Shared {
 }
 
 export { Shared };
-
-declare module 'ext' {
-    interface Registry {
-        own: Own;
-    }
-}
-
-declare global {
-    interface Window {
-        shared: Shared;
-    }
-}
