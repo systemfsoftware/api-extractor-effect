@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node'
-import { extractReport } from '@systemfsoftware/api-extractor-next'
-import { Effect, Schema, Stream } from 'effect'
+import { extractOutputs } from '@systemfsoftware/api-extractor-next'
+import { Effect, HashSet, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -8,9 +8,13 @@ import { createRequire } from 'node:module'
 import { dirname, join, posix, resolve } from 'node:path'
 import { jsonText } from './json-text.js'
 import { messagesFromStderr, messagesText } from './messages.js'
+import { buildMissingExportsEntry, type MissingExportItem } from './missing-exports-entry.js'
 import { buildNamespaceEntry } from './namespace-reachability.js'
 import { NEW_EXTRACTOR_ONLY_PACKAGES, PUBLISHED_PACKAGES, type PublishedPackage } from './packages.js'
 import {
+  MISSING_OUTPUT_DIRECTORY,
+  missingFilePathOf,
+  NEXT_DIRECTORY,
   NAMESPACE_CONFIG_FILE,
   NAMESPACE_OUTPUT_DIRECTORY,
   namespaceMetadataPathOf,
@@ -19,8 +23,12 @@ import {
   OUTPUT_FILES,
   PREPARED_ROOT,
   preparedPackageDirectory,
+  nextErrorPathOf,
+  nextFilePathOf,
+  ROLLUP_OUTPUTS,
   TOOL_NAMES,
   TOOL_OUTPUT_FILES,
+  type RollupOutput,
   type ToolName,
 } from './prepared.js'
 import { PublishedPackagesError } from './published-packages-error.schema.js'
@@ -28,6 +36,22 @@ import { PublishedPackagesError } from './published-packages-error.schema.js'
 const requireFromHere = createRequire(import.meta.url)
 
 const PREPARE_CONCURRENCY = 4
+const TYPE_SHIM_FILE = 'react-shim.d.ts'
+// shortcut: React has no @types package in this test workspace; pin the peer types the published rollups import.
+const REACT_SHIM = `declare module 'react' {
+  export type ReactNode = unknown;
+  export interface ProviderProps<T> {
+    readonly value: T;
+    readonly children?: ReactNode;
+  }
+  export type FC<P = {}> = (props: P) => ReactNode;
+  export type FunctionComponentElement<P = {}> = { readonly type: unknown; readonly props: P };
+  export interface Context<T> {
+    readonly Provider: FC<ProviderProps<T>>;
+    readonly Consumer: FC<{ readonly children?: (value: T) => ReactNode }>;
+  }
+}
+`
 const NamespaceMetadataJson = Schema.fromJsonString(
   Schema.Struct({
     aliases: Schema.Array(Schema.Struct({ alias: Schema.String, name: Schema.String })),
@@ -58,6 +82,8 @@ const cliPathOf = (tool: ToolName): string =>
   tool === 'ours'
     ? join(packageRootOf('@systemfsoftware/api-extractor'), 'dist', 'cli.mjs')
     : join(packageRootOf('@microsoft/api-extractor'), 'bin', 'api-extractor')
+
+const tscPathOf = (): string => join(packageRootOf('typescript'), 'bin', 'tsc')
 
 const configFileNameOf = (tool: ToolName): string => (tool === 'ours' ? 'api-extractor.json' : 'api-extractor.microsoft.json')
 
@@ -174,6 +200,7 @@ const prepareDirectory = (pkg: PublishedPackage, folder: string): Effect.Effect<
         copyDeclarations(sourceRoot, folder)
         symlinkSync(resolve(sourceRoot, '..', '..'), join(folder, 'node_modules'), 'dir')
         writeFileSync(join(folder, 'tsconfig.json'), tsconfigText)
+        writeFileSync(join(folder, TYPE_SHIM_FILE), REACT_SHIM)
         for (const [tool, text] of configs) {
           mkdirSync(outputDirectoryOf(pkg.name, tool), { recursive: true })
           writeFileSync(join(folder, configFileNameOf(tool)), text)
@@ -271,14 +298,273 @@ const runAndCheck = (
     })
   })
 
-const runNext = (pkg: PublishedPackage, folder: string): Effect.Effect<void, PublishedPackagesError> =>
+const writeTextAt = (
+  pkg: PublishedPackage,
+  step: string,
+  targetPath: string,
+  text: string,
+): Effect.Effect<void, PublishedPackagesError> =>
+  Effect.try({
+    try: () => writeFileSync(targetPath, text),
+    catch: (cause) => new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause }),
+  })
+
+const writeNextFile = (pkg: PublishedPackage, file: string, text: string): Effect.Effect<void, PublishedPackagesError> =>
+  writeTextAt(pkg, `writing next ${file}`, nextFilePathOf({ packageName: pkg.name, file }), text)
+
+const errorLinesOf = (stdout: string, stderr: string): ReadonlyArray<string> =>
+  `${stdout}${stderr}`.split('\n').filter((line) => /error TS\d+/.test(line))
+
+const ownErrorLinesOf = (relativeFile: string, lines: ReadonlyArray<string>): ReadonlyArray<string> =>
+  lines.filter((line) => line.startsWith(`${relativeFile}(`) || line.startsWith(`${relativeFile}:`))
+
+const tscErrorLinesOf = (
+  pkg: PublishedPackage,
+  folder: string,
+  files: ReadonlyArray<string>,
+  step: string,
+): Effect.Effect<ReadonlyArray<string>, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(
+          process.execPath,
+          [
+            tscPathOf(), '--ignoreConfig', '--noEmit', '--strict', '--skipLibCheck', 'false', '--target', 'es2022',
+            '--module', 'nodenext', '--moduleResolution', 'nodenext', '--pretty', 'false', TYPE_SHIM_FILE,
+            ...files,
+          ],
+          { cwd: folder, stdout: 'pipe', stderr: 'pipe', env: { NO_COLOR: '1', FORCE_COLOR: '0' }, extendEnv: true },
+        ),
+      ).pipe(
+        Effect.mapError((cause) => new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause })),
+      )
+      const [stdout, stderr] = yield* Effect.all(
+        [
+          Stream.decodeText(handle.stdout).pipe(Stream.mkString),
+          Stream.decodeText(handle.stderr).pipe(Stream.mkString),
+        ],
+        { concurrency: 2 },
+      )
+      const exitCode = yield* handle.exitCode
+      const lines = errorLinesOf(stdout, stderr)
+      if (exitCode !== 0 && lines.length === 0) {
+        return yield* new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause: `${stdout}${stderr}` })
+      }
+      return lines
+    }),
+  ).pipe(
+    Effect.mapError((cause) =>
+      Schema.is(PublishedPackagesError)(cause)
+        ? cause
+        : new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause }),
+    ),
+  )
+
+const diagnosticSuffixOf = (line: string): string => {
+  const index = line.indexOf('error TS')
+  return index === -1 ? line : line.slice(index)
+}
+
+const typecheckRollup = (
+  pkg: PublishedPackage,
+  folder: string,
+  variant: RollupOutput,
+  options: { readonly relativeFile: string; readonly diagnosticsPath: string; readonly label: string },
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
-    const result = yield* extractReport({
+    const lines = yield* tscErrorLinesOf(
+      pkg,
+      folder,
+      [options.relativeFile],
+      `running ${options.label} for ${variant}`,
+    )
+    const own = ownErrorLinesOf(options.relativeFile, lines)
+    let diagnostics = own
+    if (own.length > 0) {
+      // Published declarations can already fail strict checking; only diagnostics absent from the source entry are rollup errors.
+      const sourceLines = yield* tscErrorLinesOf(
+        pkg,
+        folder,
+        [pkg.entry],
+        `checking ${pkg.name} source diagnostics for ${options.label} for ${variant}`,
+      )
+      const sourceSuffixes = HashSet.fromIterable(sourceLines.map(diagnosticSuffixOf))
+      diagnostics = own.filter((line) => !HashSet.has(sourceSuffixes, diagnosticSuffixOf(line)))
+    }
+    yield* writeTextAt(
+      pkg,
+      `writing ${options.label} diagnostics for ${variant}`,
+      options.diagnosticsPath,
+      diagnostics.length === 0 ? '' : `${diagnostics.join('\n')}\n`,
+    )
+  })
+
+const missingConfigOf = (folder: string, entry: string) => {
+  const outputFolder = `<projectFolder>/${MISSING_OUTPUT_DIRECTORY}/microsoft/`
+  return {
+    projectFolder: folder,
+    mainEntryPointFilePath: `<projectFolder>/${entry}`,
+    compiler: { tsconfigFilePath: '<projectFolder>/tsconfig.json' },
+    apiReport: {
+      enabled: true,
+      reportFileName: OUTPUT_FILES.report,
+      reportFolder: outputFolder,
+      reportTempFolder: `${outputFolder}temp/`,
+    },
+    docModel: { enabled: false },
+    dtsRollup: {
+      enabled: true,
+      untrimmedFilePath: `${outputFolder}${OUTPUT_FILES.untrimmed}`,
+      alphaTrimmedFilePath: `${outputFolder}${OUTPUT_FILES.alpha}`,
+      betaTrimmedFilePath: `${outputFolder}${OUTPUT_FILES.beta}`,
+      publicTrimmedFilePath: `${outputFolder}${OUTPUT_FILES.public}`,
+    },
+    tsdocMetadata: { enabled: false },
+    newlineKind: 'lf',
+    messages: MESSAGE_RULES,
+  }
+}
+
+const runMissingExports = (
+  pkg: PublishedPackage,
+  folder: string,
+  missing: ReadonlyArray<MissingExportItem>,
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function* () {
+    const scratch = yield* Effect.try({
+      try: () => buildMissingExportsEntry({ folder, entry: pkg.entry, missing }),
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'next',
+          step: 'building the missing-exports entry',
+          cause,
+        }),
+    })
+    const configText = yield* jsonText(missingConfigOf(folder, scratch.entry)).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'next',
+            step: 'encoding the missing-exports api-extractor config',
+            cause,
+          }),
+      ),
+    )
+    yield* Effect.try({
+      try: () => {
+        mkdirSync(dirname(missingFilePathOf({ packageName: pkg.name, tool: 'microsoft', file: OUTPUT_FILES.report })), {
+          recursive: true,
+        })
+        mkdirSync(dirname(missingFilePathOf({ packageName: pkg.name, tool: 'next', file: OUTPUT_FILES.report })), {
+          recursive: true,
+        })
+        writeFileSync(join(folder, 'api-extractor.missing.json'), configText)
+      },
+      catch: (cause) =>
+        new PublishedPackagesError({
+          packageName: pkg.name,
+          tool: 'next',
+          step: 'writing the missing-exports api-extractor config',
+          cause,
+        }),
+    })
+    const microsoftRun = yield* runTool('microsoft', folder, 'api-extractor.missing.json').pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'microsoft',
+            step: 'starting Microsoft extractor on the missing-exports entry',
+            cause,
+          }),
+      ),
+    )
+    if (microsoftRun.exitCode !== 0) {
+      return yield* new PublishedPackagesError({
+        packageName: pkg.name,
+        tool: 'microsoft',
+        step: `running Microsoft extractor on the missing-exports entry (exit ${microsoftRun.exitCode})`,
+        cause: microsoftRun,
+      })
+    }
+    const requiredFiles = [OUTPUT_FILES.report, ...ROLLUP_OUTPUTS.map((variant) => `${variant}.d.ts`)]
+    const absent = requiredFiles.filter(
+      (file) => !existsSync(missingFilePathOf({ packageName: pkg.name, tool: 'microsoft', file })),
+    )
+    if (absent.length > 0) {
+      return yield* new PublishedPackagesError({
+        packageName: pkg.name,
+        tool: 'microsoft',
+        step: 'verifying missing-exports outputs',
+        cause: absent,
+      })
+    }
+    const result = yield* extractOutputs({
+      projectFolder: folder,
+      entryPoint: scratch.entry,
+      tsconfigFilePath: 'tsconfig.json',
+      packageName: pkg.name,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'next',
+            step: 'running next extractor on the missing-exports entry',
+            cause,
+          }),
+      ),
+    )
+    yield* writeTextAt(
+      pkg,
+      'writing next missing-export report',
+      missingFilePathOf({ packageName: pkg.name, tool: 'next', file: OUTPUT_FILES.report }),
+      result.reportText,
+    )
+    for (const variant of ROLLUP_OUTPUTS) {
+      yield* writeTextAt(
+        pkg,
+        `writing next missing-export ${variant} rollup`,
+        missingFilePathOf({ packageName: pkg.name, tool: 'next', file: `${variant}.d.ts` }),
+        result.rollups[variant],
+      )
+    }
+    for (const variant of ROLLUP_OUTPUTS) {
+      yield* typecheckRollup(pkg, folder, variant, {
+        relativeFile: `${MISSING_OUTPUT_DIRECTORY}/next/${variant}.d.ts`,
+        diagnosticsPath: missingFilePathOf({ packageName: pkg.name, tool: 'next', file: `${variant}.typecheck.txt` }),
+        label: 'missing-export rollup typecheck',
+      })
+    }
+  })
+
+const runNext = (
+  pkg: PublishedPackage,
+  folder: string,
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function* () {
+    const request = {
       projectFolder: folder,
       entryPoint: pkg.entry,
       tsconfigFilePath: 'tsconfig.json',
       packageName: pkg.name,
-    }).pipe(
+    }
+    const result = yield* extractOutputs(request).pipe(
+      Effect.map((value) => ({ ok: true as const, value })),
+      Effect.catchTag('MissingExport', (error) =>
+        Effect.succeed({
+          ok: false as const,
+          error: {
+            tag: error._tag,
+            typeName: error.typeName,
+            declaration: error.declaration,
+            missing: error.missing,
+          },
+        })),
       Effect.mapError(
         (cause) =>
           new PublishedPackagesError({
@@ -289,16 +575,38 @@ const runNext = (pkg: PublishedPackage, folder: string): Effect.Effect<void, Pub
           }),
       ),
     )
-    yield* Effect.try({
-      try: () => writeFileSync(outputPathOf(pkg.name, 'next', OUTPUT_FILES.report), result.reportText),
-      catch: (cause) =>
-        new PublishedPackagesError({
-          packageName: pkg.name,
-          tool: 'next',
-          step: 'writing next report',
-          cause,
-        }),
-    })
+    if (!result.ok) {
+      const errorText = yield* jsonText(result.error).pipe(
+        Effect.mapError(
+          (cause) =>
+            new PublishedPackagesError({
+              packageName: pkg.name,
+              tool: 'next',
+              step: 'encoding next extractor error',
+              cause,
+            }),
+        ),
+      )
+      yield* writeTextAt(
+        pkg,
+        'writing next extractor error',
+        nextErrorPathOf(pkg.name),
+        errorText,
+      )
+      yield* runMissingExports(pkg, folder, result.error.missing)
+      return
+    }
+    yield* writeNextFile(pkg, OUTPUT_FILES.report, result.value.reportText)
+    for (const variant of ROLLUP_OUTPUTS) {
+      yield* writeNextFile(pkg, `${variant}.d.ts`, result.value.rollups[variant])
+    }
+    for (const variant of ROLLUP_OUTPUTS) {
+      yield* typecheckRollup(pkg, folder, variant, {
+        relativeFile: `${NEXT_DIRECTORY}/${variant}.d.ts`,
+        diagnosticsPath: nextFilePathOf({ packageName: pkg.name, file: `${variant}.typecheck.txt` }),
+        label: 'next rollup typecheck',
+      })
+    }
   })
 
 const runNamespaceEntry = (
@@ -391,7 +699,7 @@ const runNamespaceEntry = (
     }
   })
 
-const preparePackage = (
+export const preparePackage = (
   pkg: PublishedPackage,
 ): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {

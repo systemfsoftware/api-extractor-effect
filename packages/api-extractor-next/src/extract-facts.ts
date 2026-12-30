@@ -8,6 +8,7 @@ import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from 
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
+import { packageDocumentationRangeOf } from './syntax.js'
 
 type MutableFactBase = {
   readonly id: string; readonly localName: string; readonly importInfo?: ImportInfo
@@ -36,11 +37,8 @@ const referencesOf = (declarations: ReadonlyArray<RawDeclaration>, ownId: string
   const ids = entityIdsOfPieces(() => true)(declarations.flatMap((declaration) => declaration.content))
   return [...new Set(ids)].filter((id) => id !== ownId)
 }
-const packageDocumentationMatch = (entryText: string): string | undefined => /^\s*(\/\*\*[\s\S]*?\*\/)/.exec(entryText)?.[1]
-const packageUsesDocumentation = (entryText: string): boolean => {
-  const doc = packageDocumentationMatch(entryText)
-  return doc !== undefined && /@packageDocumentation/i.test(doc)
-}
+const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
+  doc === undefined ? {} : { packageDocumentation: doc }
 type DirectiveField = 'typeReferenceDirectives' | 'libReferenceDirectives'
 const directiveTextOf = (sourceFile: SourceFile, directive: { readonly pos: number; readonly end: number }): ReadonlyArray<string> => {
   const text = sourceFile.text.slice(directive.pos, directive.end)
@@ -216,15 +214,19 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
 })
 const assembleFacts = (input: {
   readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
-  readonly entryText: string; readonly globalNames: ReadonlyArray<string>
-}): ExtractionFacts => ({
-  packageName: input.request.packageName, entryPoint: input.request.entryPoint,
-  entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
-  starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
-  typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
-  libReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'libReferenceDirectives' }),
-  hasPackageDocumentation: packageUsesDocumentation(input.entryText), globalNames: input.globalNames,
-})
+  readonly entrySourceFile: SourceFile; readonly globalNames: ReadonlyArray<string>
+}): ExtractionFacts => {
+  const packageDocumentation = packageDocumentationRangeOf(input.entrySourceFile)?.comment
+  return {
+    packageName: input.request.packageName, entryPoint: input.request.entryPoint,
+    entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
+    starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
+    typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
+    libReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'libReferenceDirectives' }),
+    hasPackageDocumentation: packageDocumentation !== undefined,
+    ...packageDocumentationField(packageDocumentation), globalNames: input.globalNames,
+  }
+}
 const factsFromIndexes = (input: {
   readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
@@ -239,7 +241,7 @@ const factsFromIndexes = (input: {
     const globalNames = yield* compiler.namesInScope
     return assembleFacts({
       state, request: input.request, loaded: input.loaded,
-      entryText: input.loaded.entrySourceFile.text, globalNames,
+      entrySourceFile: input.loaded.entrySourceFile, globalNames,
     })
   })
 const indexSources = (

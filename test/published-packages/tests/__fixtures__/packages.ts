@@ -4,6 +4,26 @@ export type PublishedPackage = {
   readonly entry: string
 }
 
+export type MissingExportExpectation = {
+  readonly typeName: string
+  readonly declaration: string
+}
+
+export const MISSING_EXPORT_PACKAGES: ReadonlyMap<string, MissingExportExpectation> = new Map([
+  ['@systemfsoftware/conformance-spec', { typeName: 'FailTag', declaration: 'Fail' }],
+  ['@systemfsoftware/effect-atom', { typeName: 'Top$2', declaration: 'all' }],
+  ['@systemfsoftware/effect-atom-react', { typeName: 'ScopedAtomSpec', declaration: 'ScopedAtom' }],
+  ['@systemfsoftware/effect-gherkin-spec', { typeName: '_and', declaration: 'And' }],
+  ['@systemfsoftware/effect-machine', { typeName: 'CallId', declaration: 'Call.[CallId]' }],
+  ['@systemfsoftware/effect-sim-kernel', { typeName: 'HookCallbacks', declaration: 'CreateHook' }],
+  ['@systemfsoftware/storybook-gherkin', { typeName: 'CaptureTag', declaration: 'Capture' }],
+  ['@systemfsoftware/stryker-js', { typeName: 'mod_d_exports$6', declaration: 'AnyWorkerPluginDescriptor' }],
+  ['@systemfsoftware/stryker-js-cli-contract', { typeName: 'MutantTestedWireSchema', declaration: 'RunMutantTested' }],
+  ['@systemfsoftware/stryker-js-instrumenter', { typeName: 'ScriptHooks', declaration: 'FormatHooks' }],
+  ['@systemfsoftware/stryker-js-plugin-interface', { typeName: 'check', declaration: 'CheckerRpcs' }],
+  ['@systemfsoftware/stryker-js-plugin-runtime', { typeName: 'workerServerLayerOf', declaration: 'workerServerLayer' }],
+])
+
 export const NEW_EXTRACTOR_ONLY_PACKAGES: ReadonlySet<string> = new Set([
   '@systemfsoftware/effect-atom',
   '@systemfsoftware/effect-atom-react',

@@ -7,7 +7,7 @@ import { exportLinesOf, importLineOf, synopsisOf } from './report-lines.js'
 
 type ReportContext = {
   readonly entityNames: ReadonlyMap<string, string>
-  readonly namespaceExportNames: ReadonlyMap<string, ReadonlyMap<string, string>>
+  readonly namespaceExportNames: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
 }
 type RenderState = {
   readonly context: ReportContext
@@ -34,6 +34,11 @@ const childSortKeyOf = (declaration: Declaration): string =>
 const orderChildren = (children: ReadonlyArray<ChildPiece>): ReadonlyArray<ChildPiece> =>
   [...children].sort((left, right) => Order.String(childSortKeyOf(left.declaration), childSortKeyOf(right.declaration)))
 const entityNameOf = (context: ReportContext, id: string, fallback: string): string => context.entityNames.get(id) ?? fallback
+const namespaceAliasOf = (aliases: ReadonlySet<string> | undefined, originalName: string): string | undefined => {
+  if (aliases === undefined) return undefined
+  if (aliases.has(originalName)) return originalName
+  return [...aliases].sort((left, right) => Order.String(left, right))[0]
+}
 const renderPiecesToString = (pieces: ReadonlyArray<Piece>, context: ReportContext): string => {
   const writer = makeWriter()
   writer.setTrimLeadingSpaces(true)
@@ -111,9 +116,10 @@ const renderPieces = (writer: Writer, pieces: ReadonlyArray<Piece>, context: Rep
   let lastRef: string | undefined
   pieces.forEach((piece) => {
     if (piece.kind === 'ref') {
-      const qualifiedName = qualifier === undefined
-        ? undefined
-        : context.namespaceExportNames.get(qualifier)?.get(piece.entityId)
+      const qualifiedName = namespaceAliasOf(
+        qualifier === undefined ? undefined : context.namespaceExportNames.get(qualifier)?.get(piece.entityId),
+        piece.originalName,
+      )
       renderRefPiece(writer, piece, state, qualifiedName)
       lastRef = piece.entityId
       qualifier = undefined
@@ -254,11 +260,21 @@ const writePackageDocumentationNote = (writer: Writer, model: ApiModel): void =>
   writer.ensureSkippedLine()
   writeLineAsComments(writer, '(No @packageDocumentation comment for this package)')
 }
-const namespaceExportNamesOfEntity = (entity: Entity): ReadonlyMap<string, string> | undefined => {
-  const names = new Map(entity.namespaceExports?.map((item) => [item.entityId, item.exportName]) ?? [])
+const addNamespaceAlias = (
+  names: Map<string, Set<string>>,
+  entityId: string,
+  exportName: string,
+): void => {
+  const aliases = names.get(entityId) ?? new Set<string>()
+  aliases.add(exportName)
+  names.set(entityId, aliases)
+}
+const namespaceExportNamesOfEntity = (entity: Entity): ReadonlyMap<string, ReadonlySet<string>> | undefined => {
+  const names = new Map<string, Set<string>>()
+  entity.namespaceExports?.forEach((item) => addNamespaceAlias(names, item.entityId, item.exportName))
   entity.declarations.forEach((declaration) => {
     declaration.content.forEach((piece) => {
-      if (piece.kind === 'namespaceExport') names.set(piece.entityId, piece.exportedName)
+      if (piece.kind === 'namespaceExport') addNamespaceAlias(names, piece.entityId, piece.exportedName)
     })
   })
   return names.size === 0 ? undefined : names

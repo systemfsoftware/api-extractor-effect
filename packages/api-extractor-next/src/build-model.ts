@@ -10,11 +10,20 @@ import { sortKeyOf } from './ordering.js'
 
 const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, beta: 2, public: 3 }
 const tagRank = (tag: ReleaseTag): number => TAG_RANK[tag]
+const commentField = (comment: string | undefined): { readonly comment?: string } =>
+  comment === undefined ? {} : { comment }
+const isConstField = (isConst: true | undefined): { readonly isConst?: true } =>
+  isConst === undefined ? {} : { isConst }
+const heritageField = (heritage: true | undefined): { readonly heritage?: true } =>
+  heritage === undefined ? {} : { heritage }
+const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
+  doc === undefined ? {} : { packageDocumentation: doc }
 const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined, packageName: string): Declaration => {
   const doc = effectiveDoc({ parsed: parseDoc({ commentText: raw.comment, kind: raw.kind, packageName }), parentTag })
   return {
-    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, doc, warnings: [],
-    content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
+    id: raw.id, kind: raw.kind, localName: raw.localName, private: raw.private, ...isConstField(raw.isConst),
+    ...commentField(raw.comment), doc,
+    warnings: [], content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
   }
 }
 const buildChildPiece = (raw: RawChildPiece, parentTag: ReleaseTag, packageName: string): Piece => ({
@@ -32,7 +41,9 @@ const buildPieceMatch = pipe(
   Match.discriminatorsExhaustive('kind')({
     text: (raw) => raw,
     brace: (raw) => raw,
-    ref: (raw): Piece => ({ kind: 'ref', entityId: raw.entityId, originalName: raw.originalName }),
+    ref: (raw): Piece => ({
+      kind: 'ref', entityId: raw.entityId, originalName: raw.originalName, ...heritageField(raw.heritage),
+    }),
     namespaceExport: (raw): Piece => ({
       kind: 'namespaceExport',
       entityId: raw.entityId,
@@ -126,12 +137,13 @@ const declarationsOfLocal = (raw: Extract<RawEntityFact, { readonly kind: 'local
   return [first, ...rest]
 }
 const entityCommonOf = (
-  raw: RawEntityFact, packageName: string, nameForEmit: string, exportNames: ReadonlyArray<string>, consumable: boolean,
+  raw: RawEntityFact, packageName: string, nameForEmit: string, rollupNameForEmit: string,
+  exportNames: ReadonlyArray<string>, consumable: boolean,
 ) => {
   const typeOnlyExportNames = typeOnlyNamesOf(raw, exportNames)
   return {
     id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), exportNames, typeOnlyExportNames,
-    references: raw.references, nameForEmit, sortKey: sortKeyOf(nameForEmit),
+    references: raw.references, nameForEmit, rollupNameForEmit, sortKey: sortKeyOf(nameForEmit),
     canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
     consumable,
     shouldInlineExport: shouldInlineExport(raw, exportNames, typeOnlyExportNames, nameForEmit),
@@ -165,9 +177,11 @@ const buildEntityMatch = pipe(
     import: (raw, common, namespaceExports, packageName) => buildImportEntity(raw, common, namespaceExports, packageName),
   }),
 )
-const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: string, consumable: boolean): Entity => {
+const buildEntity = (
+  raw: RawEntityFact, packageName: string, nameForEmit: string, rollupNameForEmit: string, consumable: boolean,
+): Entity => {
   const exportNames = sortedUnique(raw.exportNames)
-  const common = entityCommonOf(raw, packageName, nameForEmit, exportNames, consumable)
+  const common = entityCommonOf(raw, packageName, nameForEmit, rollupNameForEmit, exportNames, consumable)
   const namespaceExports = namespaceExportsOf(raw)
   return buildEntityMatch(common, namespaceExports, packageName, raw)
 }
@@ -278,6 +292,7 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
   const reachableSet = new Set(reachableIds)
   const visibleIds = visibleEntityIdsOf(facts.entities)
   const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id) || reachableSet.has(entity.id))
+  const namedIds = new Set(namedEntities.map((entity) => entity.id))
   const entries = namedEntities.map((entity) => ({
     idealName: idealNameOf(entity),
     exportNames: entity.exportNames,
@@ -286,6 +301,17 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
   const names = assignNames({ entries, globalNames: facts.globalNames })
   const nameById = new Map(namedEntities.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
   const nameOf = (entity: RawEntityFact): string => nameById.get(entity.id) ?? entity.localName
+  const rollupNameOrder = [...namedEntities, ...facts.entities.filter((entity) => !namedIds.has(entity.id))]
+  const rollupEntries = rollupNameOrder.map((entity) => ({
+    idealName: idealNameOf(entity),
+    exportNames: entity.exportNames,
+    declared: isConsumable(entity) || entity.importInfo !== undefined,
+  }))
+  const rollupNames = assignNames({ entries: rollupEntries, globalNames: facts.globalNames })
+  const rollupNameById = new Map(
+    rollupNameOrder.map((entity, index) => [entity.id, nameAt(rollupNames, index, entity.localName)]),
+  )
+  const rollupNameOf = (entity: RawEntityFact): string => rollupNameById.get(entity.id) ?? entity.localName
   const sortKeys = facts.entities.map((entity) => sortKeyOf(nameOf(entity)))
   const order = facts.entities.map((_, index) => index).sort(compareSortKeys(sortKeys))
   const rankOfId = new Map<string, number>()
@@ -298,7 +324,7 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
     const entity = facts.entities[entityIndex]
     return entity === undefined
       ? []
-      : [buildEntity(entity, facts.packageName, nameOf(entity), printedRanks.has(rank))]
+      : [buildEntity(entity, facts.packageName, nameOf(entity), rollupNameOf(entity), printedRanks.has(rank))]
   })
   return {
     packageName: facts.packageName, entryPoint: facts.entryPoint, entities,
@@ -306,5 +332,6 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
     typeReferenceDirectives: sortedUnique(facts.typeReferenceDirectives),
     libReferenceDirectives: sortedUnique(facts.libReferenceDirectives),
     hasPackageDocumentation: facts.hasPackageDocumentation,
+    ...packageDocumentationField(facts.packageDocumentation),
   }
 }
