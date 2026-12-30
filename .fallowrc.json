@@ -76,6 +76,15 @@
         ]
       },
       {
+        "name": "library/api-extractor-next-cutting-core",
+        "patterns": [
+          "packages/api-extractor-next-cutting-core/**"
+        ],
+        "publicFiles": [
+          "packages/api-extractor-next-cutting-core/core.d.mts"
+        ]
+      },
+      {
         "name": "library/api-extractor-next-naming-core",
         "patterns": [
           "packages/api-extractor-next-naming-core/**"
@@ -132,6 +141,7 @@
       {
         "from": "library/api-extractor-next",
         "allow": [
+          "library/api-extractor-next-cutting-core",
           "library/api-extractor-next-naming-core"
         ]
       },
