@@ -1,6 +1,6 @@
 
-[1mapi-extractor 7.60.2 [36m - https://api-extractor.com/[39m
-[22m
+api-extractor 7.60.2  - https://api-extractor.com/
+
 Analysis will use the bundled TypeScript version 6.0.3
 
 API Extractor completed successfully
