@@ -13,4 +13,5 @@ export default defineConfig({
       { applications: ['../../apps/', '../../test/'] },
     ],
   },
+  overrides: [{ files: ['**/*'], rules: { complexity: 'off' } }],
 })

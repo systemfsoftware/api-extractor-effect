@@ -8,6 +8,7 @@ import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from 
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
+import { packageDocumentationRangeOf } from './syntax.js'
 
 type MutableFactBase = {
   readonly id: string; readonly localName: string; readonly importInfo?: ImportInfo
@@ -35,11 +36,6 @@ type FactState = {
 const referencesOf = (declarations: ReadonlyArray<RawDeclaration>, ownId: string): ReadonlyArray<string> => {
   const ids = entityIdsOfPieces(() => true)(declarations.flatMap((declaration) => declaration.content))
   return [...new Set(ids)].filter((id) => id !== ownId)
-}
-const packageDocumentationMatch = (entryText: string): string | undefined => /^\s*(\/\*\*[\s\S]*?\*\/)/.exec(entryText)?.[1]
-const packageDocumentationOf = (entryText: string): string | undefined => {
-  const doc = packageDocumentationMatch(entryText)
-  return doc !== undefined && /@packageDocumentation/i.test(doc) ? doc : undefined
 }
 const packageDocumentationField = (doc: string | undefined): { readonly packageDocumentation?: string } =>
   doc === undefined ? {} : { packageDocumentation: doc }
@@ -219,9 +215,9 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
 })
 const assembleFacts = (input: {
   readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
-  readonly entryText: string; readonly globalNames: ReadonlyArray<string>
+  readonly entrySourceFile: SourceFile; readonly globalNames: ReadonlyArray<string>
 }): ExtractionFacts => {
-  const packageDocumentation = packageDocumentationOf(input.entryText)
+  const packageDocumentation = packageDocumentationRangeOf(input.entrySourceFile)?.comment
   return {
     packageName: input.request.packageName, entryPoint: input.request.entryPoint,
     entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
@@ -256,7 +252,7 @@ const factsFromIndexes = (input: {
     const globalNames = yield* compiler.namesInScope
     return assembleFacts({
       state, request: input.request, loaded: input.loaded,
-      entryText: input.loaded.entrySourceFile.text, globalNames,
+      entrySourceFile: input.loaded.entrySourceFile, globalNames,
     })
   })
 const indexSources = (

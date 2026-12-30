@@ -1,7 +1,7 @@
 import {
-  SyntaxKind, isImportTypeNode, isLiteralTypeNode, isNoSubstitutionTemplateLiteral,
+  SyntaxKind, getLeadingCommentRanges, isImportTypeNode, isLiteralTypeNode, isNoSubstitutionTemplateLiteral,
   isStringLiteral, isStringLiteralLikeNode, isVariableStatement,
-  type ImportTypeNode, type Node, type SourceFile, type VariableStatement,
+  type CommentRange, type ImportTypeNode, type Node, type SourceFile, type VariableStatement,
 } from 'typescript/ast'
 
 const isObjectValue = (value: unknown): value is object => typeof value === 'object' && value !== null
@@ -32,14 +32,25 @@ const singleCommentOf = (text: string, open: number, end: number): string | unde
   const body = text.slice(open, end)
   return body.indexOf('/*', 2) === -1 ? body : undefined
 }
-const commentFromOpen = (text: string, end: number): string | undefined => {
-  const open = text.lastIndexOf('/**', end - 2)
-  return open < 0 ? undefined : singleCommentOf(text, open, end)
+const isJSDocStyleComment = (comment: string): boolean => /^\s*\/\*\*/.test(comment)
+export type PackageDocumentationRange = { readonly pos: number; readonly end: number; readonly comment: string }
+export const packageDocumentationRangeOf = (sourceFile: SourceFile): PackageDocumentationRange | undefined => {
+  const ranges: ReadonlyArray<CommentRange> = getLeadingCommentRanges(sourceFile.text, sourceFile.getFullStart()) ?? []
+  for (const range of ranges) {
+    if (range.kind !== SyntaxKind.MultiLineCommentTrivia) continue
+    const comment = sourceFile.text.slice(range.pos, range.end)
+    if (!isJSDocStyleComment(comment)) continue
+    return /@packageDocumentation/i.test(comment) ? { pos: range.pos, end: range.end, comment } : undefined
+  }
+  return undefined
 }
 export const commentOf = (input: { readonly node: Node; readonly sourceFile: SourceFile }): string | undefined => {
   const text = input.sourceFile.text
   const end = trailingWhitespaceEnd(text, input.node.getStart(input.sourceFile))
-  return text.slice(0, end).endsWith('*/') ? commentFromOpen(text, end) : undefined
+  if (!text.slice(0, end).endsWith('*/')) return undefined
+  const open = text.lastIndexOf('/**', end - 2)
+  if (open < 0 || packageDocumentationRangeOf(input.sourceFile)?.pos === open) return undefined
+  return singleCommentOf(text, open, end)
 }
 export const identifierTextOf = (input: { readonly node: Node; readonly sourceFile: SourceFile }): string =>
   input.node.getText(input.sourceFile)

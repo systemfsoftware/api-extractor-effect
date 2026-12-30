@@ -1,0 +1,132 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/v3.59.1/schema.json",
+  "minimumVersion": "3.59.1",
+  "ignorePatterns": [
+    "repos/**",
+    "**/dist/**",
+    "test/microsoft-gaps/g4-bundled-export-alias/input/**",
+    "test/microsoft-gaps/g5-inline-type-import/input/**",
+    "test/microsoft-gaps/g5-inline-type-import/expected/**",
+    "test/microsoft-gaps/g5-inline-type-import/microsoft/**",
+    "test/microsoft-gaps/g7-unused-import/input/**",
+    "test/microsoft-gaps/g7-unused-import/microsoft/**",
+    "test/microsoft-gaps/g11-import-alias-shadow/input/**",
+    "test/microsoft-gaps/g11-import-alias-shadow/expected/**",
+    "test/microsoft-gaps/g11-import-alias-shadow/microsoft/**",
+    "test/microsoft-gaps/g11-import-equals-external/input/**",
+    "test/microsoft-gaps/g11-import-equals-external/expected/**",
+    "test/microsoft-gaps/g11-import-type-loses-member/input/**",
+    "test/microsoft-gaps/g11-import-type-loses-member/expected/**",
+    "test/microsoft-gaps/g11-import-type-loses-member/microsoft/**",
+    "test/microsoft-gaps/g11-typeof-import/input/**",
+    "test/microsoft-gaps/g11-typeof-import/expected/**",
+    "test/microsoft-gaps/g11-typeof-import/microsoft/**"
+  ],
+  "rules": {
+    "boundary-violation": "error",
+    "circular-dependencies": "error",
+    "unresolved-imports": "error",
+    "unlisted-dependencies": "error",
+    "dev-dependencies-in-production": "error"
+  },
+  "resolve": {
+    "conditions": [
+      "@systemfsoftware/source",
+      "types"
+    ]
+  },
+  "boundaries": {
+    "coverage": {
+      "requireAllFiles": true
+    },
+    "zones": [
+      {
+        "name": "library/api-extractor",
+        "patterns": [
+          "packages/api-extractor/**"
+        ],
+        "publicFiles": [
+          "packages/api-extractor/src/mod.ts"
+        ]
+      },
+      {
+        "name": "library/api-extractor-next",
+        "patterns": [
+          "packages/api-extractor-next/**"
+        ],
+        "publicFiles": [
+          "packages/api-extractor-next/src/mod.ts"
+        ]
+      },
+      {
+        "name": "app/api-extractor-profile",
+        "patterns": [
+          "apps/api-extractor-profile/**"
+        ]
+      },
+      {
+        "name": "test/api-extractor",
+        "patterns": [
+          "test/api-extractor/**"
+        ]
+      },
+      {
+        "name": "test/integration",
+        "patterns": [
+          "test/integration/**"
+        ]
+      },
+      {
+        "name": "test/microsoft-gaps",
+        "patterns": [
+          "test/microsoft-gaps/**"
+        ]
+      },
+      {
+        "name": "test/published-packages",
+        "patterns": [
+          "test/published-packages/**"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "from": "library/api-extractor",
+        "allow": []
+      },
+      {
+        "from": "library/api-extractor-next",
+        "allow": []
+      },
+      {
+        "from": "app/api-extractor-profile",
+        "allow": [
+          "library/api-extractor"
+        ]
+      },
+      {
+        "from": "test/api-extractor",
+        "allow": [
+          "library/api-extractor"
+        ]
+      },
+      {
+        "from": "test/integration",
+        "allow": [
+          "library/api-extractor"
+        ]
+      },
+      {
+        "from": "test/microsoft-gaps",
+        "allow": []
+      },
+      {
+        "from": "test/published-packages",
+        "allow": [
+          "library/api-extractor",
+          "library/api-extractor-next"
+        ]
+      }
+    ]
+  }
+}
