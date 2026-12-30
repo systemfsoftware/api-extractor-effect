@@ -18,6 +18,7 @@ export type KnownCause =
   | 'inline-import-not-listed'
   | 'keyword-member-dropped'
   | 'library-diagnostic'
+  | 'microsofts-gap'
   | 'name-clash-not-renamed'
   | 'reference-missing'
   | 'reference-unknown'
@@ -69,6 +70,11 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
     sentence:
       'Our TypeScript 7 compiler reports different diagnostics inside dependency declarations than Microsoft TypeScript 6 does.',
     example: 'TS2574 from capnweb/dist/index.d.ts differs, as do TS2307, TS2503 and TS2591 in alchemy.',
+  },
+  'microsofts-gap': {
+    sentence:
+      'Microsoft reports only the namespace list, omits the types those members mention, suffixes names that do not clash in the report, and drops type-only markers; ours prints each reachable member once without those faults.',
+    example: 'A namespace list appears alone in Microsoft while ours also prints its member declarations once.',
   },
   'name-clash-not-renamed': {
     sentence:
@@ -593,7 +599,28 @@ const comparisonMismatchesAgainst = (
     return [...pieceResult.lines, ...remainingLines]
   })
 
-const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = []
+const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
+  { package: "@systemfsoftware/alchemy-stack-layer", output: "report", piece: "*", digest: "52c8cbc4395f", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/conformance-spec", output: "report", piece: "*", digest: "c7765bee7026", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/differential-spec", output: "report", piece: "*", digest: "9eb0bc5facb2", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/effect-atom", output: "report", piece: "*", digest: "414b2cc8b4a7", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/effect-atom-react", output: "report", piece: "*", digest: "b05df7eead59", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "*", digest: "e1905b5b6893", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/effect-machine", output: "report", piece: "*", digest: "ae1d54eed51f", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/effect-sim-kernel", output: "report", piece: "*", digest: "6db5f8cc7cb2", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/effect-spec-runtime", output: "report", piece: "*", digest: "1fd6d04bd543", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-framework-interface", output: "report", piece: "*", digest: "0dbbcdc5b5db", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-ignorer-angular", output: "report", piece: "*", digest: "042ffb32f69f", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-ignorer-interface", output: "report", piece: "*", digest: "a1e7700d02e0", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-ignorer-kit", output: "report", piece: "*", digest: "f2d423c56d86", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "*", digest: "dce9ab5ad18b", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "*", digest: "da79ea59fd13", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-js-html-reporter", output: "report", piece: "*", digest: "b73d23cb5e56", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-js-instrumenter", output: "report", piece: "*", digest: "95c21fcff506", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "*", digest: "4d36276d7527", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/stryker-js-plugin-runtime", output: "report", piece: "*", digest: "b13eaa6d8c3a", cause: "microsofts-gap" },
+  { package: "@systemfsoftware/storybook-gherkin", output: "report", piece: "*", digest: "e008bbcd950f", cause: "microsofts-gap" },
+]
 
 export const comparisonMismatchesOf = (request: {
   readonly packageName: string
