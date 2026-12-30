@@ -1,4 +1,8 @@
-export type NameEntry = { readonly idealName: string; readonly exportNames: ReadonlyArray<string> }
+export type NameEntry = {
+  readonly idealName: string
+  readonly exportNames: ReadonlyArray<string>
+  readonly declared?: boolean
+}
 export type AssignNamesRequest = { readonly entries: ReadonlyArray<NameEntry>; readonly globalNames: ReadonlyArray<string> }
 
 const idealOf = (entry: NameEntry): string => {
@@ -18,8 +22,13 @@ const exportedAndNotGlobal = (entry: NameEntry, ideal: string, globals: Readonly
   entry.exportNames.includes(ideal) && !globals.has(ideal)
 const isFreeIdeal = (entry: NameEntry, ideal: string, globals: ReadonlySet<string>): boolean =>
   exportedAndNotGlobal(entry, ideal, globals) && ideal !== 'default'
-const chosenNameOf = (entry: NameEntry, ideal: string, used: ReadonlySet<string>, globals: ReadonlySet<string>): string =>
-  isFreeIdeal(entry, ideal, globals) ? ideal : freeName(ideal, 1, used, globals)
+const NO_GLOBALS: ReadonlySet<string> = new Set()
+const globalsFor = (entry: NameEntry, globals: ReadonlySet<string>): ReadonlySet<string> =>
+  entry.declared === false ? NO_GLOBALS : globals
+const chosenNameOf = (entry: NameEntry, ideal: string, used: ReadonlySet<string>, globals: ReadonlySet<string>): string => {
+  const applicableGlobals = globalsFor(entry, globals)
+  return isFreeIdeal(entry, ideal, applicableGlobals) ? ideal : freeName(ideal, 1, used, applicableGlobals)
+}
 
 export const assignNames = (request: AssignNamesRequest): ReadonlyArray<string> => {
   const used = new Set(request.entries.flatMap((entry) => [...entry.exportNames]))

@@ -5,6 +5,7 @@ import type {
   RawDeclaration, RawEntityFact, RawPiece, ReleaseTag,
 } from './model.js'
 import { assignNames } from './naming.js'
+import { entityIdsOfPieces } from './piece-ids.js'
 import { sortByKey, sortKeyOf } from './ordering.js'
 
 const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, beta: 2, public: 3 }
@@ -139,10 +140,33 @@ const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: strin
   return buildEntityMatch(common, namespaceExports, packageName, raw)
 }
 const nameAt = (names: ReadonlyArray<string>, index: number, fallback: string): string => names[index] ?? fallback
+const isIncludedDeclaration = (declaration: { readonly private: boolean }): boolean => !declaration.private
+const isConsumable = (entity: RawEntityFact): boolean => entity.exportNames.length > 0 || entity.consumed === true
+const visibleEntityIdsOf = (entities: ReadonlyArray<RawEntityFact>): ReadonlySet<string> => {
+  const ids = new Set<string>()
+  for (const entity of entities) {
+    if (!isConsumable(entity)) continue
+    ids.add(entity.id)
+    entity.namespaceExports?.forEach((item) => ids.add(item.targetId))
+    const declarations = entity.declarations.filter(isIncludedDeclaration)
+    entityIdsOfPieces(isIncludedDeclaration)(declarations.flatMap((declaration) => declaration.content))
+      .forEach((id) => ids.add(id))
+  }
+  return ids
+}
 export const buildModel = (facts: ExtractionFacts): ApiModel => {
-  const entries = facts.entities.map((entity) => ({ idealName: idealNameOf(entity), exportNames: entity.exportNames }))
+  const visibleIds = visibleEntityIdsOf(facts.entities)
+  const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id))
+  const entries = namedEntities.map((entity) => ({
+    idealName: idealNameOf(entity),
+    exportNames: entity.exportNames,
+    declared: isConsumable(entity) || entity.importInfo !== undefined,
+  }))
   const names = assignNames({ entries, globalNames: facts.globalNames })
-  const entities = facts.entities.map((entity, index) => buildEntity(entity, facts.packageName, nameAt(names, index, entity.localName)))
+  const nameById = new Map(namedEntities.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
+  const entities = facts.entities.map((entity) =>
+    buildEntity(entity, facts.packageName, nameById.get(entity.id) ?? entity.localName),
+  )
   return {
     packageName: facts.packageName, entryPoint: facts.entryPoint, entities: sortByKey(entities),
     starExportedExternalModulePaths: sortedUnique(facts.starExportedExternalModulePaths),
