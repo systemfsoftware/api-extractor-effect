@@ -331,7 +331,7 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     name: 'g3-module-declaration',
     packageName: 'module-decl',
     files: ['index.d.ts'],
-    expectedFiles: ['rollup.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
     variant: 'untrimmed',
     omitTrimmingComments: false,
   },
@@ -339,7 +339,173 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     name: 'g3-global-augmentation',
     packageName: 'global-aug',
     files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-renamed-reference',
+    packageName: 'renamed-reference',
+    files: ['index.d.ts', 'b.d.ts'],
+    expectedFiles: ['report.api.md', 'shared.d.ts', 'augmentation.d.ts', 'index.d.ts', 'b.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
+    name: 'g3-two-entries',
+    packageName: 'two-entries',
+    files: ['index.d.ts', 'augment.d.ts', 'b.d.ts'],
+    expectedFiles: [
+      'report.api.md', 'shared.d.ts', 'augmentation.d.ts',
+      'augmentation-2.d.ts', 'index.d.ts', 'b.d.ts',
+    ],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
+    name: 'g3-multi-entry-missing-export',
+    packageName: 'multi-entry-missing',
+    files: ['index.d.ts', 'opt.d.ts', 'b.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
+    name: 'g3-owner-only-block-two-entries',
+    packageName: 'owner-only-block',
+    files: ['index.d.ts', 'b.d.ts'],
+    expectedFiles: [
+      'report.api.md', 'shared.d.ts', 'augmentation.d.ts', 'index.d.ts', 'b.d.ts',
+    ],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
+    name: 'g3-three-entries-two-owners',
+    packageName: 'three-entries-two-owners',
+    files: ['index.d.ts', 'b.d.ts', 'c.d.ts', 'augment.d.ts'],
+    expectedFiles: [
+      'report.api.md', 'shared.d.ts', 'augmentation.d.ts', 'augmentation-2.d.ts',
+      'index.d.ts', 'b.d.ts', 'c.d.ts',
+    ],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: {
+      '.': { types: './index.d.ts' },
+      './b': { types: './b.d.ts' },
+      './c': { types: './c.d.ts' },
+    },
+  },
+  {
+    name: 'g3-same-text-different-types',
+    packageName: 'same-text-different-types',
+    files: ['index.d.ts', 'b.d.ts'],
+    expectedFiles: [
+      'report.api.md', 'shared.d.ts', 'augmentation.d.ts', 'augmentation-2.d.ts', 'index.d.ts', 'b.d.ts',
+    ],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
+    name: 'g3-same-text-shared-type',
+    packageName: 'same-text-shared-type',
+    files: ['o.d.ts', 'index.d.ts', 'b.d.ts'],
+    expectedFiles: ['report.api.md', 'shared.d.ts', 'index.d.ts', 'b.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: { '.': { types: './index.d.ts' }, './b': { types: './b.d.ts' } },
+  },
+  {
+    name: 'g3-side-effect-import',
+    packageName: 'side-effect-import',
+    files: ['index.d.ts', 'augment.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-block-missing-export',
+    packageName: 'block-missing-export',
+    files: ['index.d.ts', 'hidden.d.ts'],
+    expectedFiles: [],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    missingExport: { typeName: 'Hidden', declaration: 'Window.hidden' },
+  },
+  {
+    name: 'g3-local-augmentation',
+    packageName: 'local-augmentation',
+    files: ['index.d.ts', 'local.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-tagged-member',
+    packageName: 'tagged-member',
+    files: ['index.d.ts'],
     expectedFiles: ['rollup.d.ts'],
+    variant: 'public',
+    omitTrimmingComments: true,
+  },
+  {
+    name: 'g3-nested-namespace-exports',
+    packageName: 'nested-namespace',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-default-export',
+    packageName: 'default-export',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-script-ambient-module',
+    packageName: 'script-ambient-module',
+    files: ['index.d.ts', 'amb.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-script-bodyless-module',
+    packageName: 'script-bodyless-module',
+    files: ['index.d.ts', 'amb.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-script-global-interface',
+    packageName: 'script-global-interface',
+    files: ['index.d.ts', 'amb.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-unmatched-relative-augmentation',
+    packageName: 'unmatched-relative-augmentation',
+    files: ['index.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-local-augmentation-ts',
+    packageName: 'local-augmentation-ts',
+    files: ['index.d.ts', 'local.ts'],
+    expectedFiles: ['error.txt'],
     variant: 'untrimmed',
     omitTrimmingComments: false,
   },
@@ -378,14 +544,6 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
 ]
 
 const OPEN_GAPS: ReadonlyMap<string, string> = new Map([
-  [
-    'g3-module-declaration/rollup.d.ts',
-    'G3: ambient module declarations are not part of the model, so the rollup writer cannot emit them',
-  ],
-  [
-    'g3-global-augmentation/rollup.d.ts',
-    'G3: global augmentation declarations are not part of the model, so the rollup writer cannot emit them',
-  ],
   [
     'g5-type-only-class-export/report.api.md',
     'G5: the report writer is unchanged in this unit and prints export type instead of the type-only comment',
@@ -517,6 +675,8 @@ const actualOf = (
   const files = outcome.value.rollupFiles?.[gapCase.variant]
   if (files !== undefined) {
     if (file === files.shared.fileName) return files.shared.text
+    const extra = files.extra.find((item) => item.fileName === file)
+    if (extra !== undefined) return extra.text
     return files.entries.find((entry) => entry.fileName === file)?.text
   }
   return undefined
@@ -606,7 +766,7 @@ const consumerTsconfig = `{
     "skipLibCheck": false,
     "noEmit": true
   },
-  "include": [${CONSUMER_VARIANTS.map((variant) => `"${variant}/consumer.ts"`).join(', ')}]
+  "include": ["consumer.ts"]
 }
 `
 const consumerSource = `import { Widget } from './a.js'
@@ -649,10 +809,10 @@ const consumerFailuresOf = (
     const path = yield* Path.Path
     const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'microsoft-gap-consumer-' })
     yield* writeProjectFile(fileSystem, path, folder, 'package.json', '{"name":"consumer","type":"module"}\n')
-    yield* writeProjectFile(fileSystem, path, folder, 'tsconfig.json', consumerTsconfig)
     for (const variant of CONSUMER_VARIANTS) {
       const variantFolder = path.join(folder, variant)
       yield* writeProjectFile(fileSystem, path, variantFolder, 'consumer.ts', source)
+      yield* writeProjectFile(fileSystem, path, variantFolder, 'tsconfig.json', consumerTsconfig)
       for (const [name, text] of extraFiles) {
         yield* writeProjectFile(fileSystem, path, variantFolder, name, text)
       }
@@ -661,12 +821,18 @@ const consumerFailuresOf = (
       } else {
         const files = result.rollupFiles[variant]
         yield* writeProjectFile(fileSystem, path, variantFolder, files.shared.fileName, files.shared.text)
+        for (const extra of files.extra) {
+          yield* writeProjectFile(fileSystem, path, variantFolder, extra.fileName, extra.text)
+        }
         for (const entry of files.entries) {
           yield* writeProjectFile(fileSystem, path, variantFolder, entry.fileName, entry.text)
         }
       }
     }
-    return yield* rollupDiagnosticsOf(folder)
+    return yield* Effect.forEach(CONSUMER_VARIANTS, (variant) =>
+      rollupDiagnosticsOf(path.join(folder, variant)).pipe(
+        Effect.map((diagnostics) => diagnostics.map((diagnostic) => `${variant}: ${diagnostic}`)),
+      ), { concurrency: 1 }).pipe(Effect.map((groups) => groups.flat()))
   })
 
 const gapCaseOf = (name: string): Effect.Effect<GapCase> => {
@@ -702,9 +868,40 @@ const runCase = (gapCase: GapCase) =>
 
 type ConsumerCase = {
   readonly name: string
+  readonly gapCase?: string
   readonly consumer: string
   readonly extraFiles?: ReadonlyArray<readonly [string, string]>
+  readonly expectFailureText?: string
 }
+
+type ConsumerVariantView = {
+  readonly variant: RollupVariant
+  readonly count: number
+  readonly hasExpected: boolean
+}
+type ConsumerView = ReadonlyArray<string> | ReadonlyArray<ConsumerVariantView>
+
+const gapCaseNameOf = (consumerCase: ConsumerCase): string =>
+  consumerCase.gapCase ?? consumerCase.name
+const consumerViewOf = (
+  consumerCase: ConsumerCase,
+  failures: ReadonlyArray<string>,
+): ConsumerView => {
+  const expectedText = consumerCase.expectFailureText
+  if (expectedText === undefined) return failures
+  return CONSUMER_VARIANTS.map((variant) => {
+    const diagnostics = failures.filter((failure) => failure.startsWith(`${variant}: `))
+    return {
+      variant,
+      count: diagnostics.length,
+      hasExpected: diagnostics.some((diagnostic) => diagnostic.includes(expectedText)),
+    }
+  })
+}
+const expectedConsumerViewOf = (consumerCase: ConsumerCase): ConsumerView =>
+  consumerCase.expectFailureText === undefined
+    ? []
+    : CONSUMER_VARIANTS.map((variant) => ({ variant, count: 1, hasExpected: true }))
 
 const CONSUMER_CASES: ReadonlyArray<ConsumerCase> = [
   {
@@ -744,6 +941,153 @@ export const b: B = { b: 1 }
 export const a: string = f('')
 export const b: number = f(1)
 `,
+  },
+  {
+    name: 'g3-module-declaration',
+    consumer: `import { test } from './index.js'
+export const value: string = test
+`,
+  },
+  {
+    name: 'g3-global-augmentation',
+    consumer: `import type { Widget } from './index.js'
+declare const windowLike: Window
+const widget: Widget = windowLike.widget
+export { widget }
+`,
+  },
+  {
+    name: 'g3-renamed-reference',
+    consumer: `import type { Widget as Renamed } from './b.js'
+declare const windowLike: Window
+const widget: Renamed = windowLike.widget
+export { widget }
+`,
+  },
+  {
+    name: 'g3-two-entries',
+    consumer: `import type { Shared } from './index.js'
+import type { Own } from './b.js'
+import type { Registry } from 'ext'
+declare const windowLike: Window
+const shared: Shared = windowLike.shared
+declare const registry: Registry
+const own: Own = registry.own
+export { shared, own }
+`,
+    extraFiles: [
+      ['node_modules/ext/package.json', '{"name":"ext","version":"1.0.0","types":"index.d.ts"}\n'],
+      ['node_modules/ext/index.d.ts', 'export { }\n'],
+    ],
+  },
+  {
+    name: 'g3-side-effect-import',
+    consumer: `import type { Widget } from './index.js'
+declare const windowLike: Window
+const widget: Widget = windowLike.widget
+export { widget }
+`,
+  },
+  {
+    name: 'g3-tagged-member',
+    consumer: `import type { Widget } from './index.js'
+export const widget: Widget = { size: 1 }
+`,
+  },
+  {
+    name: 'g3-nested-namespace-exports',
+    consumer: `import './index.js'
+export const q: N.Q = 1
+`,
+  },
+  {
+    name: 'g3-default-export',
+    consumer: `import type { Widget } from './index.js'
+export const widget: Widget = { size: 1 }
+`,
+  },
+  {
+    name: 'g3-owner-only-block-two-entries',
+    consumer: `import './index.js'
+declare const values: number[]
+export const value: 1 = values.zz()
+`,
+  },
+  {
+    name: 'g3-owner-only-block-two-entries-nonowner',
+    gapCase: 'g3-owner-only-block-two-entries',
+    consumer: `import './b.js'
+declare const values: number[]
+export const value = values.zz()
+`,
+    expectFailureText: "Property 'zz' does not exist",
+  },
+  {
+    name: 'g3-same-text-different-types-owner-index',
+    gapCase: 'g3-same-text-different-types',
+    consumer: `import './index.js'
+declare const values: number[]
+export const value: 1 = values.zz().i
+`,
+  },
+  {
+    name: 'g3-same-text-different-types-owner-b',
+    gapCase: 'g3-same-text-different-types',
+    consumer: `import './b.js'
+declare const values: number[]
+export const value: 1 = values.zz().b
+`,
+  },
+  {
+    name: 'g3-same-text-shared-type-entry-index',
+    gapCase: 'g3-same-text-shared-type',
+    consumer: `import './index.js'
+declare const values: number[]
+export const value: 1 = values.zz().i
+`,
+  },
+  {
+    name: 'g3-same-text-shared-type-entry-b',
+    gapCase: 'g3-same-text-shared-type',
+    consumer: `import './b.js'
+declare const values: number[]
+export const value: 1 = values.zz().i
+`,
+  },
+  {
+    name: 'g3-three-entries-two-owners',
+    consumer: `import type { Shared, Shared as SharedB } from './index.js'
+import type { Shared as SecondShared } from './b.js'
+export const shared: Shared = { value: 'a' }
+export const second: SecondShared = { value: 'b' }
+export const sharedB: SharedB = { value: 'c' }
+export const value: SharedTag = { value: 'tag' }
+`,
+  },
+  {
+    name: 'g3-three-entries-two-owners-nonowner',
+    gapCase: 'g3-three-entries-two-owners',
+    consumer: `import './c.js'
+export const value: SharedTag = 'x'
+`,
+    expectFailureText: "Cannot find name 'SharedTag'",
+  },
+  {
+    name: 'g3-three-entries-two-owners-other-owner',
+    gapCase: 'g3-three-entries-two-owners',
+    consumer: `import './c.js'
+declare const values: number[]
+export const value: 3 = values.cc()
+`,
+  },
+  {
+    name: 'g3-three-entries-two-owners-owner-without-other-set',
+    gapCase: 'g3-three-entries-two-owners',
+    consumer: `import './index.js'
+declare const values: number[]
+export const value = values.cc()
+`,
+    expectFailureText: "Property 'cc' does not exist",
   },
 ]
 
@@ -817,11 +1161,11 @@ describe('Microsoft API Extractor gap cases', (it) => {
       `Should_TypecheckConsumer_When_Extracting_${consumerCase.name}`,
       function* ({ expect }) {
         const failures = yield* Effect.gen(function* () {
-          const gapCase = yield* gapCaseOf(consumerCase.name)
+          const gapCase = yield* gapCaseOf(gapCaseNameOf(consumerCase))
           const result = yield* extractGapCaseOf(gapCase)
           return yield* consumerFailuresOf(result, consumerCase.consumer, consumerCase.extraFiles)
         }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
-        yield* expect(failures).toEqual([])
+        yield* expect(consumerViewOf(consumerCase, failures)).toEqual(expectedConsumerViewOf(consumerCase))
       },
       60_000,
     )
