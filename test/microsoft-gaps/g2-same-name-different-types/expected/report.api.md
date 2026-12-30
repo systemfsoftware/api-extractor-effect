@@ -6,8 +6,9 @@
 ```ts
 
 // @public (undocumented)
-export interface Options { // (undocumented)
+interface Options_2 { // (undocumented)
     a: 1 }
+export { Options_2 as Options }
 
 ```
 
@@ -15,12 +16,12 @@ export interface Options { // (undocumented)
 ```ts
 
 // @public (undocumented)
-interface Options_2 { // (undocumented)
+interface Options_3 { // (undocumented)
     b: 1 }
-export { Options_2 as Options }
+export { Options_3 as Options }
 
 // @public (undocumented)
-export type Use = Options_2
+export type Use = Options_3
 
 // (No @packageDocumentation comment for this package)
 
