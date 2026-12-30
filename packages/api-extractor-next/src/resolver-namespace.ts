@@ -6,20 +6,15 @@ import type { NamespaceExportFact, ModuleResolution, ResolverState } from './res
 export type EntityIdResolver = (symbol: Symbol) => Effect.Effect<string | undefined, ExtractFailure>
 type NamespaceContext = Pick<
   ResolverState,
-  'compiler' | 'descriptors' | 'namespaceExports' | 'namespaceNames' | 'namespaceKinds'
+  'compiler' | 'descriptors' | 'namespaceExports' | 'namespaceNames'
 >
 
 const namespaceIdOf = (resolution: ModuleResolution): string => `namespace:${resolution.moduleSymbol.id}`
-const namespaceKindOf = (resolution: ModuleResolution): 'local' | 'import' =>
-  resolution.namespaceExport ? 'local' : 'import'
 const setIfAbsent = <V>(map: Map<string, V>, id: string, value: V): void => {
   if (!map.has(id)) map.set(id, value)
 }
-const rememberNamespaceIdentity = (
-  context: NamespaceContext, resolution: ModuleResolution, id: string, hint: string,
-): void => {
+const rememberNamespaceIdentity = (context: NamespaceContext, id: string, hint: string): void => {
   setIfAbsent(context.namespaceNames, id, hint)
-  setIfAbsent(context.namespaceKinds, id, namespaceKindOf(resolution))
 }
 
 const isDefined = <T>(value: T | undefined): value is T => value !== undefined
@@ -68,6 +63,6 @@ export const registerModuleEntity = (input: {
   readonly resolveEntityId: EntityIdResolver
 }): Effect.Effect<string, ExtractFailure> => {
   const id = namespaceIdOf(input.resolution)
-  rememberNamespaceIdentity(input.context, input.resolution, id, input.hint)
+  rememberNamespaceIdentity(input.context, id, input.hint)
   return namespaceExportsFor(input.context, input.resolution, id, input.resolveEntityId).pipe(Effect.as(id))
 }

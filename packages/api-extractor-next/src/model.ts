@@ -27,6 +27,12 @@ export type ImportInfo = {
 
 export type TextPiece = { readonly kind: 'text'; readonly text: string }
 export type RefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string }
+export type NamespaceExportPiece = {
+  readonly kind: 'namespaceExport'
+  readonly entityId: string
+  readonly originalName: string
+  readonly exportedName: string
+}
 export type ImportTypePiece = {
   readonly kind: 'importType'
   readonly entityId: string
@@ -41,7 +47,7 @@ export type ChildPiece = {
   readonly sortable: boolean
   readonly synopsis: boolean
 }
-export type Piece = TextPiece | RefPiece | ImportTypePiece | BracePiece | ChildPiece
+export type Piece = TextPiece | RefPiece | NamespaceExportPiece | ImportTypePiece | BracePiece | ChildPiece
 
 export type Declaration = {
   readonly id: string
@@ -53,12 +59,10 @@ export type Declaration = {
   readonly content: ReadonlyArray<Piece>
 }
 
-export type Entity = {
+type EntityBase = {
   readonly id: string
-  readonly kind: 'local' | 'import'
   readonly localName: string
   readonly importInfo?: ImportInfo
-  readonly declarations: ReadonlyArray<Declaration>
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
@@ -70,6 +74,20 @@ export type Entity = {
   readonly maxEffectiveReleaseTag: ReleaseTag
   readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly entityId: string }>
 }
+export type LocalEntity = EntityBase & {
+  readonly kind: 'local'
+  readonly declarations: readonly [Declaration, ...Declaration[]]
+}
+export type ImportEntity = EntityBase & {
+  readonly kind: 'import'
+  readonly declarations: ReadonlyArray<Declaration>
+}
+export type NamespaceEntity = EntityBase & {
+  readonly kind: 'namespace'
+  readonly declarations: readonly []
+  readonly namespaceExports: ReadonlyArray<{ readonly exportName: string; readonly entityId: string }>
+}
+export type Entity = LocalEntity | ImportEntity | NamespaceEntity
 
 export type StarExportPath = { readonly path: string; readonly typeOnly: boolean }
 
@@ -85,6 +103,12 @@ export type ApiModel = {
 
 export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
 export type RawRefPiece = { readonly kind: 'ref'; readonly targetId: string; readonly originalName: string }
+export type RawNamespaceExportPiece = {
+  readonly kind: 'namespaceExport'
+  readonly targetId: string
+  readonly originalName: string
+  readonly exportedName: string
+}
 export type RawImportTypePiece = {
   readonly kind: 'importType'
   readonly targetId: string
@@ -99,7 +123,7 @@ export type RawChildPiece = {
   readonly sortable: boolean
   readonly synopsis: boolean
 }
-export type RawPiece = RawTextPiece | RawRefPiece | RawImportTypePiece | RawBracePiece | RawChildPiece
+export type RawPiece = RawTextPiece | RawRefPiece | RawNamespaceExportPiece | RawImportTypePiece | RawBracePiece | RawChildPiece
 
 export type RawDeclaration = {
   readonly id: string
@@ -110,18 +134,38 @@ export type RawDeclaration = {
   readonly content: ReadonlyArray<RawPiece>
 }
 
-export type RawEntityFact = {
+type RawEntityBase = {
   readonly id: string
-  readonly kind: 'local' | 'import'
   readonly localName: string
   readonly importInfo?: ImportInfo
-  readonly declarations: ReadonlyArray<RawDeclaration>
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames?: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
   readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly targetId: string }>
   readonly consumed?: true
 }
+export type RawLocalEntityFact = RawEntityBase & {
+  readonly kind: 'local'
+  readonly declarations: readonly [RawDeclaration, ...RawDeclaration[]]
+}
+export type RawImportEntityFact = RawEntityBase & {
+  readonly kind: 'import'
+  readonly declarations: ReadonlyArray<RawDeclaration>
+}
+export type RawNamespaceEntityFact = RawEntityBase & {
+  readonly kind: 'namespace'
+  readonly declarations: readonly []
+  readonly namespaceExports: ReadonlyArray<{ readonly exportName: string; readonly targetId: string }>
+}
+export type RawEntityFact = RawLocalEntityFact | RawImportEntityFact | RawNamespaceEntityFact
+
+type AssertTrue<T extends true> = T
+export type LocalEntityDeclarationsAreNonEmpty = AssertTrue<
+  [] extends RawLocalEntityFact['declarations'] ? false : true
+>
+export type BuiltLocalEntityDeclarationsAreNonEmpty = AssertTrue<
+  [] extends LocalEntity['declarations'] ? false : true
+>
 
 export type EntryExportFact = { readonly exportName: string; readonly entityId: string; readonly typeOnly?: true }
 

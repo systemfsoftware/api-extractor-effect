@@ -229,11 +229,21 @@ const entityIdEntryOf = (
     )
 }
 
+const recordSymbolIdsOf = (indexes: ReadonlyArray<FileIndex>): ReadonlySet<number> => {
+  const ids = new Set<number>()
+  indexes.forEach((index) => index.declarations.forEach((record) => ids.add(record.symbolId)))
+  return ids
+}
+const isEntityId = (entityId: string, recordSymbols: ReadonlySet<number>): boolean =>
+  !entityId.startsWith('local:') || recordSymbols.has(Number(entityId.slice('local:'.length)))
 const buildIdentifierTargets = (
   indexes: ReadonlyArray<FileIndex>, entries: ReadonlyArray<EntityIdEntry>,
+  recordSymbols: ReadonlySet<number>,
 ): ReadonlyMap<Node, string> => {
   const entityIds = new Map<number, string>()
-  entries.forEach((entry) => entityIds.set(entry.symbolId, entry.entityId))
+  entries.forEach((entry) => {
+    if (isEntityId(entry.entityId, recordSymbols)) entityIds.set(entry.symbolId, entry.entityId)
+  })
   const targets = new Map<Node, string>()
   indexes.forEach((index) => {
     index.symbolIdByNode.forEach((symbolId, node) => {
@@ -250,8 +260,9 @@ export const identifierTargetsOf = (input: {
   readonly resolveEntityId: EntityIdResolver
 }): Effect.Effect<ReadonlyMap<Node, string>, ExtractFailure> => {
   const allSymbols = allSymbolsByIdOf(input.indexes)
+  const recordSymbols = recordSymbolIdsOf(input.indexes)
   return Effect.forEach(symbolIdsOf(input.indexes), (symbolId) => entityIdEntryOf(allSymbols, symbolId, input.resolveEntityId)).pipe(
     Effect.map((entries) => entries.filter(isDefined)),
-    Effect.map((entries) => buildIdentifierTargets(input.indexes, entries)),
+    Effect.map((entries) => buildIdentifierTargets(input.indexes, entries, recordSymbols)),
   )
 }

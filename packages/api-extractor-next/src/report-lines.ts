@@ -54,12 +54,12 @@ export const importLineOf = (input: { readonly info: ImportInfo; readonly nameFo
   IMPORT_LINES[input.info.importKind](input.info, input.nameForEmit)
 const namedExportLine = (entity: Entity, exportName: string, typeOnly: boolean): string => {
   const clause = entity.nameForEmit !== exportName ? `${entity.nameForEmit} as ${exportName}` : exportName
-  return `${typeOnly ? 'export type' : 'export'} { ${clause} };`
+  return `${typeOnly ? 'export type' : 'export'} { ${clause} }`
 }
 const exportLineOf = (entity: Entity, exportName: string): string => {
   const typeOnly = entity.typeOnlyExportNames.includes(exportName)
   if (exportName === 'default') {
-    return typeOnly ? `export type { ${entity.nameForEmit} as default };` : `export default ${entity.nameForEmit};`
+    return typeOnly ? `export type { ${entity.nameForEmit} as default }` : `export default ${entity.nameForEmit};`
   }
   return namedExportLine(entity, exportName, typeOnly)
 }

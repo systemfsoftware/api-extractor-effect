@@ -30,7 +30,6 @@ export type ResolverState = {
   readonly resolutionMemo: Map<number, Resolution>
   readonly namespaceExports: Map<string, ReadonlyArray<NamespaceExportFact>>
   readonly namespaceNames: Map<string, string>
-  readonly namespaceKinds: Map<string, 'local' | 'import'>
 }
 export type ExtractionIndex = {
   readonly indexes: ReadonlyMap<string, FileIndex>
@@ -41,5 +40,4 @@ export type ExtractionIndex = {
   readonly externalStarPaths: ReadonlyArray<StarExportPath>
   readonly namespaceExports: ReadonlyMap<string, ReadonlyArray<NamespaceExportFact>>
   readonly namespaceNames: ReadonlyMap<string, string>
-  readonly namespaceKinds: ReadonlyMap<string, 'local' | 'import'>
 }

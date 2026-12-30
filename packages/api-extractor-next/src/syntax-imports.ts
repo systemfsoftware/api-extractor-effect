@@ -53,10 +53,10 @@ const defaultEntriesOf = (clause: ImportClause, moduleSpecifier: Node, modulePat
   })]
 }
 const namespaceImportEntry = (
-  clause: ImportClause, name: Node, moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile,
+  clause: ImportClause, bindings: Node, name: Node, moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile,
 ): Entry => {
   const localName = textOf(name, sourceFile)
-  return entryOf([name, name], moduleSpecifier, modulePath, sourceFile, {
+  return entryOf([bindings, name], moduleSpecifier, modulePath, sourceFile, {
     importKind: 'star', exportName: localName, localName, isTypeOnly: isPhaseTypeOnly(clause), namespaceExport: false,
   })
 }
@@ -77,7 +77,7 @@ const bindingsEntriesOfClause = (
   moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile,
 ): ReadonlyArray<Entry> =>
   isNamespaceImport(bindings)
-    ? [...defaults, namespaceImportEntry(clause, bindings.name, moduleSpecifier, modulePath, sourceFile)]
+    ? [...defaults, namespaceImportEntry(clause, bindings, bindings.name, moduleSpecifier, modulePath, sourceFile)]
     : [...defaults, ...namedImportEntries(isPhaseTypeOnly(clause), bindings.elements, moduleSpecifier, modulePath, sourceFile)]
 const importEntriesOfClause = (
   clause: ImportClause, moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile,

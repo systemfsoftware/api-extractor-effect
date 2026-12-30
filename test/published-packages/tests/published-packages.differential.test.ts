@@ -4,7 +4,7 @@ import { Digest } from 'effect/crypto'
 import * as fc from 'fast-check'
 import { nextReportDifferencesOf, outputDifferencesOf } from './__fixtures__/compare.js'
 import { comparisonMismatchesOf, nextComparisonMismatchesOf } from './__fixtures__/known-differences.js'
-import { PUBLISHED_PACKAGES } from './__fixtures__/packages.js'
+import { NEW_EXTRACTOR_ONLY_PACKAGES, PUBLISHED_PACKAGES } from './__fixtures__/packages.js'
 import type { OutputName } from './__fixtures__/prepared.js'
 
 const HOST_BOUND = { timeout: 10_000, reason: 'reads prepared extractor output files from disk' }
@@ -51,6 +51,7 @@ const compareNextReport = (packageName: string, label: string): void => {
 
 for (const { name } of PUBLISHED_PACKAGES) {
   compareNextReport(name, 'The next API report')
+  if (NEW_EXTRACTOR_ONLY_PACKAGES.has(name)) continue
   compareOutput(name, 'report', 'The API report')
   compareOutput(name, 'untrimmed', 'The untrimmed rollup')
   compareOutput(name, 'alpha', 'The alpha-trimmed rollup')
