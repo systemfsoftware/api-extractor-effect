@@ -54,8 +54,8 @@ export const importLineOf = (input: { readonly info: ImportInfo; readonly nameFo
   IMPORT_LINES[input.info.importKind](input.info, input.nameForEmit)
 const namedExportLine = (entity: Entity, exportName: string): string =>
   entity.nameForEmit !== exportName
-    ? `export { ${entity.nameForEmit} as ${exportName} };`
-    : `export { ${exportName} };`
+    ? `export { ${entity.nameForEmit} as ${exportName} }`
+    : `export { ${exportName} }`
 const exportLineOf = (entity: Entity, exportName: string): string =>
   exportName === 'default' ? `export default ${entity.nameForEmit};` : namedExportLine(entity, exportName)
 export const exportLinesOf = (entity: Entity): ReadonlyArray<string> =>

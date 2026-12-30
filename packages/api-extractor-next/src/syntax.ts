@@ -30,7 +30,7 @@ const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
 const trailingWhitespaceEnd = (text: string, start: number): number => text.slice(0, start).replace(/\s+$/, '').length
 const singleCommentOf = (text: string, open: number, end: number): string | undefined => {
   const body = text.slice(open, end)
-  return body.lastIndexOf('/*', 1) === -1 ? body : undefined
+  return body.indexOf('/*', 2) === -1 ? body : undefined
 }
 const commentFromOpen = (text: string, end: number): string | undefined => {
   const open = text.lastIndexOf('/**', end - 2)

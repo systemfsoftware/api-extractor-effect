@@ -30,8 +30,12 @@ type NonChildRawPiece = Exclude<RawPiece, RawChildPiece>
 type LeafRawPiece = Extract<RawPiece, { readonly kind: 'text' | 'brace' | 'ref' }>
 const buildLeafPiece = (raw: LeafRawPiece): Piece =>
   raw.kind === 'ref' ? { kind: 'ref', entityId: raw.targetId, originalName: raw.originalName } : raw
+const buildNamespaceExportPiece = (raw: Extract<NonChildRawPiece, { readonly kind: 'namespaceExport' }>): Piece =>
+  ({ kind: 'namespaceExport', entityId: raw.targetId, originalName: raw.originalName, exportedName: raw.exportedName })
+const buildAfterImportTypePiece = (raw: Exclude<NonChildRawPiece, { readonly kind: 'importType' }>): Piece =>
+  raw.kind === 'namespaceExport' ? buildNamespaceExportPiece(raw) : buildLeafPiece(raw)
 const buildNonChildPiece = (raw: NonChildRawPiece, parentTag: ReleaseTag, packageName: string): Piece =>
-  raw.kind === 'importType' ? buildImportTypePiece(raw, parentTag, packageName) : buildLeafPiece(raw)
+  raw.kind === 'importType' ? buildImportTypePiece(raw, parentTag, packageName) : buildAfterImportTypePiece(raw)
 const buildPiece = (raw: RawPiece, parentTag: ReleaseTag, packageName: string): Piece =>
   raw.kind === 'child' ? buildChildPiece(raw, parentTag, packageName) : buildNonChildPiece(raw, parentTag, packageName)
 
@@ -78,17 +82,50 @@ const localInlineName = (raw: RawEntityFact, exportNames: ReadonlyArray<string>)
 }
 const shouldInlineExport = (raw: RawEntityFact, exportNames: ReadonlyArray<string>, nameForEmit: string): boolean =>
   localInlineName(raw, exportNames) === nameForEmit
-const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: string): Entity => {
+const declarationsOfLocal = (raw: Extract<RawEntityFact, { readonly kind: 'local' }>, packageName: string): readonly [Declaration, ...Declaration[]] => {
+  const declared = raw.declarations.map((declaration) => buildDeclaration(declaration, undefined, packageName))
+  const [first, ...rest] = declared
+  if (first === undefined) throw new Error(`api-extractor-next invariant: local entity ${raw.id} has no declarations`)
+  return [first, ...rest]
+}
+const entityCommonOf = (raw: RawEntityFact, packageName: string, nameForEmit: string, exportNames: ReadonlyArray<string>) => ({
+  id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), exportNames,
+  references: raw.references, nameForEmit, sortKey: sortKeyOf(nameForEmit),
+  canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
+  consumable: exportNames.length > 0 || raw.consumed === true,
+  shouldInlineExport: shouldInlineExport(raw, exportNames, nameForEmit),
+})
+type EntityCommon = ReturnType<typeof entityCommonOf>
+type NamespaceExports = NonNullable<ReturnType<typeof namespaceExportsOf>>
+const buildLocalEntity = (
+  raw: Extract<RawEntityFact, { readonly kind: 'local' }>,
+  common: EntityCommon, namespaceExports: NamespaceExports | undefined, packageName: string,
+): Entity => {
+  const declarations = declarationsOfLocal(raw, packageName)
+  return { ...common, kind: 'local', declarations, maxEffectiveReleaseTag: maxTag(declarations), ...namespaceExportsField(namespaceExports) }
+}
+const buildNamespaceEntity = (common: EntityCommon, namespaceExports: NamespaceExports | undefined): Entity => {
+  const declarations: readonly [] = []
+  return { ...common, kind: 'namespace', declarations, maxEffectiveReleaseTag: maxTag(declarations), namespaceExports: namespaceExports ?? [] }
+}
+const buildImportEntity = (
+  raw: Extract<RawEntityFact, { readonly kind: 'import' }>,
+  common: EntityCommon, namespaceExports: NamespaceExports | undefined, packageName: string,
+): Entity => {
   const declarations = raw.declarations.map((declaration) => buildDeclaration(declaration, undefined, packageName))
+  return { ...common, kind: 'import', declarations, maxEffectiveReleaseTag: maxTag(declarations), ...namespaceExportsField(namespaceExports) }
+}
+const buildNonLocalEntity = (
+  raw: Exclude<RawEntityFact, { readonly kind: 'local' }>,
+  common: EntityCommon, namespaceExports: NamespaceExports | undefined, packageName: string,
+): Entity =>
+  raw.kind === 'namespace' ? buildNamespaceEntity(common, namespaceExports) : buildImportEntity(raw, common, namespaceExports, packageName)
+const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: string): Entity => {
   const exportNames = sortedUnique(raw.exportNames)
-  return {
-    id: raw.id, kind: raw.kind, localName: raw.localName, ...importInfoField(raw.importInfo), declarations, exportNames,
-    references: raw.references, nameForEmit, sortKey: sortKeyOf(nameForEmit),
-    canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
-    consumable: exportNames.length > 0 || raw.consumed === true,
-    shouldInlineExport: shouldInlineExport(raw, exportNames, nameForEmit), maxEffectiveReleaseTag: maxTag(declarations),
-    ...namespaceExportsField(namespaceExportsOf(raw)),
-  }
+  const common = entityCommonOf(raw, packageName, nameForEmit, exportNames)
+  const namespaceExports = namespaceExportsOf(raw)
+  if (raw.kind === 'local') return buildLocalEntity(raw, common, namespaceExports, packageName)
+  return buildNonLocalEntity(raw, common, namespaceExports, packageName)
 }
 const nameAt = (names: ReadonlyArray<string>, index: number, fallback: string): string => names[index] ?? fallback
 export const buildModel = (facts: ExtractionFacts): ApiModel => {

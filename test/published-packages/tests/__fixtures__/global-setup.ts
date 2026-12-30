@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, posix, resolve } from 'node:path'
 import { jsonText } from './json-text.js'
 import { messagesFromStderr, messagesText } from './messages.js'
-import { PUBLISHED_PACKAGES, type PublishedPackage } from './packages.js'
+import { NEW_EXTRACTOR_ONLY_PACKAGES, PUBLISHED_PACKAGES, type PublishedPackage } from './packages.js'
 import {
   OUTPUT_FILES,
   PREPARED_ROOT,
@@ -277,7 +277,7 @@ const preparePackage = (
   Effect.gen(function* () {
     const folder = preparedPackageDirectory(pkg.name)
     yield* prepareDirectory(pkg, folder)
-    yield* runAndCheck(pkg, 'ours', folder)
+    if (!NEW_EXTRACTOR_ONLY_PACKAGES.has(pkg.name)) yield* runAndCheck(pkg, 'ours', folder)
     yield* runAndCheck(pkg, 'microsoft', folder)
     yield* runNext(pkg, folder)
   })

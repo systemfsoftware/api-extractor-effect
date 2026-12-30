@@ -8,11 +8,22 @@ import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact, RawPie
 import type { ExtractReportRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
 
-type MutableFact = {
-  readonly id: string; readonly kind: 'local' | 'import'; readonly localName: string; readonly importInfo?: ImportInfo
-  readonly declarations: ReadonlyArray<RawDeclaration>; readonly exportNames: Array<string>
-  readonly references: ReadonlyArray<string>; readonly namespaceExports?: ReadonlyArray<NamespaceExportFact>; consumed: boolean
+type MutableFactBase = {
+  readonly id: string; readonly localName: string; readonly importInfo?: ImportInfo
+  readonly exportNames: Array<string>; readonly references: ReadonlyArray<string>; consumed: boolean
 }
+type MutableLocalFact = MutableFactBase & {
+  readonly kind: 'local'; readonly declarations: readonly [RawDeclaration, ...RawDeclaration[]]; readonly namespaceExports?: undefined
+}
+type MutableImportFact = MutableFactBase & {
+  readonly kind: 'import'; readonly declarations: ReadonlyArray<RawDeclaration>
+  readonly namespaceExports?: ReadonlyArray<NamespaceExportFact>
+}
+type MutableNamespaceFact = MutableFactBase & {
+  readonly kind: 'namespace'; readonly declarations: readonly []
+  readonly namespaceExports: ReadonlyArray<NamespaceExportFact>
+}
+type MutableFact = MutableLocalFact | MutableImportFact | MutableNamespaceFact
 type FactState = {
   readonly indexes: ReadonlyMap<string, FileIndex>; readonly indexData: ExtractionIndex
   readonly localRecordsBySymbol: ReadonlyMap<number, ReadonlyArray<LocalDeclarationRecord>>
@@ -29,8 +40,14 @@ const importTypeReferences = (piece: RawPiece, ownId: string): ReadonlyArray<str
     ...piece.typeArguments.flatMap((argument) => referencesOfPieces(argument, ownId)),
   ]
 }
-const referencesOfLeaf = (piece: RawPiece, ownId: string): ReadonlyArray<string> =>
-  piece.kind === 'ref' ? directReferenceOf(piece.targetId, ownId) : importTypeReferences(piece, ownId)
+const isRefOrNamespaceExportPiece = (
+  piece: RawPiece,
+): piece is Extract<RawPiece, { readonly kind: 'ref' | 'namespaceExport' }> =>
+  piece.kind === 'ref' || piece.kind === 'namespaceExport'
+const referencesOfLeaf = (piece: RawPiece, ownId: string): ReadonlyArray<string> => {
+  if (isRefOrNamespaceExportPiece(piece)) return directReferenceOf(piece.targetId, ownId)
+  return importTypeReferences(piece, ownId)
+}
 const referencesOfPiece = (piece: RawPiece, ownId: string): ReadonlyArray<string> =>
   piece.kind === 'child' ? referencesOfPieces(piece.declaration.content, ownId) : referencesOfLeaf(piece, ownId)
 const referencesOf = (declarations: ReadonlyArray<RawDeclaration>, ownId: string): ReadonlyArray<string> =>
@@ -80,7 +97,7 @@ const localRecordsBySymbolOf = (indexes: ReadonlyMap<string, FileIndex>): Readon
   indexes.forEach((index) => index.declarations.forEach((record) => appendLocalRecord(map, record)))
   return map
 }
-const registerFact = (state: FactState, fact: MutableFact): MutableFact => {
+const registerFact = <F extends MutableFact>(state: FactState, fact: F): F => {
   fact.consumed = state.consumedIds.has(fact.id)
   state.factsById.set(fact.id, fact)
   state.entityOrder.push(fact)
@@ -88,21 +105,26 @@ const registerFact = (state: FactState, fact: MutableFact): MutableFact => {
 }
 const recordsForSymbol = (state: FactState, symbolId: number): ReadonlyArray<LocalDeclarationRecord> =>
   state.localRecordsBySymbol.get(symbolId) ?? []
+const brokenInvariant = (message: string): never => {
+  throw new Error(`api-extractor-next invariant: ${message}`)
+}
 const firstLocalName = (records: ReadonlyArray<LocalDeclarationRecord>, id: string): string => {
   const first = records[0]
-  return first === undefined ? id : first.localName
+  return first === undefined ? brokenInvariant(`local entity ${id} has no declaration record`) : first.localName
 }
-const localFactOf = (state: FactState, id: string): MutableFact => {
+const nonEmpty = <T>(items: ReadonlyArray<T>, message: string): readonly [T, ...T[]] => {
+  const [first, ...rest] = items
+  return first === undefined ? brokenInvariant(message) : [first, ...rest]
+}
+const localFactOf = (state: FactState, id: string): MutableLocalFact => {
   const records = recordsForSymbol(state, Number(id.slice('local:'.length)))
-  const declarations = declarationsForRecords(records, state.indexes, state.indexData)
+  const declarations = nonEmpty(declarationsForRecords(records, state.indexes, state.indexData), `local entity ${id} has no declarations`)
   return registerFact(state, {
     id, kind: 'local', localName: firstLocalName(records, id), declarations, exportNames: [],
     references: referencesOf(declarations, id), consumed: false,
   })
 }
-const namespaceExportsField = (
-  namespaceExports: ReadonlyArray<NamespaceExportFact> | undefined,
-): { readonly namespaceExports?: ReadonlyArray<NamespaceExportFact> } =>
+const namespaceExportsField = (namespaceExports: ReadonlyArray<NamespaceExportFact> | undefined): { readonly namespaceExports?: ReadonlyArray<NamespaceExportFact> } =>
   namespaceExports === undefined ? {} : { namespaceExports }
 const importFactOf = (state: FactState, id: string): MutableFact | undefined => {
   const descriptor = state.indexData.descriptors.get(id)
@@ -117,13 +139,15 @@ const importFactOf = (state: FactState, id: string): MutableFact | undefined => 
     ...namespaceExportsField(state.indexData.namespaceExports.get(id)), consumed: false,
   })
 }
-const namespaceKindOf = (kinds: ReadonlyMap<string, 'local' | 'import'>, id: string): 'local' | 'import' => kinds.get(id) ?? 'import'
-const namespaceLocalNameOf = (names: ReadonlyMap<string, string>, id: string): string => names.get(id) ?? id
+const namespaceLocalNameOf = (names: ReadonlyMap<string, string>, id: string): string => {
+  const name = names.get(id)
+  return name === undefined ? brokenInvariant(`namespace entity ${id} has no name`) : name
+}
 const namespaceExportsOf = (
   exports: ReadonlyMap<string, ReadonlyArray<NamespaceExportFact>>, id: string,
 ): ReadonlyArray<NamespaceExportFact> => exports.get(id) ?? []
-const namespaceFactOf = (state: FactState, id: string): MutableFact => registerFact(state, {
-  id, kind: namespaceKindOf(state.indexData.namespaceKinds, id), localName: namespaceLocalNameOf(state.indexData.namespaceNames, id),
+const namespaceFactOf = (state: FactState, id: string): MutableNamespaceFact => registerFact(state, {
+  id, kind: 'namespace', localName: namespaceLocalNameOf(state.indexData.namespaceNames, id),
   declarations: [], exportNames: [], references: [],
   namespaceExports: namespaceExportsOf(state.indexData.namespaceExports, id), consumed: false,
 })
@@ -164,17 +188,24 @@ const includeEntryExports = (state: FactState): void => {
 const importInfoField = (importInfo: ImportInfo | undefined): { readonly importInfo?: ImportInfo } =>
   importInfo === undefined ? {} : { importInfo }
 const consumedField = (consumed: boolean): { readonly consumed?: true } => (consumed ? { consumed: true } : {})
-const namespaceFieldOf = (
-  namespaceExports: ReadonlyArray<NamespaceExportFact> | undefined,
-): { readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly targetId: string }> } =>
-  namespaceExports === undefined
-    ? {}
-    : { namespaceExports: namespaceExports.map((item) => ({ exportName: item.exportName, targetId: item.entityId })) }
-const rawFactOf = (fact: MutableFact): RawEntityFact => ({
-  id: fact.id, kind: fact.kind, localName: fact.localName, ...importInfoField(fact.importInfo),
-  declarations: fact.declarations, exportNames: fact.exportNames, references: fact.references,
-  ...namespaceFieldOf(fact.namespaceExports), ...consumedField(fact.consumed),
+type NamespaceTargets = { readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly targetId: string }> }
+const namespaceTargetsOf = (namespaceExports: ReadonlyArray<NamespaceExportFact> | undefined): NamespaceTargets =>
+  namespaceExports === undefined ? {} : { namespaceExports: namespaceExports.map((item) => ({ exportName: item.exportName, targetId: item.entityId })) }
+const rawBaseOf = (fact: MutableFact) => ({
+  id: fact.id, localName: fact.localName, ...importInfoField(fact.importInfo),
+  exportNames: fact.exportNames, references: fact.references, ...consumedField(fact.consumed),
 })
+type RawBase = ReturnType<typeof rawBaseOf>
+const rawLocalFactOf = (fact: MutableLocalFact, base: RawBase): RawEntityFact => ({ ...base, kind: 'local', declarations: fact.declarations })
+const rawNamespaceFactOf = (fact: MutableNamespaceFact, base: RawBase): RawEntityFact => ({
+  ...base, kind: 'namespace', declarations: [], namespaceExports: namespaceTargetsOf(fact.namespaceExports).namespaceExports ?? [],
+})
+const rawImportFactOf = (fact: MutableImportFact, base: RawBase): RawEntityFact => ({ ...base, kind: 'import', declarations: fact.declarations, ...namespaceTargetsOf(fact.namespaceExports) })
+const rawNonLocalFactOf = (fact: Exclude<MutableFact, MutableLocalFact>, base: RawBase): RawEntityFact =>
+  fact.kind === 'namespace' ? rawNamespaceFactOf(fact, base) : rawImportFactOf(fact, base)
+const rawFactOf = (fact: MutableFact): RawEntityFact => {
+  const base = rawBaseOf(fact); return fact.kind === 'local' ? rawLocalFactOf(fact, base) : rawNonLocalFactOf(fact, base)
+}
 const consumedIdsOf = (indexData: ExtractionIndex): ReadonlySet<string> => {
   const ids = new Set<string>()
   indexData.namespaceExports.forEach((entries) => entries.forEach((entry) => ids.add(entry.entityId)))

@@ -116,6 +116,35 @@ const identifierLeaf = (node: Node, text: string, context: CutContext): FlatResu
   const targetId = context.identifierTargets.get(node)
   return targetId === undefined ? textLeaf(text) : { pieces: [{ kind: 'ref', targetId, originalName: text }], skipGapAfter: false }
 }
+type ExportSpecifierNode = Node & { readonly propertyName?: Node; readonly name: Node }
+const isExportSpecifier = (node: Node): node is ExportSpecifierNode => node.kind === SyntaxKind.ExportSpecifier
+const isNamespaceExportSpecifier = (node: Node, mode: CutMode): node is ExportSpecifierNode =>
+  mode.insideNamespace && isExportSpecifier(node)
+const exportSpecifierTargetNodeOf = (node: ExportSpecifierNode): Node => node.propertyName ?? node.name
+type NamespaceExportTarget = { readonly targetNode: Node; readonly targetId: string }
+const namespaceExportTargetOf = (
+  node: ExportSpecifierNode, context: CutContext,
+): NamespaceExportTarget | undefined => {
+  const targetNode = exportSpecifierTargetNodeOf(node)
+  const targetId = context.identifierTargets.get(targetNode)
+  if (targetId === undefined) return undefined
+  return { targetNode, targetId }
+}
+const namespaceExportResultFor = (
+  node: ExportSpecifierNode, context: CutContext, target: NamespaceExportTarget,
+): FlatResult => ({
+  pieces: [{
+    kind: 'namespaceExport', targetId: target.targetId, originalName: textOf(target.targetNode, context.sourceFile),
+    exportedName: textOf(node.name, context.sourceFile),
+  }],
+  skipGapAfter: false,
+})
+const namespaceExportFor = (node: ExportSpecifierNode, context: CutContext): FlatResult | undefined => {
+  const target = namespaceExportTargetOf(node, context)
+  return target === undefined ? undefined : namespaceExportResultFor(node, context, target)
+}
+const namespaceExportResult = (node: Node, context: CutContext, mode: CutMode): FlatResult | undefined =>
+  isNamespaceExportSpecifier(node, mode) ? namespaceExportFor(node, context) : undefined
 const textOrBraceLeaf = (node: Node, context: CutContext): FlatResult => {
   const text = textOf(node, context.sourceFile)
   return isIdentifier(node) ? identifierLeaf(node, text, context) : textLeaf(text)
@@ -168,9 +197,16 @@ const specialAfterJSDoc = (node: Node, context: CutContext, mode: CutMode, paren
 }
 const specialFlatten = (node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined): SpecialResult =>
   isJSDoc(node) ? { result: skipped } : specialAfterJSDoc(node, context, mode, parentKind)
-const flattenNode = (node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined): FlatResult => {
+const flattenAfterNamespaceExport = (
+  node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined,
+): FlatResult => {
   const special = specialFlatten(node, context, mode, parentKind)
   return special === undefined ? flattenOrdinaryNode(node, context, mode, parentKind) : special.result
+}
+const flattenNode = (node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined): FlatResult => {
+  const namespaceExport = namespaceExportResult(node, context, mode)
+  if (namespaceExport !== undefined) return namespaceExport
+  return flattenAfterNamespaceExport(node, context, mode, parentKind)
 }
 
 const kindOrDefault = (node: Node): DeclarationKind => declarationKindOfNode(node) ?? 'entryPoint'
