@@ -3,6 +3,7 @@
   "extends": "./base.json",
   "mainEntryPointFilePath": "<projectFolder>/lib/mod.d.ts",
   "bundledPackages": [],
+  "trimUnusedImports": false,
   "newlineKind": "lf",
   "enumMemberOrder": "preserve",
   "testMode": true,

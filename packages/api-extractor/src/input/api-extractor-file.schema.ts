@@ -116,6 +116,7 @@ export const ApiExtractorFileFields = {
   projectFolder: Schema.optionalKey(Schema.String),
   mainEntryPointFilePath: Schema.optionalKey(Schema.String),
   bundledPackages: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  trimUnusedImports: Schema.optionalKey(Schema.Boolean),
   newlineKind: Schema.optionalKey(NewlineKind),
   enumMemberOrder: Schema.optionalKey(EnumMemberOrder),
   testMode: Schema.optionalKey(Schema.Boolean),
