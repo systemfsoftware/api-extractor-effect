@@ -18,6 +18,7 @@
   "include": [
     "src",
     "oxlint.config.ts",
+    "tsdown.config.ts",
     "vitest.config.ts"
   ]
 }

@@ -2,13 +2,16 @@ import { Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import { buildModel } from './build-model.js'
 import { Compiler } from './compiler.service.js'
 import {
-  ExtractFailure, MissingExport, PackageExportsMismatch, UnwritableDeclaration, type CompilerFailure,
+  DeclarationsFolderConflict, ExtractFailure, MissingExport, PackageExportsMismatch, PackageNameMissing,
+  UnwritableDeclaration, type CompilerFailure,
 } from './errors.schema.js'
 import { extractFactsFromLoaded } from './extract-facts.js'
 import { missingExportsOf } from './missing-exports.js'
 import { relativeModuleSpecifierFindingOf } from './module-specifier.js'
 import type { ApiModel } from './model.js'
-import { jsDeclarationCandidatesOf, resolvePackageEntryPoints } from './package-exports.js'
+import {
+  declarationsFolderConflictOf, jsDeclarationCandidatesOf, resolvePackageEntryPoints,
+} from './package-exports.js'
 import { formatApiReport } from './report.js'
 import { formatMultiEntryReport } from './report-multi.js'
 import type {
@@ -19,6 +22,8 @@ import type {
   ExtractRollupRequest,
   ExtractRollupResult,
   PackageEntryPoint,
+  ResolvedExtractRequest,
+  RollupFile,
   RollupFiles,
   RollupVariant,
 } from './request.schema.js'
@@ -30,24 +35,35 @@ const relativeSourceFile = (root: string, sourceFile: string): string => {
   return sourceFile.startsWith(prefix) ? sourceFile.slice(prefix.length) : sourceFile
 }
 
-const packageExportsOf = (projectFolder: string): Effect.Effect<{
-  readonly present: boolean; readonly value: Schema.Json | undefined
-}, ExtractFailure, FileSystem.FileSystem> =>
+type PackageManifest = {
+  readonly exportsPresent: boolean
+  readonly exportsValue: Schema.Json | undefined
+  readonly name: string | undefined
+}
+
+const packageManifestOf = (projectFolder: string): Effect.Effect<PackageManifest, ExtractFailure, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const file = `${projectFolder}/package.json`
     const exists = yield* fileSystem.exists(file).pipe(
       Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
     )
-    if (!exists) return { present: false, value: undefined }
+    if (!exists) return { exportsPresent: false, exportsValue: undefined, name: undefined }
     const text = yield* fileSystem.readFileString(file).pipe(
       Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
     )
     const parsed = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(text).pipe(
       Effect.mapError((cause) => ExtractFailure.make({ step: 'read package.json exports', cause })),
     )
-    if (!Schema.is(Schema.JsonObject)(parsed)) return { present: false, value: undefined }
-    return { present: Object.hasOwn(parsed, 'exports'), value: parsed['exports'] }
+    if (!Schema.is(Schema.JsonObject)(parsed)) {
+      return { exportsPresent: false, exportsValue: undefined, name: undefined }
+    }
+    const name = parsed['name']
+    return {
+      exportsPresent: Object.hasOwn(parsed, 'exports'),
+      exportsValue: parsed['exports'],
+      name: typeof name === 'string' ? name : undefined,
+    }
   })
 const existingDeclarationsOf = (
   candidates: ReadonlyArray<string>,
@@ -59,15 +75,21 @@ const existingDeclarationsOf = (
   })
   return existing
 }
-const resolvedEntriesOf = (
+type ResolvedInput = {
+  readonly request: ResolvedExtractRequest
+  readonly entries: ReadonlyArray<PackageEntryPoint>
+}
+
+const resolvedInputOf = (
   request: ExtractReportRequest,
-): Effect.Effect<ReadonlyArray<PackageEntryPoint>, CompilerFailure, FileSystem.FileSystem> =>
+): Effect.Effect<ResolvedInput, CompilerFailure, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
-    const packageExports = yield* packageExportsOf(request.projectFolder)
+    const manifest = yield* packageManifestOf(request.projectFolder)
     const candidates = jsDeclarationCandidatesOf({
-      exportsValue: packageExports.value,
-      exportsPresent: packageExports.present,
+      exportsValue: manifest.exportsValue,
+      exportsPresent: manifest.exportsPresent,
+      declarationsFolder: request.declarationsFolder,
     })
     const flags: Array<boolean> = []
     for (const candidate of candidates) {
@@ -78,18 +100,27 @@ const resolvedEntriesOf = (
     }
     const existingDeclarations = existingDeclarationsOf(candidates, flags)
     const resolution = resolvePackageEntryPoints({
-      exportsValue: packageExports.value,
-      exportsPresent: packageExports.present,
+      exportsValue: manifest.exportsValue,
+      exportsPresent: manifest.exportsPresent,
       entryPoint: request.entryPoint,
       existingDeclarations,
+      declarationsFolder: request.declarationsFolder,
     })
-    return resolution.ok
-      ? resolution.entries
-      : yield* PackageExportsMismatch.make({ detail: resolution.detail, change: resolution.change })
+    if (!resolution.ok) {
+      return yield* PackageExportsMismatch.make({ detail: resolution.detail, change: resolution.change })
+    }
+    const conflict = declarationsFolderConflictOf({
+      declarationsFolder: request.declarationsFolder,
+      entries: resolution.entries,
+    })
+    if (conflict !== undefined) return yield* DeclarationsFolderConflict.make(conflict)
+    const packageName = request.packageName ?? manifest.name
+    if (packageName === undefined) return yield* PackageNameMissing.make({ folder: request.projectFolder })
+    return { request: { ...request, packageName }, entries: resolution.entries }
   })
 
 const extractedModelWithEntries = (
-  request: ExtractReportRequest,
+  request: ResolvedExtractRequest,
   entries: ReadonlyArray<PackageEntryPoint>,
 ): Effect.Effect<ApiModel, CompilerFailure> =>
   Effect.gen(function* () {
@@ -113,12 +144,14 @@ const extractedModelWithEntries = (
         typeName: first.typeName,
         declaration: first.declaration,
         ...(first.modulePath === undefined ? {} : { modulePath: first.modulePath }),
-        missing: findings.map(({ typeName, declaration, emittedName, localName, sourceFile }) => ({
+        missing: findings.map(({ entryPoint, typeName, declaration, emittedName, localName, sourceFile, modulePath }) => ({
+          entryPoint,
           typeName,
           declaration,
           emittedName,
           localName,
           sourceFile: relativeSourceFile(request.projectFolder, sourceFile),
+          ...(modulePath === undefined ? {} : { modulePath }),
         })),
       })
     }
@@ -128,8 +161,8 @@ const extractedModelWithEntries = (
 const extractedModel = (
   request: ExtractReportRequest,
 ): Effect.Effect<ApiModel, CompilerFailure, FileSystem.FileSystem> =>
-  resolvedEntriesOf(request).pipe(
-    Effect.flatMap((entries) => extractedModelWithEntries(request, entries)),
+  resolvedInputOf(request).pipe(
+    Effect.flatMap(({ request: resolved, entries }) => extractedModelWithEntries(resolved, entries)),
   )
 
 const reportTextOf = (model: ApiModel): string =>
@@ -164,6 +197,21 @@ export const extractRollup = (
     }),
   )
 
+const unscopedPackageNameOf = (packageName: string): string => {
+  const slash = packageName.indexOf('/')
+  return packageName.startsWith('@') && slash !== -1 ? packageName.slice(slash + 1) : packageName
+}
+const declarationFilesOf = (
+  model: ApiModel,
+  publicRollup: { readonly text: string; readonly files?: RollupFiles },
+): ReadonlyArray<RollupFile> => {
+  const files = publicRollup.files
+  if (files !== undefined) {
+    return [files.shared, ...files.entries].map(({ fileName, text }) => ({ fileName, text }))
+  }
+  return model.entries.map((entry) => ({ fileName: entry.entryPoint, text: publicRollup.text }))
+}
+
 export const extractOutputs = (
   request: ExtractOutputsRequest,
 ): Effect.Effect<ExtractOutputsResult, CompilerFailure, FileSystem.FileSystem> =>
@@ -186,6 +234,8 @@ export const extractOutputs = (
         : undefined
       return {
         reportText: reportTextOf(model),
+        reportFileName: `etc/${unscopedPackageNameOf(model.packageName)}.api.md`,
+        declarationFiles: declarationFilesOf(model, publicRollup),
         rollups: {
           untrimmed: untrimmed.text,
           alpha: alpha.text,

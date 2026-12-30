@@ -6,7 +6,7 @@ import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-i
 import { UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
-import type { ExtractReportRequest } from './request.schema.js'
+import type { ResolvedExtractRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
 import { packageDocumentationRangeOf } from './syntax.js'
 
@@ -228,7 +228,7 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
   factsById: new Map(), entityOrder: [],
 })
 const assembleFacts = (input: {
-  readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
+  readonly state: FactState; readonly request: ResolvedExtractRequest; readonly loaded: CompilerSources
   readonly globalNames: ReadonlyArray<string>
 }): ExtractionFacts => {
   const firstEntry = input.loaded.entries[0]
@@ -253,7 +253,7 @@ const assembleFacts = (input: {
   }
 }
 const factsFromIndexes = (input: {
-  readonly request: ExtractReportRequest; readonly loaded: CompilerSources
+  readonly request: ResolvedExtractRequest; readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
 }): Effect.Effect<ExtractionFacts, CompilerFailure, Compiler> =>
   Effect.gen(function* () {
@@ -295,7 +295,7 @@ const indexSources = (
     }),
   )
 export const extractFactsFromLoaded = (input: {
-  readonly request: ExtractReportRequest; readonly loaded: CompilerSources
+  readonly request: ResolvedExtractRequest; readonly loaded: CompilerSources
 }): Effect.Effect<ExtractionFacts, CompilerFailure, Compiler> =>
   indexSources(input.loaded).pipe(
     Effect.flatMap((indexes) => factsFromIndexes({ request: input.request, loaded: input.loaded, indexes })),

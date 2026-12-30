@@ -10,32 +10,52 @@
   },
   "exports": {
     ".": {
-      "types": "./src/mod.ts",
-      "default": "./src/mod.ts"
-    }
+      "@systemfsoftware/source": "./src/mod.ts",
+      "types": "./dist/mod.d.ts",
+      "default": "./dist/mod.mjs"
+    },
+    "./package.json": "./package.json"
   },
+  "bin": {
+    "api-extractor": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsdown -l warn",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
     "typecheck": "tsc -b",
     "test": "vitest run"
   },
   "dependencies": {
+    "@effect/platform-node": "catalog:",
     "@microsoft/tsdoc": "catalog:",
     "@systemfsoftware/effect-machine": "1.0.0-beta.3",
     "effect": "catalog:",
     "typescript": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-node": "catalog:",
     "@systemfsoftware/oxlint-config-recommended": "11.0.0-beta.10",
     "@systemfsoftware/tsconfig": "catalog:",
+    "@systemfsoftware/tsdown-config": "catalog:",
     "@systemfsoftware/vitest": "catalog:",
     "@systemfsoftware/vitest-config": "catalog:",
     "@types/node": "catalog:",
     "fast-check": "4.11.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
+    "tsdown": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/mod.d.ts",
+        "default": "./dist/mod.mjs"
+      },
+      "./package.json": "./package.json"
+    }
   }
 }
