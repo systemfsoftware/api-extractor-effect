@@ -8,6 +8,7 @@ export type MissingExportFinding = {
   readonly emittedName: string
   readonly localName: string
   readonly sourceFile: string
+  readonly declarationFile: string
   readonly modulePath?: string
 }
 
@@ -137,6 +138,7 @@ const findingOf = (input: {
   readonly byId: ReadonlyMap<string, Entity>
   readonly exported: ReadonlySet<string>
   readonly entryPoint: string
+  readonly declarationFile: string
   readonly selfId?: string
 }): MissingExportFinding | undefined => {
   const reference = nestedReferenceOf(input.rawReference, input.byId)
@@ -160,6 +162,7 @@ const findingOf = (input: {
     emittedName,
     localName: target?.localName ?? emittedName,
     sourceFile: firstDeclarationId.replace(/:\d+$/, ''),
+    declarationFile: input.declarationFile,
     ...modulePathField(target?.kind === 'namespace' ? target.modulePath : undefined),
   }
 }
@@ -188,7 +191,14 @@ const findingsForEntry = (
     const use = contentUseOf(entity.declarations, [entity.nameForEmit], false)
     use.references.forEach((rawReference) => {
       const reference = nestedReferenceOf(rawReference, byId)
-      const finding = findingOf({ rawReference, byId, exported, entryPoint, selfId: entity.id })
+      const finding = findingOf({
+        rawReference,
+        byId,
+        exported,
+        entryPoint,
+        selfId: entity.id,
+        declarationFile: (entity.declarations[0]?.id ?? '').replace(/:\d+$/, ''),
+      })
       if (finding !== undefined) {
         const key = `${finding.entityId}|${finding.declaration}`
         if (!seenFindings.has(key)) {
@@ -214,7 +224,13 @@ const augmentationFindingsOf = (
     const findings: Array<MissingExportFinding> = []
     const seen = new Set<string>()
     use.references.forEach((rawReference) => {
-      const finding = findingOf({ rawReference, byId, exported, entryPoint })
+      const finding = findingOf({
+        rawReference,
+        byId,
+        exported,
+        entryPoint,
+        declarationFile: augmentation.declaration.id.replace(/:\d+$/, ''),
+      })
       if (finding === undefined) return
       const key = `${finding.entityId}|${finding.declaration}`
       if (seen.has(key)) return

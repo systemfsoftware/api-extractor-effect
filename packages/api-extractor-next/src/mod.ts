@@ -1,10 +1,12 @@
 export {
+  DeclarationsFolderConflict,
   EntryPointNotFound,
   EntryPointNotModule,
   ExtractFailure,
   LocalModuleAugmentation,
   MissingExport,
   PackageExportsMismatch,
+  PackageNameMissing,
   UnresolvedExport,
   UnwritableDeclaration,
 } from './errors.schema.js'

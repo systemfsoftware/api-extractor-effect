@@ -1,6 +1,8 @@
 import { Failure } from '@systemfsoftware/effect-machine'
 import { Context, Effect, Layer, Path, type Scope } from 'effect'
-import { API, SymbolFlags, type Checker, type NodeHandle, type Program, type Project, type Symbol } from 'typescript/async'
+import {
+  API, SymbolFlags, type Checker, type DocumentIdentifier, type NodeHandle, type Program, type Project, type Symbol,
+} from 'typescript/async'
 import {
   isStringLiteralLikeNode, type FileReference, type Node, type SourceFile, type StringLiteralLikeNode,
 } from 'typescript/ast'
@@ -56,10 +58,14 @@ const closeApiBestEffort = (api: API): Effect.Effect<void> =>
 const isDefinedSource = (sourceFile: SourceFile | undefined): sourceFile is SourceFile => sourceFile !== undefined
 const missingEntryFailure = (entry: PackageEntryPoint): CompilerFailure => {
   const missing = EntryPointNotFound.make({ entryPoint: entry.label })
+  const sought = entry.rawEntryPoint ?? entry.entryPoint
+  const named = entry.rawEntryPoint === undefined
+    ? `"${entry.entryPoint}"`
+    : `"${entry.entryPoint}" (staged at "${entry.rawEntryPoint}")`
   return entry.declaredInExports
     ? PackageExportsMismatch.make({
-      detail: `package.json "exports" entry "${entry.exportPath}" points to "${entry.entryPoint}", which was not found in the TypeScript program`,
-      change: `Add "${entry.entryPoint}" to tsconfig.json or correct the "types" path for "${entry.exportPath}" in package.json "exports".`,
+      detail: `package.json "exports" entry "${entry.exportPath}" names ${named}, which was not found in the TypeScript program`,
+      change: `Add "${sought}" to the tsconfig file or correct the "types" path for "${entry.exportPath}" in package.json "exports".`,
     })
     : missing
 }
@@ -84,12 +90,18 @@ function openCompiler(
     const projectFolder = path.resolve(request.projectFolder)
     const configPath = path.resolve(request.projectFolder, request.tsconfigFilePath)
     const parsed = yield* attempt('read tsconfig', () => api.parseConfigFile(configPath))
+    const rootNames: Array<DocumentIdentifier> = [...parsed.fileNames]
+    request.entries.forEach((entry) => {
+      if (entry.rawEntryPoint === undefined) return
+      const rawRoot = path.resolve(request.projectFolder, entry.rawEntryPoint)
+      if (!rootNames.includes(rawRoot)) rootNames.push(rawRoot)
+    })
     const program = yield* Effect.acquireRelease(
-      attempt('create TypeScript program', () => api.createProgram(parsed.fileNames, parsed.options)),
+      attempt('create TypeScript program', () => api.createProgram(rootNames, parsed.options)),
       closeProgramBestEffort,
     )
     const entrySources = yield* Effect.forEach(request.entries, (entry) => {
-      const entryPath = path.resolve(request.projectFolder, entry.entryPoint)
+      const entryPath = path.resolve(request.projectFolder, entry.rawEntryPoint ?? entry.entryPoint)
       return entrySourceFileOf({ program, entryPath, entry }).pipe(
         Effect.map((sourceFile) => ({ ...entry, sourceFile })),
       )
