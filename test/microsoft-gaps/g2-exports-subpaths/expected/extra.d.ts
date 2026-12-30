@@ -1,6 +1,1 @@
-/** @public */
-export declare interface Extra {
-    value: number;
-}
-
-export { }
+export { Extra } from './shared.js';

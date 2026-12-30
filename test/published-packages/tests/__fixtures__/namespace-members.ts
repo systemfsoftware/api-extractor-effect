@@ -1,6 +1,6 @@
 import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
 import { type CompilerFailure, extractReport } from '@systemfsoftware/api-extractor-next'
-import { Effect } from 'effect'
+import { Effect, FileSystem } from 'effect'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -118,7 +118,7 @@ const changedChecks = (input: {
 
 export const namespaceMemberMismatchesOf = (
   name: 'basic' | 'changed',
-): Effect.Effect<ReadonlyArray<string>, CompilerFailure> =>
+): Effect.Effect<ReadonlyArray<string>, CompilerFailure, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const { root, fixturesRoot } = copyFixtures()
     try {

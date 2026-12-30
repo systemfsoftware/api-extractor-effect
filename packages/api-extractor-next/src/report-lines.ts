@@ -59,11 +59,26 @@ const namedExportLine = (entity: Entity, exportName: string, typeOnly: boolean):
   `${exportKeywordOf(typeOnly)} { ${exportClauseOf(entity, exportName)} }`
 const defaultExportLine = (entity: Entity, typeOnly: boolean): string =>
   typeOnly ? `export type { ${entity.nameForEmit} as default }` : `export default ${entity.nameForEmit};`
-const exportLineOf = (entity: Entity, exportName: string): string => {
-  const typeOnly = entity.typeOnlyExportNames.includes(exportName)
+const exportLineOf = (
+  entity: Entity, exportName: string, typeOnlyNames: ReadonlyArray<string>,
+): string => {
+  const typeOnly = typeOnlyNames.includes(exportName)
   return exportName === 'default'
     ? defaultExportLine(entity, typeOnly)
     : namedExportLine(entity, exportName, typeOnly)
 }
+export type ExportLinesForOptions = {
+  readonly entity: Entity
+  readonly exportNames: ReadonlyArray<string>
+  readonly typeOnlyNames?: ReadonlyArray<string>
+  readonly inline?: boolean
+}
+export const exportLinesFor = (options: ExportLinesForOptions): ReadonlyArray<string> => {
+  const typeOnlyNames = options.typeOnlyNames ?? options.entity.typeOnlyExportNames
+  const inline = options.inline ?? options.entity.shouldInlineExport
+  return inline
+    ? []
+    : options.exportNames.map((exportName) => exportLineOf(options.entity, exportName, typeOnlyNames))
+}
 export const exportLinesOf = (entity: Entity): ReadonlyArray<string> =>
-  entity.shouldInlineExport ? [] : entity.exportNames.map((exportName) => exportLineOf(entity, exportName))
+  exportLinesFor({ entity, exportNames: entity.exportNames })

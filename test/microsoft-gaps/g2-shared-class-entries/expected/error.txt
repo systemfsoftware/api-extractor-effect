@@ -1,0 +1,1 @@
+The public API reaches type "Hidden" through declaration "C.hidden" in entry point "./c", but the entry point does not export it. Export "Hidden" from the entry point.

@@ -339,8 +339,19 @@ export const buildModel = (inputFacts: ExtractionFacts): ApiModel => {
       ? []
       : [buildEntity(entity, facts.packageName, nameOf(entity), rollupNameOf(entity), printedRanks.has(rank))]
   })
+  const entryFacts = facts.entries ?? [{
+    exportPath: '.',
+    entryPoint: facts.entryPoint,
+    entryExports: facts.entryExports,
+    starExportedExternalModulePaths: facts.starExportedExternalModulePaths,
+  }]
   return {
-    packageName: facts.packageName, entryPoint: facts.entryPoint, entities,
+    packageName: facts.packageName, entryPoint: facts.entryPoint,
+    entries: entryFacts.map((entry) => ({
+      ...entry,
+      starExportedExternalModulePaths: starPathsOf(entry.starExportedExternalModulePaths),
+    })),
+    entities,
     starExportedExternalModulePaths: starPathsOf(facts.starExportedExternalModulePaths),
     typeReferenceDirectives: sortedUnique(facts.typeReferenceDirectives),
     libReferenceDirectives: sortedUnique(facts.libReferenceDirectives),

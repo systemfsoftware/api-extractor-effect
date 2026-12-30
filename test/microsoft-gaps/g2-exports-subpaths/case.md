@@ -6,6 +6,6 @@ Proof: `input/package.json` declares `"./extra"` with `./extra.d.ts`; `microsoft
 
 Issue: microsoft/rushstack#3557, #664, #1596.
 
-Expected: `expected/extra.api.md` and `expected/extra.d.ts` give the `./extra` subpath its own surface.
+Expected: `expected/report.api.md` has a section for each entry, `expected/shared.d.ts` declares each shared declaration once, and the thin `expected/index.d.ts` and `expected/extra.d.ts` re-export each entry's surface.
 
-Input change: adding another `"types"` subpath to `exports` must add another report and rollup; Microsoft still writes only the configured entry.
+Input change: adding another `"types"` subpath to `exports` must add another report section and thin entry file; Microsoft still writes only the configured entry.

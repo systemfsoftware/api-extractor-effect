@@ -1,9 +1,11 @@
 import { NodeServices } from '@effect/platform-node'
 import { extractOutputs } from '@systemfsoftware/api-extractor-next'
-import { Effect, HashSet, Schema, Stream } from 'effect'
+import { Effect, FileSystem, HashSet, Schema, Stream } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, posix, resolve } from 'node:path'
 import { jsonText } from './json-text.js'
@@ -305,7 +307,10 @@ const writeTextAt = (
   text: string,
 ): Effect.Effect<void, PublishedPackagesError> =>
   Effect.try({
-    try: () => writeFileSync(targetPath, text),
+    try: () => {
+      mkdirSync(dirname(targetPath), { recursive: true })
+      writeFileSync(targetPath, text)
+    },
     catch: (cause) => new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause }),
   })
 
@@ -315,8 +320,13 @@ const writeNextFile = (pkg: PublishedPackage, file: string, text: string): Effec
 const errorLinesOf = (stdout: string, stderr: string): ReadonlyArray<string> =>
   `${stdout}${stderr}`.split('\n').filter((line) => /error TS\d+/.test(line))
 
-const ownErrorLinesOf = (relativeFile: string, lines: ReadonlyArray<string>): ReadonlyArray<string> =>
-  lines.filter((line) => line.startsWith(`${relativeFile}(`) || line.startsWith(`${relativeFile}:`))
+const ownErrorLinesOf = (
+  relativeFiles: ReadonlyArray<string>,
+  lines: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+  lines.filter((line) =>
+    relativeFiles.some((relativeFile) =>
+      line.startsWith(`${relativeFile}(`) || line.startsWith(`${relativeFile}:`)))
 
 const tscErrorLinesOf = (
   pkg: PublishedPackage,
@@ -371,23 +381,30 @@ const typecheckRollup = (
   pkg: PublishedPackage,
   folder: string,
   variant: RollupOutput,
-  options: { readonly relativeFile: string; readonly diagnosticsPath: string; readonly label: string },
+  options: {
+    readonly relativeFile?: string
+    readonly relativeFiles?: ReadonlyArray<string>
+    readonly sourceEntry?: string
+    readonly diagnosticsPath: string
+    readonly label: string
+  },
 ): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
+    const relativeFiles = options.relativeFiles ?? [options.relativeFile ?? '']
     const lines = yield* tscErrorLinesOf(
       pkg,
       folder,
-      [options.relativeFile],
+      relativeFiles,
       `running ${options.label} for ${variant}`,
     )
-    const own = ownErrorLinesOf(options.relativeFile, lines)
+    const own = ownErrorLinesOf(relativeFiles, lines)
     let diagnostics = own
     if (own.length > 0) {
       // Published declarations can already fail strict checking; only diagnostics absent from the source entry are rollup errors.
       const sourceLines = yield* tscErrorLinesOf(
         pkg,
         folder,
-        [pkg.entry],
+        [options.sourceEntry ?? pkg.entry],
         `checking ${pkg.name} source diagnostics for ${options.label} for ${variant}`,
       )
       const sourceSuffixes = HashSet.fromIterable(sourceLines.map(diagnosticSuffixOf))
@@ -427,14 +444,62 @@ const missingConfigOf = (folder: string, entry: string) => {
   }
 }
 
+const normalizeExportPath = (value: string): string => (value.startsWith('./') ? value.slice(2) : value)
+const isJsonArray = (value: Schema.Json | undefined): value is Schema.JsonArray => Array.isArray(value)
+const declarationsPathOf = (value: Schema.Json | undefined): string | undefined => {
+  if (typeof value === 'string') return /\.d\.[cm]?ts$/.test(value) ? value : undefined
+  if (isJsonArray(value)) {
+    for (const item of value) {
+      const found = declarationsPathOf(item)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  if (!Schema.is(Schema.JsonObject)(value)) return undefined
+  if (Object.hasOwn(value, 'types')) {
+    const found = declarationsPathOf(value['types'])
+    if (found !== undefined) return found
+  }
+  for (const nested of Object.values(value)) {
+    const found = declarationsPathOf(nested)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+const entryFileOf = (packageJson: Schema.JsonObject, entryPoint: string): string => {
+  const exportsValue = packageJson['exports']
+  if (!Schema.is(Schema.JsonObject)(exportsValue)) return entryPoint
+  const target = exportsValue[entryPoint]
+  const path = declarationsPathOf(target)
+  return path === undefined ? entryPoint : normalizeExportPath(path)
+}
+
 const runMissingExports = (
   pkg: PublishedPackage,
   folder: string,
   missing: ReadonlyArray<MissingExportItem>,
-): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  entryPoint: string,
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> =>
   Effect.gen(function* () {
+    const packageJsonPath = join(folder, 'package.json')
+    const originalPackageJson = readFileSync(packageJsonPath, 'utf8')
+    const parsedPackageJson = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.JsonObject))(
+      originalPackageJson,
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'next',
+            step: 'parsing package.json before the missing-exports entry',
+            cause,
+          }),
+      ),
+    )
     const scratch = yield* Effect.try({
-      try: () => buildMissingExportsEntry({ folder, entry: pkg.entry, missing }),
+      try: () => buildMissingExportsEntry({
+        folder, entry: entryFileOf(parsedPackageJson, entryPoint), missing,
+      }),
       catch: (cause) =>
         new PublishedPackagesError({
           packageName: pkg.name,
@@ -503,12 +568,30 @@ const runMissingExports = (
         cause: absent,
       })
     }
+    const scratchTypes = `./${scratch.entry}`
+    const scratchPackageJson = yield* jsonText({
+      ...parsedPackageJson,
+      types: scratchTypes,
+      exports: { '.': { types: scratchTypes } },
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PublishedPackagesError({
+            packageName: pkg.name,
+            tool: 'next',
+            step: 'encoding package.json for the missing-exports entry',
+            cause,
+          }),
+      ),
+    )
+    writeFileSync(packageJsonPath, scratchPackageJson)
     const result = yield* extractOutputs({
       projectFolder: folder,
       entryPoint: scratch.entry,
       tsconfigFilePath: 'tsconfig.json',
       packageName: pkg.name,
     }).pipe(
+      Effect.ensuring(Effect.sync(() => writeFileSync(packageJsonPath, originalPackageJson))),
       Effect.mapError(
         (cause) =>
           new PublishedPackagesError({
@@ -536,6 +619,7 @@ const runMissingExports = (
     for (const variant of ROLLUP_OUTPUTS) {
       yield* typecheckRollup(pkg, folder, variant, {
         relativeFile: `${MISSING_OUTPUT_DIRECTORY}/next/${variant}.d.ts`,
+        sourceEntry: scratch.entry,
         diagnosticsPath: missingFilePathOf({ packageName: pkg.name, tool: 'next', file: `${variant}.typecheck.txt` }),
         label: 'missing-export rollup typecheck',
       })
@@ -545,7 +629,7 @@ const runMissingExports = (
 const runNext = (
   pkg: PublishedPackage,
   folder: string,
-): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const request = {
       projectFolder: folder,
@@ -560,6 +644,7 @@ const runNext = (
           ok: false as const,
           error: {
             tag: error._tag,
+            entryPoint: error.entryPoint,
             typeName: error.typeName,
             declaration: error.declaration,
             missing: error.missing,
@@ -593,16 +678,31 @@ const runNext = (
         nextErrorPathOf(pkg.name),
         errorText,
       )
-      yield* runMissingExports(pkg, folder, result.error.missing)
+      yield* runMissingExports(pkg, folder, result.error.missing, result.error.entryPoint)
       return
     }
     yield* writeNextFile(pkg, OUTPUT_FILES.report, result.value.reportText)
     for (const variant of ROLLUP_OUTPUTS) {
-      yield* writeNextFile(pkg, `${variant}.d.ts`, result.value.rollups[variant])
-    }
-    for (const variant of ROLLUP_OUTPUTS) {
+      const files = result.value.rollupFiles?.[variant]
+      if (files === undefined) {
+        yield* writeNextFile(pkg, `${variant}.d.ts`, result.value.rollups[variant])
+        yield* typecheckRollup(pkg, folder, variant, {
+          relativeFile: `${NEXT_DIRECTORY}/${variant}.d.ts`,
+          diagnosticsPath: nextFilePathOf({ packageName: pkg.name, file: `${variant}.typecheck.txt` }),
+          label: 'next rollup typecheck',
+        })
+        continue
+      }
+      const relativeFiles = [
+        `${NEXT_DIRECTORY}/${variant}/${files.shared.fileName}`,
+        ...files.entries.map((entry) => `${NEXT_DIRECTORY}/${variant}/${entry.fileName}`),
+      ]
+      yield* writeNextFile(pkg, `${variant}/${files.shared.fileName}`, files.shared.text)
+      for (const entry of files.entries) {
+        yield* writeNextFile(pkg, `${variant}/${entry.fileName}`, entry.text)
+      }
       yield* typecheckRollup(pkg, folder, variant, {
-        relativeFile: `${NEXT_DIRECTORY}/${variant}.d.ts`,
+        relativeFiles,
         diagnosticsPath: nextFilePathOf({ packageName: pkg.name, file: `${variant}.typecheck.txt` }),
         label: 'next rollup typecheck',
       })
@@ -701,7 +801,7 @@ const runNamespaceEntry = (
 
 export const preparePackage = (
   pkg: PublishedPackage,
-): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const folder = preparedPackageDirectory(pkg.name)
     yield* prepareDirectory(pkg, folder)
@@ -711,7 +811,7 @@ export const preparePackage = (
     yield* runNamespaceEntry(pkg, folder)
   })
 
-const prepareAll: Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =
+const prepareAll: Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> =
   Effect.gen(function* () {
     yield* Effect.try({
       try: () => {
