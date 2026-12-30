@@ -52,8 +52,16 @@ const directiveTexts = (input: { readonly sources: Iterable<SourceFile>; readonl
 const commentField = (comment: string | undefined): { readonly comment?: string } => (comment === undefined ? {} : { comment })
 const prefixField = (variablePrefix: string | undefined): { readonly variablePrefix?: string } =>
   variablePrefix === undefined ? {} : { variablePrefix }
+const anonymousNameField = (
+  record: LocalDeclarationRecord,
+): { readonly anonymousName?: { readonly entityId: string; readonly originalName: string } } =>
+  record.anonymousDefault === true
+    ? { anonymousName: { entityId: `local:${record.symbolId}`, originalName: record.localName } }
+    : {}
 const cutOptionsForRecord = (record: LocalDeclarationRecord) => ({
-  isRoot: true, ...commentField(record.comment), ...prefixField(record.variablePrefix),
+  isRoot: true, localName: record.localName,
+  ...commentField(record.comment), ...prefixField(record.variablePrefix),
+  ...anonymousNameField(record),
 })
 const recordContext = (index: FileIndex, indexData: ExtractionIndex) => ({
   sourceFile: index.sourceFile, identifierTargets: indexData.identifierTargets,
@@ -220,11 +228,21 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
 })
 const assembleFacts = (input: {
   readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
-  readonly entrySourceFile: SourceFile; readonly globalNames: ReadonlyArray<string>
+  readonly globalNames: ReadonlyArray<string>
 }): ExtractionFacts => {
-  const packageDocumentation = packageDocumentationRangeOf(input.entrySourceFile)?.comment
+  const firstEntry = input.loaded.entries[0]
+  const packageDocumentation = firstEntry === undefined
+    ? undefined
+    : packageDocumentationRangeOf(firstEntry.sourceFile)?.comment
   return {
-    packageName: input.request.packageName, entryPoint: input.request.entryPoint,
+    packageName: input.request.packageName,
+    entryPoint: input.request.entryPoint ?? firstEntry?.entryPoint ?? '',
+    entries: input.state.indexData.entries.map((entry) => ({
+      exportPath: entry.exportPath,
+      entryPoint: entry.entryPoint,
+      entryExports: entry.entryExports,
+      starExportedExternalModulePaths: entry.starExportedExternalModulePaths,
+    })),
     entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
     starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
     typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
@@ -239,16 +257,21 @@ const factsFromIndexes = (input: {
 }): Effect.Effect<ExtractionFacts, CompilerFailure, Compiler> =>
   Effect.gen(function* () {
     const compiler = yield* Compiler
+    const firstEntry = input.loaded.entries[0]
+    const primaryEntryPoint = input.request.entryPoint ?? firstEntry?.label ?? ''
     const indexData = yield* buildExtractionIndex({
-      loaded: input.loaded, indexes: input.indexes, entryPoint: input.request.entryPoint,
+      loaded: input.loaded, indexes: input.indexes, entryPoint: primaryEntryPoint,
     })
     const state = createFactState(input.indexes, indexData)
-    const invalidExport = indexData.entryExports.find((entry) =>
+    const invalidEntry = indexData.entries.find((entry) => entry.entryExports.some((item) =>
+      item.entityId.startsWith('local:') &&
+      !state.localRecordsBySymbol.has(Number(item.entityId.slice('local:'.length)))))
+    const invalidExport = invalidEntry?.entryExports.find((entry) =>
       entry.entityId.startsWith('local:') &&
       !state.localRecordsBySymbol.has(Number(entry.entityId.slice('local:'.length))))
-    if (invalidExport !== undefined) {
+    if (invalidEntry !== undefined && invalidExport !== undefined) {
       return yield* UnwritableDeclaration.make({
-        entryPoint: input.request.entryPoint,
+        entryPoint: invalidEntry.label,
         declaration: invalidExport.exportName,
         reason: 'the export resolves through an alias whose declaration is not a source declaration record',
       })
@@ -256,8 +279,7 @@ const factsFromIndexes = (input: {
     includeEntryExports(state)
     const globalNames = yield* compiler.namesInScope
     return assembleFacts({
-      state, request: input.request, loaded: input.loaded,
-      entrySourceFile: input.loaded.entrySourceFile, globalNames,
+      state, request: input.request, loaded: input.loaded, globalNames,
     })
   })
 const indexSources = (

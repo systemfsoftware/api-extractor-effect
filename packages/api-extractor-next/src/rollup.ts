@@ -12,13 +12,24 @@ export type RollupFormatOptions = {
   readonly omitTrimmingComments?: boolean
 }
 
-type RollupContext = {
+export type RollupContext = {
   readonly names: ReadonlyMap<string, string>
   readonly byId: ReadonlyMap<string, Entity>
   readonly namespaceMemberAliases: NamespaceMemberAliases
   readonly threshold: number
   readonly omitTrimmingComments: boolean
 }
+export const rollupContextOf = (input: {
+  readonly model: ApiModel
+  readonly variant: RollupVariant
+  readonly omitTrimmingComments: boolean
+}): RollupContext => ({
+  names: new Map(input.model.entities.map((entity) => [entity.id, entity.rollupNameForEmit])),
+  byId: new Map(input.model.entities.map((entity) => [entity.id, entity])),
+  namespaceMemberAliases: namespaceMemberAliasesOf(input.model),
+  threshold: THRESHOLD[input.variant],
+  omitTrimmingComments: input.omitTrimmingComments,
+})
 
 const isInlineExport = (entity: Entity): boolean =>
   entity.shouldInlineExport ||
@@ -27,7 +38,11 @@ const isInlineExport = (entity: Entity): boolean =>
     entity.exportNames[0] === entity.rollupNameForEmit &&
     !entity.typeOnlyExportNames.includes(entity.rollupNameForEmit))
 
-const importLineOfRollup = (entity: Entity, info: NonNullable<Entity['importInfo']>): string => {
+export const importLineOfRollup = (input: {
+  readonly entity: Entity
+  readonly info: NonNullable<Entity['importInfo']>
+}): string => {
+  const { entity, info } = input
   const name = entity.rollupNameForEmit
   const typeOnly = info.isTypeOnlyEverywhere
   const namedClause = (imported: string): string => {
@@ -260,16 +275,16 @@ const writeExportClauseLines = (writer: Writer, entity: Entity): boolean => {
   return true
 }
 
-const renderEntity = (
+const renderEntityDeclarations = (
   writer: Writer,
   entity: Entity,
   context: RollupContext,
   keptBelowLevel: boolean,
-): boolean => {
-  const inlineExport = !keptBelowLevel && isInlineExport(entity)
+  inlineExport: boolean,
+): void => {
   if (entity.kind === 'namespace') {
     renderSyntheticNamespace(writer, entity, context, inlineExport)
-    return keptBelowLevel ? false : writeExportClauseLines(writer, entity)
+    return
   }
   entity.declarations.forEach((declaration) => {
     const trimmed =
@@ -285,22 +300,36 @@ const renderEntity = (
     }
     renderDeclaration(writer, declaration, context, inlineExport, !keptBelowLevel, !keptBelowLevel)
   })
+}
+export const renderSharedEntity = (input: {
+  readonly writer: Writer
+  readonly entity: Entity
+  readonly context: RollupContext
+  readonly keptBelowLevel: boolean
+}): void => renderEntityDeclarations(
+  input.writer, input.entity, input.context, input.keptBelowLevel, false,
+)
+const renderEntity = (
+  writer: Writer,
+  entity: Entity,
+  context: RollupContext,
+  keptBelowLevel: boolean,
+): boolean => {
+  const inlineExport = !keptBelowLevel && isInlineExport(entity)
+  renderEntityDeclarations(writer, entity, context, keptBelowLevel, inlineExport)
+  if (entity.kind === 'namespace') {
+    return keptBelowLevel ? false : writeExportClauseLines(writer, entity)
+  }
   return keptBelowLevel || inlineExport ? false : writeExportClauseLines(writer, entity)
 }
 
-export const formatRollup = (options: RollupFormatOptions): string => {
-  const { model } = options
-  const threshold = THRESHOLD[options.variant]
-  const context: RollupContext = {
-    names: new Map(model.entities.map((entity) => [entity.id, entity.rollupNameForEmit])),
-    byId: new Map(model.entities.map((entity) => [entity.id, entity])),
-    namespaceMemberAliases: namespaceMemberAliasesOf(model),
-    threshold,
-    omitTrimmingComments: options.omitTrimmingComments === true,
-  }
-  const reachable = reachableEntitiesOf({ model, byId: context.byId })
-  const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold })
-  const writer = makeWriter()
+export const writeRollupPreamble = (input: {
+  readonly writer: Writer
+  readonly model: ApiModel
+  readonly reachable: ReadonlyArray<Entity>
+  readonly kept: ReadonlySet<string>
+}): void => {
+  const { writer, model, reachable, kept } = input
   writer.setTrimLeadingSpaces(true)
   if (model.packageDocumentation !== undefined) {
     writer.setTrimLeadingSpaces(false)
@@ -318,9 +347,19 @@ export const formatRollup = (options: RollupFormatOptions): string => {
     (entity) => entity.kind === 'import' && entity.importInfo !== undefined && kept.has(entity.id),
   )
   imports.forEach((entity) => {
-    if (entity.importInfo !== undefined) writer.writeLine(importLineOfRollup(entity, entity.importInfo))
+    if (entity.importInfo !== undefined) writer.writeLine(importLineOfRollup({ entity, info: entity.importInfo }))
   })
   if (imports.length > 0) writer.ensureSkippedLine()
+}
+export const formatRollup = (options: RollupFormatOptions): string => {
+  const { model } = options
+  const context = rollupContextOf({
+    model, variant: options.variant, omitTrimmingComments: options.omitTrimmingComments === true,
+  })
+  const reachable = reachableEntitiesOf({ model, byId: context.byId })
+  const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
+  const writer = makeWriter()
+  writeRollupPreamble({ writer, model, reachable, kept })
   let wroteClause = false
   for (const entity of reachable) {
     if (entity.kind === 'import') {
@@ -328,7 +367,7 @@ export const formatRollup = (options: RollupFormatOptions): string => {
       if (writeExportClauseLines(writer, entity)) wroteClause = true
       continue
     }
-    const included = entityLevel(entity) >= threshold
+    const included = entityLevel(entity) >= context.threshold
     if (!kept.has(entity.id)) {
       if (!context.omitTrimmingComments) {
         writer.ensureSkippedLine()

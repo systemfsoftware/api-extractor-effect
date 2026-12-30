@@ -46,7 +46,7 @@ const copyTree = (
     )
   })
 
-const withFixture = <A, E>(name: string, use: (folder: string) => Effect.Effect<A, E>) =>
+const withFixture = <A, E, R>(name: string, use: (folder: string) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path

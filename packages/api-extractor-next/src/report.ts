@@ -3,9 +3,9 @@ import { makeWriter, type Writer } from './indented-writer.js'
 import type { ApiModel, ChildPiece, Declaration, Entity, Piece } from './model.js'
 import { sortKeyOf } from './ordering.js'
 import { entityIdsOfPieces } from './piece-ids.js'
-import { exportLinesOf, importLineOf, synopsisOf } from './report-lines.js'
+import { exportLinesFor, exportLinesOf, importLineOf, synopsisOf } from './report-lines.js'
 
-type ReportContext = {
+export type ReportContext = {
   readonly entityNames: ReadonlyMap<string, string>
   readonly namespaceExportNames: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
 }
@@ -188,25 +188,48 @@ const writeDeclarationEntityDeclaration = (
   renderDeclaration(writer, declaration, context, inlineExport, true)
   writer.ensureNewLine()
 }
-const renderDeclarationEntity = (writer: Writer, entity: Entity, context: ReportContext): void => {
+const renderDeclarationEntity = (
+  writer: Writer, entity: Entity, context: ReportContext, inlineExport: boolean,
+): void => {
   entity.declarations.filter(isIncludedDeclaration).forEach((declaration) =>
-    writeDeclarationEntityDeclaration(writer, declaration, context, entity.shouldInlineExport),
+    writeDeclarationEntityDeclaration(writer, declaration, context, inlineExport),
   )
 }
-const renderEntityBody = (writer: Writer, entity: Entity, context: ReportContext): void => {
+const renderEntityBody = (
+  writer: Writer, entity: Entity, context: ReportContext, inlineExport: boolean,
+): void => {
   const namespaceExports = entity.namespaceExports
   return namespaceExports === undefined
-    ? renderDeclarationEntity(writer, entity, context)
+    ? renderDeclarationEntity(writer, entity, context, inlineExport)
     : renderNamespaceEntity(writer, entity, context, namespaceExports)
 }
-const writeExportLines = (writer: Writer, entity: Entity): void => {
-  exportLinesOf(entity).forEach((line) => writer.writeLine(line))
+export type ReportEntityOptions = {
+  readonly exportNames?: ReadonlyArray<string>
+  readonly typeOnlyNames?: ReadonlyArray<string>
+  readonly inlineExport?: boolean
+  readonly renderBody?: boolean
+}
+export type ReportEntityRender = ReportEntityOptions & {
+  readonly writer: Writer
+  readonly entity: Entity
+  readonly context: ReportContext
+}
+export const renderReportEntity = (input: ReportEntityRender): void => {
+  const { writer, entity, context } = input
+  if (!entity.consumable) return
+  const inlineExport = input.inlineExport ?? entity.shouldInlineExport
+  if (input.renderBody !== false) renderEntityBody(writer, entity, context, inlineExport)
+  const lines = exportLinesFor({
+    entity,
+    exportNames: input.exportNames ?? entity.exportNames,
+    typeOnlyNames: input.typeOnlyNames ?? entity.typeOnlyExportNames,
+    inline: inlineExport,
+  })
+  lines.forEach((line) => writer.writeLine(line))
+  writer.ensureSkippedLine()
 }
 const renderEntity = (writer: Writer, entity: Entity, context: ReportContext): void => {
-  if (!entity.consumable) return
-  renderEntityBody(writer, entity, context)
-  writeExportLines(writer, entity)
-  writer.ensureSkippedLine()
+  renderReportEntity({ writer, entity, context })
 }
 const entityUsedIdsOf = (entity: Entity): ReadonlyArray<string> => {
   const namespaceExports = entity.namespaceExports
@@ -223,7 +246,7 @@ const collectUsedIdsOfConsumableEntity = (entity: Entity, ids: Set<string>): voi
 const collectUsedIdsOfEntity = (entity: Entity, ids: Set<string>): void => {
   if (entity.consumable) collectUsedIdsOfConsumableEntity(entity, ids)
 }
-const usedImportIdsOf = (model: ApiModel): ReadonlySet<string> => {
+export const usedImportIdsOf = (model: ApiModel): ReadonlySet<string> => {
   const ids = new Set<string>()
   model.entities.forEach((entity) => collectUsedIdsOfEntity(entity, ids))
   return ids
@@ -231,10 +254,16 @@ const usedImportIdsOf = (model: ApiModel): ReadonlySet<string> => {
 const writeUsedImportLine = (writer: Writer, entity: Entity, usedImportIds: ReadonlySet<string>, importInfo: NonNullable<Entity['importInfo']>): void => {
   if (usedImportIds.has(entity.id)) writer.writeLine(importLineOf({ info: importInfo, nameForEmit: entity.nameForEmit }))
 }
-const writeImportLine = (writer: Writer, entity: Entity, usedImportIds: ReadonlySet<string>): void => {
+export const writeImportLine = (input: {
+  readonly writer: Writer
+  readonly entity: Entity
+  readonly usedImportIds: ReadonlySet<string>
+}): void => {
+  const { writer, entity, usedImportIds } = input
   if (entity.importInfo !== undefined) writeUsedImportLine(writer, entity, usedImportIds, entity.importInfo)
 }
-const writeDirectiveLines = (writer: Writer, model: ApiModel): void => {
+export const writeDirectiveLines = (input: { readonly writer: Writer; readonly model: ApiModel }): void => {
+  const { writer, model } = input
   model.typeReferenceDirectives.forEach((directive) => writer.writeLine(`/// <reference types="${directive}" />`))
   model.libReferenceDirectives.forEach((directive) => writer.writeLine(`/// <reference lib="${directive}" />`))
 }
@@ -279,16 +308,17 @@ const namespaceExportNamesOfEntity = (entity: Entity): ReadonlyMap<string, Reado
   })
   return names.size === 0 ? undefined : names
 }
+export const reportContextOf = (model: ApiModel): ReportContext => ({
+  entityNames: new Map(model.entities.map((entity) => [entity.id, entity.nameForEmit])),
+  namespaceExportNames: new Map(
+    model.entities.flatMap((entity) => {
+      const names = namespaceExportNamesOfEntity(entity)
+      return names === undefined ? [] : [[entity.id, names] as const]
+    }),
+  ),
+})
 export const formatApiReport = (model: ApiModel): string => {
-  const context: ReportContext = {
-    entityNames: new Map(model.entities.map((entity) => [entity.id, entity.nameForEmit])),
-    namespaceExportNames: new Map(
-      model.entities.flatMap((entity) => {
-        const names = namespaceExportNamesOfEntity(entity)
-        return names === undefined ? [] : [[entity.id, names] as const]
-      }),
-    ),
-  }
+  const context = reportContextOf(model)
   const writer = makeWriter()
   writer.setTrimLeadingSpaces(true)
   writer.writeLine([
@@ -296,10 +326,10 @@ export const formatApiReport = (model: ApiModel): string => {
     '> Do not edit this file. It is a report generated by [API Extractor](https://api-extractor.com/).', '',
   ].join('\n'))
   writer.writeLine('```ts\n')
-  writeDirectiveLines(writer, model)
+  writeDirectiveLines({ writer, model })
   writer.ensureSkippedLine()
   const usedImportIds = usedImportIdsOf(model)
-  model.entities.forEach((entity) => writeImportLine(writer, entity, usedImportIds))
+  model.entities.forEach((entity) => writeImportLine({ writer, entity, usedImportIds }))
   writer.ensureSkippedLine()
   writeEntities(writer, model, context)
   writeStarExports(writer, model)

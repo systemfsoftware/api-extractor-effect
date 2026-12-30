@@ -17,6 +17,7 @@ import { comparisonMismatchesOf, nextComparisonMismatchesOf } from './__fixtures
 import type { PublishedPackagesError } from './__fixtures__/published-packages-error.schema.js'
 import {
   MISSING_EXPORT_PACKAGES,
+  MULTI_ENTRY_PACKAGES,
   NEW_EXTRACTOR_ONLY_PACKAGES,
   PUBLISHED_PACKAGES,
   type MissingExportExpectation,
@@ -187,8 +188,10 @@ for (const { name } of PUBLISHED_PACKAGES) {
     for (const output of ROLLUP_OUTPUTS) compareNextMissingRollup(name, output)
     compareNextMissingRollupTypecheck(name)
   } else {
-    compareNextReport(name, 'The next API report')
-    for (const output of ROLLUP_OUTPUTS) compareNextRollup(name, output)
+    if (!MULTI_ENTRY_PACKAGES.has(name)) {
+      compareNextReport(name, 'The next API report')
+      for (const output of ROLLUP_OUTPUTS) compareNextRollup(name, output)
+    }
     compareNextRollupTypecheck(name)
   }
   if (NEW_EXTRACTOR_ONLY_PACKAGES.has(name)) continue

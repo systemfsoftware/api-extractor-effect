@@ -17,8 +17,17 @@ export type CutContext = {
   readonly importTypeTargets: ReadonlyMap<Node, { readonly targetId: string; readonly nestedQualifier: string }>
   readonly shadowedNames: ReadonlyMap<Node, ReadonlyArray<string>>
   readonly bindingRenames: ReadonlyMap<Node, string>
+  readonly anonymousRoot?: Node
+  readonly anonymousName?: { readonly entityId: string; readonly originalName: string }
 }
-type CutOptions = { readonly isRoot: boolean; readonly comment?: string; readonly variablePrefix?: string; readonly mode?: CutMode }
+type CutOptions = {
+  readonly isRoot: boolean
+  readonly comment?: string
+  readonly variablePrefix?: string
+  readonly localName?: string
+  readonly mode?: CutMode
+  readonly anonymousName?: { readonly entityId: string; readonly originalName: string }
+}
 type FlatResult = { readonly pieces: ReadonlyArray<RawPiece>; readonly skipGapAfter: boolean }
 type FlattenState = { readonly pieces: Array<RawPiece>; cursor: number; omitNextGap: boolean }
 type SpecialResult = { readonly result: FlatResult } | undefined
@@ -92,10 +101,23 @@ const processChild = (
   }
   processNonJSDocChild(child, state, parent, context, mode, sortChildren)
 }
+const isAnonymousNameKeyword = (node: Node): boolean =>
+  node.kind === SyntaxKind.ClassKeyword || node.kind === SyntaxKind.FunctionKeyword
+const appendAnonymousName = (state: FlattenState, context: CutContext): void => {
+  const name = context.anonymousName
+  if (name === undefined) return
+  state.pieces.push(
+    { kind: 'text', text: ' ' },
+    { kind: 'ref', entityId: name.entityId, originalName: name.originalName },
+  )
+}
 const flattenChildren = (node: Node, context: CutContext, mode: CutMode, sortChildren: boolean): FlatResult => {
   const { sourceFile } = context
   const state: FlattenState = { pieces: [], cursor: node.getStart(sourceFile), omitNextGap: false }
-  node.getChildren(sourceFile).forEach((child) => processChild(child, state, node, context, mode, sortChildren))
+  node.getChildren(sourceFile).forEach((child) => {
+    processChild(child, state, node, context, mode, sortChildren)
+    if (context.anonymousRoot === node && isAnonymousNameKeyword(child)) appendAnonymousName(state, context)
+  })
   return finishChildren(state, node.getEnd(), sourceFile.text)
 }
 const flattenDeclarationChild = (child: Node, context: CutContext, mode: CutMode, sortChildren: boolean): FlatResult => {
@@ -210,7 +232,15 @@ const namespaceExportFor = (node: ExportSpecifierNode, context: CutContext): Fla
 }
 const namespaceExportResult = (node: Node, context: CutContext, mode: CutMode): FlatResult | undefined =>
   isNamespaceExportSpecifier(node, mode) ? namespaceExportFor(node, context) : undefined
+const isAccessDotNode = (node: Node): boolean => {
+  if (node.kind !== SyntaxKind.DotToken) return false
+  const parentKind = node.parent.kind
+  return parentKind === SyntaxKind.QualifiedName || parentKind === SyntaxKind.PropertyAccessExpression
+}
 const textOrBraceLeaf = (node: Node, context: CutContext): FlatResult => {
+  if (isAccessDotNode(node)) {
+    return { pieces: [{ kind: 'text', text: '.', accessDot: true }], skipGapAfter: false }
+  }
   const text = textOf(node, context.sourceFile)
   return isIdentifier(node) ? identifierLeaf(node, text, context) : textLeaf(text)
 }
@@ -312,11 +342,20 @@ const cutDeclaration = (node: Node, context: CutContext, options: CutOptions): R
   const start = node.getStart(sourceFile)
   const comment = commentForCut(node, options, sourceFile)
   return {
-    id: `${sourceFile.fileName}:${start}`, kind: kindOrDefault(node), localName: localNameOf({ node, sourceFile }),
+    id: `${sourceFile.fileName}:${start}`, kind: kindOrDefault(node),
+    localName: options.localName ?? localNameOf({ node, sourceFile }),
     private: isPrivateDeclaration(node), ...isConstField(isConstVariable(node)),
     ...(comment === undefined ? {} : { comment }),
     content: cutContent(node, contextForNode(node, context), options),
   }
 }
-export const cutDeclarationAt = (input: { readonly node: Node; readonly context: CutContext; readonly options: CutOptions }): RawDeclaration =>
-  cutDeclaration(input.node, input.context, input.options)
+export const cutDeclarationAt = (input: { readonly node: Node; readonly context: CutContext; readonly options: CutOptions }): RawDeclaration => {
+  const context = input.options.anonymousName === undefined
+    ? input.context
+    : {
+      ...input.context,
+      anonymousRoot: input.node,
+      anonymousName: input.options.anonymousName,
+    }
+  return cutDeclaration(input.node, context, input.options)
+}

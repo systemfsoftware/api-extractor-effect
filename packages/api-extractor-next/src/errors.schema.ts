@@ -24,6 +24,24 @@ export class EntryPointNotFound extends EntryPointNotFoundBase {
   }
 }
 
+const PackageExportsMismatchBase: Schema.Class<
+  PackageExportsMismatch,
+  Schema.TaggedStruct<
+    'PackageExportsMismatch',
+    { readonly detail: Schema.String; readonly change: Schema.String }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<PackageExportsMismatch>()('PackageExportsMismatch', {
+  detail: Schema.String,
+  change: Schema.String,
+})
+
+export class PackageExportsMismatch extends PackageExportsMismatchBase {
+  override get message(): string {
+    return `package.json "exports" does not match the extracted entries: ${this.detail}. ${this.change}`
+  }
+}
+
 const EntryPointNotModuleBase: Schema.Class<
   EntryPointNotModule,
   Schema.TaggedStruct<'EntryPointNotModule', { readonly entryPoint: Schema.String }>,
@@ -121,6 +139,7 @@ export class UnwritableDeclaration extends UnwritableDeclarationBase {
 export type CompilerFailure =
   | ExtractFailure
   | EntryPointNotFound
+  | PackageExportsMismatch
   | EntryPointNotModule
   | UnresolvedExport
   | MissingExport

@@ -104,6 +104,7 @@ export type StarExportPath = { readonly path: string; readonly typeOnly: boolean
 export type ApiModel = {
   readonly packageName: string
   readonly entryPoint: string
+  readonly entries: ReadonlyArray<EntryPointFacts>
   readonly entities: ReadonlyArray<Entity>
   readonly starExportedExternalModulePaths: ReadonlyArray<StarExportPath>
   readonly typeReferenceDirectives: ReadonlyArray<string>
@@ -112,7 +113,7 @@ export type ApiModel = {
   readonly packageDocumentation?: string
 }
 
-export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
+export type RawTextPiece = { readonly kind: 'text'; readonly text: string; readonly accessDot?: true }
 export type RawRefPiece = {
   readonly kind: 'ref'
   readonly entityId: string
@@ -189,10 +190,17 @@ export type BuiltLocalEntityDeclarationsAreNonEmpty = AssertTrue<
 >
 
 export type EntryExportFact = { readonly exportName: string; readonly entityId: string; readonly typeOnly?: true }
+export type EntryPointFacts = {
+  readonly exportPath: string
+  readonly entryPoint: string
+  readonly entryExports: ReadonlyArray<EntryExportFact>
+  readonly starExportedExternalModulePaths: ReadonlyArray<StarExportPath>
+}
 
 export type ExtractionFacts = {
   readonly packageName: string
   readonly entryPoint: string
+  readonly entries?: ReadonlyArray<EntryPointFacts>
   readonly entities: ReadonlyArray<RawEntityFact>
   readonly entryExports: ReadonlyArray<EntryExportFact>
   readonly starExportedExternalModulePaths: ReadonlyArray<StarExportPath>
