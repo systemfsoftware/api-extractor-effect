@@ -1,0 +1,80 @@
+---
+title: Declaration augmentations belong to the reachable declaration graph, not the top-level statement list
+date: 2026-12-30
+category: logic-errors
+module: "@systemfsoftware/api-extractor-next"
+problem_type: logic_error
+component: augmentations
+symptoms:
+  - "A rollup compiles while a package's declare global or declare module block is absent"
+  - "The report never lists an ambient module or global augmentation the entry reaches through an import or reference"
+  - "A block's reference to a renamed declaration keeps the old name or breaks the consumer"
+  - "A declare module './local.js' block is emitted pointing at a file that does not ship"
+  - "A release-tagged member inside an augmentation survives the public rollup"
+root_cause: logic_error
+resolution_type: code_fix
+severity: high
+tags: [augmentations, declare-global, declare-module, reachability, rollup, report]
+---
+
+# Declaration augmentations belong to the reachable declaration graph, not the top-level statement list
+
+## The wrong assumption
+
+A package's public declarations are the top-level declaration statements of its entry and the
+modules that entry imports or re-exports. An augmentation is a `ModuleDeclaration`, not a named
+declaration statement, and it can live in a script file reachable only through a side-effect
+import or a triple-slash reference. Treating the declaration statement list as the whole input
+model drops augmentation blocks before any writer runs, so the report and rollup compile and
+silently omit behaviour the source promised.
+
+## How to spot it
+
+- A package augments a module it does not own, or a global interface, and the generated rollup
+  lacks the block while extraction reports success.
+- A file that only runs for its side effects holds the block, or the entry reaches it through a
+  `/// <reference>` directive.
+- A block names a declaration that the rollup renamed; the block still says the source name or
+  the consumer fails to resolve it.
+- A block augments a relative module file inside the package; writing the block as-is produces a
+  specifier no consumer can resolve because that file does not ship.
+- A member inside the block carries a release tag and appears in the public rollup.
+
+## Architectural invariants
+
+- **File reachability is an edge walk, not an export list.** Starting from every entry source,
+  follow import/re-export specifiers, side-effect imports, `import =` references, triple-slash
+  path and type references, and resolved module references. A file belongs to an entry when that
+  walk reaches it; its augmentation blocks inherit every owner entry.
+- **One model node per augmentation block.** Store its kind, module name when present, owner
+  entries, stable sort key, and declaration with resolved references. Report and rollup writers
+  render from this model only; they never inspect the syntax tree.
+- **References inside a block resolve like any other piece.** Cut the block with exports
+  preserved and identifier targets intact so a reference to a renamed declaration gets the
+  rollup name, while a name declared inside the block stays local text and is never confused
+  with a same-named declaration outside it.
+- **A relative module augmentation is refused before writing.** Resolve a relative module
+  specifier against the package's declaration files; when it targets a local file, fail with a
+  typed `LocalModuleAugmentation` naming the file, the block text and the direct declaration
+  change, rather than emitting an unresolvable module path.
+- **Missing-export judgment includes block references.** A reference from a block to a type no
+  entry exports is a missing export; a member the block itself declares is not. Judge against
+  the union of all typed entries' exports.
+- **Trimming and ordering are model properties.** Block order comes from a stable key, not the
+  file system order, and block members pass through the same release-tag trimming as ordinary
+  declarations while the block's references count as kept mentions.
+
+## What would have caught it
+
+- Cases where the entry reaches a block through a side-effect import, a referenced declaration
+  file, and several entries; expected output asserts the block appears in both report and
+  rollup once.
+- A two-entry case with a renamed shared declaration, checked by a strict consumer that reads
+  the augmented member through the renamed type.
+- A case whose block names an unexported type, asserting `MissingExport` against the block.
+- A local `declare module './local.js'` case, asserting the typed `LocalModuleAugmentation`
+  refusal and its exact message.
+- A block with an `@internal` member, asserting the public rollup keeps the block and drops
+  only that member.
+- A consumer compile with `strict` and `skipLibCheck: false` as the final proof: text equality
+  alone cannot prove the emitted block still type-checks in consumer code.
