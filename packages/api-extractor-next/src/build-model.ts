@@ -4,6 +4,7 @@ import type {
   ApiModel, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
   RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
 } from './model.js'
+import { inlineUnexportedModuleMembers } from './module-member-output.js'
 import { assignNames } from './naming.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import { sortKeyOf } from './ordering.js'
@@ -294,7 +295,8 @@ const rankEntryAt = (facts: ExtractionFacts, rankOfId: Map<string, number>, enti
 const sortKeyAt = (sortKeys: ReadonlyArray<string>, index: number): string => sortKeys[index] ?? ''
 const compareSortKeys = (sortKeys: ReadonlyArray<string>) =>
   (left: number, right: number): number => Order.String(sortKeyAt(sortKeys, left), sortKeyAt(sortKeys, right))
-export const buildModel = (facts: ExtractionFacts): ApiModel => {
+export const buildModel = (inputFacts: ExtractionFacts): ApiModel => {
+  const facts = inlineUnexportedModuleMembers(inputFacts)
   const reachableIds = reachableIdsOf(facts)
   const reachableSet = new Set(reachableIds)
   const visibleIds = visibleEntityIdsOf(facts.entities)

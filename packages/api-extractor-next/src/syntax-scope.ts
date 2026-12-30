@@ -53,7 +53,12 @@ const inferNameOf = (node: Node, sourceFile: SourceFile): string | undefined => 
 const inferNamesOf = (root: Node, sourceFile: SourceFile): ReadonlyArray<string> => {
   const names: Array<string> = []
   const visit = (node: Node): void => {
-    if (isConditionalTypeNode(node)) return
+    if (isConditionalTypeNode(node)) {
+      visit(node.checkType)
+      visit(node.trueType)
+      visit(node.falseType)
+      return
+    }
     const inferred = inferNameOf(node, sourceFile)
     if (inferred !== undefined) {
       names.push(inferred)
