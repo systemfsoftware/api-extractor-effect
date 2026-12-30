@@ -1,3 +1,6 @@
+/*! License */
+/// <reference lib="es2022" />
+//#region
 /**
  * The package.
  * @packageDocumentation

@@ -498,8 +498,15 @@ const exportsOf = (text: string): ReadonlyMap<string, RollupExport> => {
 const sideTextOf = (value: RollupExport | undefined): string =>
   value === undefined ? '<missing>' : `${value.flavor} ${value.texts.join('\n')}`
 
-const packageDocumentationTextOf = (text: string): string =>
-  /^\s*(\/\*\*[\s\S]*?\*\/)/.exec(text)?.[1] ?? '<missing>'
+const packageDocumentationTextOf = (text: string): string => {
+  for (const range of ts.getLeadingCommentRanges(text, 0) ?? []) {
+    if (range.kind !== ts.SyntaxKind.MultiLineCommentTrivia) continue
+    const comment = text.slice(range.pos, range.end)
+    if (!/^\s*\/\*\*/.test(comment)) continue
+    return /@packageDocumentation/i.test(comment) ? comment : '<missing>'
+  }
+  return '<missing>'
+}
 
 export const rollupDifferencePartsOf = (texts: {
   readonly ours: string
