@@ -1,8 +1,8 @@
 import { Match, Order, pipe } from 'effect'
 import { effectiveDoc, parseDoc, publicCommentOf } from './doc.js'
 import type {
-  ApiModel, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
-  RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
+  ApiModel, Augmentation, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
+  RawAugmentation, RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
 } from './model.js'
 import { inlineUnexportedModuleMembers } from './module-member-output.js'
 import { assignNames } from './naming.js'
@@ -32,6 +32,11 @@ const buildDeclaration = (raw: RawDeclaration, parentTag: ReleaseTag | undefined
     warnings: [], content: raw.content.map((piece) => buildPiece(piece, doc.effectiveReleaseTag, packageName)),
   }
 }
+const buildAugmentation = (raw: RawAugmentation, packageName: string): Augmentation => ({
+  id: raw.id, kind: raw.kind, ...(raw.moduleName === undefined ? {} : { moduleName: raw.moduleName }),
+  owners: raw.owners, sortKey: raw.sortKey,
+  declaration: buildDeclaration(raw.declaration, undefined, packageName),
+})
 const buildChildPiece = (raw: RawChildPiece, parentTag: ReleaseTag, packageName: string): Piece => ({
   kind: 'child', declaration: buildDeclaration(raw.declaration, parentTag, packageName),
   separator: raw.separator, sortable: raw.sortable, synopsis: raw.synopsis,
@@ -272,7 +277,9 @@ const reachableIdsOf = (facts: ExtractionFacts): ReadonlyArray<string> => {
 
 const isIncludedDeclaration = (declaration: { readonly private: boolean }): boolean => !declaration.private
 const isConsumable = (entity: RawEntityFact): boolean => entity.exportNames.length > 0 || entity.consumed === true
-const visibleEntityIdsOf = (entities: ReadonlyArray<RawEntityFact>): ReadonlySet<string> => {
+const visibleEntityIdsOf = (
+  entities: ReadonlyArray<RawEntityFact>, extraDeclarations: ReadonlyArray<RawDeclaration>,
+): ReadonlySet<string> => {
   const ids = new Set<string>()
   for (const entity of entities) {
     if (!isConsumable(entity)) continue
@@ -282,6 +289,8 @@ const visibleEntityIdsOf = (entities: ReadonlyArray<RawEntityFact>): ReadonlySet
     entityIdsOfPieces(isIncludedDeclaration)(declarations.flatMap((declaration) => declaration.content))
       .forEach((id) => ids.add(id))
   }
+  extraDeclarations.forEach((declaration) =>
+    entityIdsOfPieces(isIncludedDeclaration)(declaration.content).forEach((id) => ids.add(id)))
   return ids
 }
 const rankOfEntity = (rankOfId: ReadonlyMap<string, number>, id: string): ReadonlyArray<number> => {
@@ -297,12 +306,14 @@ const compareSortKeys = (sortKeys: ReadonlyArray<string>) =>
   (left: number, right: number): number => Order.String(sortKeyAt(sortKeys, left), sortKeyAt(sortKeys, right))
 export const buildModel = (inputFacts: ExtractionFacts): ApiModel => {
   const facts = inlineUnexportedModuleMembers(inputFacts)
+  const rawAugmentations = facts.augmentations ?? []
+  const augmentationDeclarations = rawAugmentations.map((item) => item.declaration)
   const reachableIds = reachableIdsOf(facts)
   const reachableSet = new Set(reachableIds)
-  const visibleIds = visibleEntityIdsOf(facts.entities)
+  const visibleIds = visibleEntityIdsOf(facts.entities, augmentationDeclarations)
   const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id) || reachableSet.has(entity.id))
   const namedIds = new Set(namedEntities.map((entity) => entity.id))
-  const shadowedNames = shadowedNamesByEntity(facts.entities)
+  const shadowedNames = shadowedNamesByEntity({ entities: facts.entities, extraDeclarations: augmentationDeclarations })
   const forbiddenOf = (entity: RawEntityFact): ReadonlyArray<string> => [...(shadowedNames.get(entity.id) ?? [])]
   const entries = namedEntities.map((entity) => ({
     idealName: idealNameOf(entity),
@@ -345,6 +356,9 @@ export const buildModel = (inputFacts: ExtractionFacts): ApiModel => {
     entryExports: facts.entryExports,
     starExportedExternalModulePaths: facts.starExportedExternalModulePaths,
   }]
+  const augmentations = rawAugmentations
+    .map((item) => buildAugmentation(item, facts.packageName))
+    .sort((left, right) => Order.String(left.sortKey, right.sortKey))
   return {
     packageName: facts.packageName, entryPoint: facts.entryPoint,
     entries: entryFacts.map((entry) => ({
@@ -352,6 +366,7 @@ export const buildModel = (inputFacts: ExtractionFacts): ApiModel => {
       starExportedExternalModulePaths: starPathsOf(entry.starExportedExternalModulePaths),
     })),
     entities,
+    augmentations,
     starExportedExternalModulePaths: starPathsOf(facts.starExportedExternalModulePaths),
     typeReferenceDirectives: sortedUnique(facts.typeReferenceDirectives),
     libReferenceDirectives: sortedUnique(facts.libReferenceDirectives),
