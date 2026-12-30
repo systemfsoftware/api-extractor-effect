@@ -1,8 +1,6 @@
 # What holds for release-level trimming: reachable_indices (the mention-edge closure from seeds) and
 # trimmed_indices (nodes at or above the release-level threshold, closed under effective mentions).
-# Gemini Auto drafts 20261230T120336Z-4c074fad (all laws) and 20261230T124511Z-a7d18a7d (guarded
-# replacement for trim_out_of_bounds_mentions_empty after the first draft omitted its out-of-bounds
-# precondition), frozen with syntax-only normalization: a guard written as the Bend-legal guarded
+# Syntax-only normalization: a guard written as the Bend-legal guarded
 # implication `{guard : Bool} -> {equality : T}` and Bool constructor spelling True{}/False{}.
 
 import Base
