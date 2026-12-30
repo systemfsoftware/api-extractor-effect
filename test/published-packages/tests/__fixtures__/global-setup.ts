@@ -695,9 +695,13 @@ const runNext = (
       }
       const relativeFiles = [
         `${NEXT_DIRECTORY}/${variant}/${files.shared.fileName}`,
+        ...files.extra.map((extra) => `${NEXT_DIRECTORY}/${variant}/${extra.fileName}`),
         ...files.entries.map((entry) => `${NEXT_DIRECTORY}/${variant}/${entry.fileName}`),
       ]
       yield* writeNextFile(pkg, `${variant}/${files.shared.fileName}`, files.shared.text)
+      for (const extra of files.extra) {
+        yield* writeNextFile(pkg, `${variant}/${extra.fileName}`, extra.text)
+      }
       for (const entry of files.entries) {
         yield* writeNextFile(pkg, `${variant}/${entry.fileName}`, entry.text)
       }

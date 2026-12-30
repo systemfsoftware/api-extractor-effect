@@ -1,0 +1,1 @@
+The public API reaches type "Opt" through declaration "Array.zz" in entry point ".", but the entry point does not export it. Export "Opt" from the entry point.
