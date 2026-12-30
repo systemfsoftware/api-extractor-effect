@@ -1,5 +1,5 @@
 import { describe } from '@systemfsoftware/vitest'
-import { Schema } from 'effect'
+import { Arbitrary, Schema } from 'effect'
 import { buildModel } from '../build-model.js'
 import type { ExtractionFacts, RawDeclaration, RawEntityFact } from '../model.js'
 import { formatApiReport } from '../report.js'
@@ -68,8 +68,6 @@ const factsFor = (spec: NamespaceSpec): ExtractionFacts => {
     globalNames: [],
   }
 }
-const reportFor = (spec: NamespaceSpec): string => formatApiReport(buildModel(factsFor(spec)))
-
 describe('namespace member printing laws', (it) => {
   const MemberNameSchema = Schema.Literals(['M0', 'M1', 'M2', 'M3', 'M4', 'M5'])
   const NamespaceSpecSchema = Schema.Struct({
@@ -79,10 +77,14 @@ describe('namespace member printing laws', (it) => {
   }) satisfies Schema.Schema<NamespaceSpec>
   it.prop(
     '∀c_NamespaceSpec_≡EveryMemberPrintedOnce',
-    { of: { spec: NamespaceSpecSchema }, subject: reportFor },
-    (render, { spec }: { readonly spec: NamespaceSpec }): boolean => {
-      const report = render(spec)
-      return memberNamesOf(spec).every((name) => report.split(`interface ${name} {`).length - 1 === 1)
+    {
+      of: { facts: Arbitrary.map(Arbitrary.schema(NamespaceSpecSchema), factsFor) },
+      subject: buildModel,
+    },
+    (subject, { facts }: { readonly facts: ExtractionFacts }): boolean => {
+      const report = formatApiReport(subject(facts))
+      const members = facts.entities.filter((entity) => entity.kind === 'local').map((entity) => entity.localName)
+      return members.every((name) => report.split(`interface ${name} {`).length - 1 === 1)
     },
   )
 })
