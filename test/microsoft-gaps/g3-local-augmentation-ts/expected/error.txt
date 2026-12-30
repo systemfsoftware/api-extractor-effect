@@ -1,0 +1,5 @@
+The block "declare module './local.ts' {
+    interface Local {
+        extra: string;
+    }
+}" in "index.d.ts" uses a relative module specifier, and no relative module file ships beside the rollup. Write its members directly in "local.ts" on the declaration they augment, and remove the block.

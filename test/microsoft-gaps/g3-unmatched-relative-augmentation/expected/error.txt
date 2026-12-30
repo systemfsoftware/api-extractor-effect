@@ -1,0 +1,5 @@
+The block "declare module './nope.js' {
+    interface Reg {
+        b: number;
+    }
+}" in "index.d.ts" uses a relative module specifier, and no relative module file ships beside the rollup. Rewrite the block to augment an external package module or remove it.

@@ -1,5 +1,5 @@
 import { makeWriter, type Writer } from './indented-writer.js'
-import type { ApiModel, Declaration, DeclarationKind, Entity, Piece } from './model.js'
+import type { ApiModel, Augmentation, Declaration, DeclarationKind, Entity, Piece } from './model.js'
 import type { RollupVariant } from './request.schema.js'
 import { namespaceMemberAliasesOf, type NamespaceMemberAliases } from './rollup-aliases.js'
 import { entityLevel, keptEntityIdsOf, levelIn, reachableEntitiesOf, releaseRank } from './rollup-trimming.js'
@@ -109,7 +109,7 @@ type RenderParent = 'root' | DeclarationKind
 const renderPiecesToString = (pieces: ReadonlyArray<Piece>, context: RollupContext): string => {
   const writer = makeWriter()
   writer.setTrimLeadingSpaces(true)
-  renderPieces(writer, pieces, context, 'root', false)
+  renderPieces(writer, pieces, context, 'root', false, false)
   return writer.toString()
 }
 const isNamespaceEntity = (context: RollupContext, entityId: string): boolean => {
@@ -139,6 +139,7 @@ const renderPiece = (
   parent: RenderParent,
   trimChildren: boolean,
   qualifiedNamespaceId: string | undefined,
+  preserveExports: boolean,
 ): void => {
   if (piece.kind === 'text') {
     writer.write(piece.text)
@@ -166,7 +167,7 @@ const renderPiece = (
     writer.write(namespaceExportText(context, piece))
     return
   }
-  renderChild(writer, piece, context, parent, trimChildren)
+  renderChild(writer, piece, context, parent, trimChildren, preserveExports)
 }
 
 const renderChild = (
@@ -175,6 +176,7 @@ const renderChild = (
   context: RollupContext,
   parent: RenderParent,
   trimChildren: boolean,
+  preserveExports: boolean,
 ): void => {
   const child = piece.declaration
   const trimmed =
@@ -189,8 +191,8 @@ const renderChild = (
     return
   }
   if (child.comment !== undefined) writeComment(writer, child.comment)
-  if (parent === 'namespace') writer.write('export ')
-  renderPieces(writer, child.content, context, child.kind, trimChildren)
+  if (parent === 'namespace' && !preserveExports) writer.write('export ')
+  renderPieces(writer, child.content, context, child.kind, trimChildren, preserveExports)
   writer.write(piece.separator)
 }
 
@@ -200,6 +202,7 @@ const renderPieces = (
   context: RollupContext,
   parent: RenderParent,
   trimChildren: boolean,
+  preserveExports: boolean,
 ): void => {
   const hasNamespaceExports = pieces.some((piece) => piece.kind === 'namespaceExport')
   let wroteNamespaceExport = false
@@ -217,7 +220,7 @@ const renderPieces = (
     }
     if (hasNamespaceExports && piece.kind === 'text' && /^\s*,\s*$/.test(piece.text)) return
     if (piece.kind === 'ref') {
-      renderPiece(writer, piece, context, parent, trimChildren, afterQualifierDot ? namespaceId : undefined)
+      renderPiece(writer, piece, context, parent, trimChildren, afterQualifierDot ? namespaceId : undefined, preserveExports)
       namespaceId = isNamespaceEntity(context, piece.entityId) ? piece.entityId : undefined
       afterQualifierDot = false
       return
@@ -229,7 +232,7 @@ const renderPieces = (
     }
     namespaceId = undefined
     afterQualifierDot = false
-    renderPiece(writer, piece, context, parent, trimChildren, undefined)
+    renderPiece(writer, piece, context, parent, trimChildren, undefined, preserveExports)
   })
 }
 
@@ -240,11 +243,12 @@ const renderDeclaration = (
   inlineExport: boolean,
   includeComment: boolean,
   trimChildren: boolean,
+  preserveExports: boolean,
 ): void => {
   writer.ensureSkippedLine()
   if (includeComment && declaration.comment !== undefined) writeComment(writer, declaration.comment)
   writer.write(inlineExport ? 'export declare ' : 'declare ')
-  renderPieces(writer, declaration.content, context, 'root', trimChildren)
+  renderPieces(writer, declaration.content, context, 'root', trimChildren, preserveExports)
   writer.ensureNewLine()
 }
 
@@ -299,7 +303,7 @@ const renderEntityDeclarations = (
       }
       return
     }
-    renderDeclaration(writer, declaration, context, inlineExport, !keptBelowLevel, !keptBelowLevel)
+    renderDeclaration(writer, declaration, context, inlineExport, !keptBelowLevel, !keptBelowLevel, false)
   })
 }
 export const renderSharedEntity = (input: {
@@ -352,13 +356,19 @@ export const writeRollupPreamble = (input: {
   })
   if (imports.length > 0) writer.ensureSkippedLine()
 }
+export const writeRollupAugmentations = (input: {
+  readonly writer: Writer; readonly augmentations: ReadonlyArray<Augmentation>; readonly context: RollupContext
+}): void => input.augmentations.forEach((augmentation) =>
+  renderDeclaration(input.writer, augmentation.declaration, input.context, false, true, true, true))
 export const formatRollup = (options: RollupFormatOptions): string => {
   const { model } = options
   const context = rollupContextOf({
     model, variant: options.variant, omitTrimmingComments: options.omitTrimmingComments === true,
   })
   const reachable = reachableEntitiesOf({ model, byId: context.byId })
-  const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
+  const kept = keptEntityIdsOf({
+    reachable, byId: context.byId, threshold: context.threshold, augmentations: model.augmentations,
+  })
   const writer = makeWriter()
   writeRollupPreamble({ writer, model, reachable, kept })
   let wroteClause = false
@@ -378,6 +388,7 @@ export const formatRollup = (options: RollupFormatOptions): string => {
     }
     if (renderEntity(writer, entity, context, !included)) wroteClause = true
   }
+  writeRollupAugmentations({ writer, augmentations: model.augmentations, context })
   if (model.starExportedExternalModulePaths.length > 0) {
     writer.ensureSkippedLine()
     model.starExportedExternalModulePaths.forEach((entry) =>
