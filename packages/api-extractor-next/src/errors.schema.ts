@@ -80,6 +80,7 @@ const MissingExportItemSchema = Schema.Struct({
   emittedName: Schema.String,
   localName: Schema.String,
   sourceFile: Schema.String,
+  declarationFile: Schema.String,
   modulePath: Schema.optionalKey(Schema.String),
 })
 export type MissingExportItem = typeof MissingExportItemSchema.Type

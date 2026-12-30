@@ -26,7 +26,7 @@ const missingExportReportOf = (error: MissingExport): string => {
   if (error.missing.length === 0) return error.message
   return error.missing.map((item) => {
     const fix = missingExportFixOf(item)
-    return `Missing export in entry point "${item.entryPoint}": declaration "${item.declaration}" in ${item.sourceFile} mentions "${item.typeName}". ${fix}`
+    return `Missing export in entry point "${item.entryPoint}": declaration "${item.declaration}" in ${item.declarationFile} mentions "${item.typeName}". ${fix}`
   }).join('\n')
 }
 

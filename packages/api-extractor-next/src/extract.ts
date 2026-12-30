@@ -144,13 +144,16 @@ const extractedModelWithEntries = (
         typeName: first.typeName,
         declaration: first.declaration,
         ...(first.modulePath === undefined ? {} : { modulePath: first.modulePath }),
-        missing: findings.map(({ entryPoint, typeName, declaration, emittedName, localName, sourceFile, modulePath }) => ({
+        missing: findings.map(({
+          entryPoint, typeName, declaration, emittedName, localName, sourceFile, declarationFile, modulePath,
+        }) => ({
           entryPoint,
           typeName,
           declaration,
           emittedName,
           localName,
           sourceFile: relativeSourceFile(request.projectFolder, sourceFile),
+          declarationFile: relativeSourceFile(request.projectFolder, declarationFile),
           ...(modulePath === undefined ? {} : { modulePath }),
         })),
       })

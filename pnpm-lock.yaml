@@ -417,7 +417,7 @@ importers:
         version: 2.3.3
       '@systemfsoftware/tsdown-config':
         specifier: 'catalog:'
-        version: 0.2.5(@microsoft/api-extractor@7.60.2(@types/node@26.6.12))(tsdown@0.23.13(typescript@7.1.2))
+        version: 0.2.5(@microsoft/api-extractor@7.61.2(@types/node@26.6.12))(tsdown@0.23.13(typescript@7.1.2))
       '@systemfsoftware/vitest':
         specifier: 'catalog:'
         version: 4.7.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.10.0)))(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))
@@ -636,7 +636,7 @@ importers:
         version: 8.4.8(@systemfsoftware/vitest@4.7.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0(@opentelemetry/api@1.9.1)))(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))))(effect@4.2.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))
       '@systemfsoftware/effect-machine':
         specifier: 1.0.0-beta.1
-        version: 1.0.0-beta.1(effect@4.2.1)(oxc-parser@0.161.0)
+        version: 1.0.0-beta.1(effect@4.2.1)(oxc-parser@0.162.0)
       '@systemfsoftware/effect-sim-kernel':
         specifier: 2.1.7
         version: 2.1.7(effect@4.2.1)
@@ -6855,11 +6855,11 @@ snapshots:
       effect: 4.2.1
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
-  '@systemfsoftware/effect-machine@1.0.0-beta.1(effect@4.2.1)(oxc-parser@0.161.0)':
+  '@systemfsoftware/effect-machine@1.0.0-beta.1(effect@4.2.1)(oxc-parser@0.162.0)':
     dependencies:
       effect: 4.2.1
     optionalDependencies:
-      oxc-parser: 0.161.0
+      oxc-parser: 0.162.0
 
   '@systemfsoftware/effect-machine@1.0.0-beta.3(effect@4.2.1)(oxc-parser@0.150.0)':
     dependencies:
