@@ -18,12 +18,64 @@ type RawExport = {
 type RawEntry = {
   readonly exportPath: string
   readonly entryPoint: string
+  readonly rawEntryPoint?: string
   readonly requestPaths: ReadonlyArray<string>
   readonly wildcard: boolean
 }
 type RawExports = {
   readonly entries: ReadonlyArray<RawExport>
   readonly wildcardIssues: ReadonlyArray<string>
+}
+type StagedMapping = {
+  readonly commonFolder: string
+  readonly declarationsFolder: string
+}
+
+export const commonFolderOf = (paths: ReadonlyArray<string>): string => {
+  const folders = paths.map((path) => path.split('/').slice(0, -1))
+  const first = folders[0]
+  if (first === undefined) return ''
+  const common = [...first]
+  folders.slice(1).forEach((segments) => {
+    let index = 0
+    while (index < common.length && index < segments.length && common[index] === segments[index]) index += 1
+    common.length = index
+  })
+  return common.join('/')
+}
+const folderPathOf = (value: string): string => {
+  const normalized = normalizePath(value).replace(/\/+$/, '')
+  return normalized === '.' ? '' : normalized
+}
+const isInOrSame = (child: string, parent: string): boolean =>
+  parent === '' || child === parent || child.startsWith(`${parent}/`)
+const stagedMappingOf = (input: {
+  readonly entries: ReadonlyArray<RawExport>
+  readonly declarationsFolder: string | undefined
+}): StagedMapping | undefined => {
+  if (input.declarationsFolder === undefined) return undefined
+  const paths = input.entries.filter((entry) => !entry.wildcard)
+    .flatMap((entry) => entry.candidates.map((candidate) => candidate.declarationPath))
+  return { commonFolder: commonFolderOf(paths), declarationsFolder: folderPathOf(input.declarationsFolder) }
+}
+const stagedPathOf = (mapping: StagedMapping, declarationPath: string): string => {
+  const relative = mapping.commonFolder === ''
+    ? declarationPath
+    : declarationPath.slice(mapping.commonFolder.length + 1)
+  return mapping.declarationsFolder === '' ? relative : `${mapping.declarationsFolder}/${relative}`
+}
+const mappedDeclarationPathOf = (mapping: StagedMapping | undefined, declarationPath: string): string =>
+  mapping === undefined ? declarationPath : stagedPathOf(mapping, declarationPath)
+
+export const declarationsFolderConflictOf = (input: {
+  readonly declarationsFolder?: string | undefined
+  readonly entries: ReadonlyArray<{ readonly entryPoint: string }>
+}): { readonly declarationsFolder: string; readonly outputFolder: string } | undefined => {
+  if (input.declarationsFolder === undefined) return undefined
+  const declarations = folderPathOf(input.declarationsFolder)
+  const output = commonFolderOf(input.entries.map((entry) => entry.entryPoint))
+  if (!isInOrSame(declarations, output) && !isInOrSame(output, declarations)) return undefined
+  return { declarationsFolder: input.declarationsFolder, outputFolder: output === '' ? '.' : output }
 }
 
 const isDeclarationPath = (value: string): boolean => /\.d\.[cm]?ts$/.test(value)
@@ -81,13 +133,15 @@ const rawExportsOf = (value: Schema.Json | undefined, exportsPresent: boolean): 
 export const jsDeclarationCandidatesOf = (input: {
   readonly exportsValue: Schema.Json | undefined
   readonly exportsPresent: boolean
+  readonly declarationsFolder?: string | undefined
 }): ReadonlyArray<string> => {
   const raw = rawExportsOf(input.exportsValue, input.exportsPresent)
+  const mapping = stagedMappingOf({ entries: raw.entries, declarationsFolder: input.declarationsFolder })
   const paths = new Set<string>()
   raw.entries.forEach((entry) => {
     if (entry.wildcard) return
     entry.candidates.forEach((candidate) => {
-      if (candidate.js) paths.add(candidate.declarationPath)
+      if (candidate.js) paths.add(mappedDeclarationPathOf(mapping, candidate.declarationPath))
     })
   })
   return [...paths].sort()
@@ -103,9 +157,10 @@ const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
 const rawEntryOf = (
   raw: RawExport,
   existingDeclarations: ReadonlySet<string>,
+  mapping: StagedMapping | undefined,
 ): RawEntry | EntryPointResolution | undefined => {
   const active = raw.candidates.filter((candidate) =>
-    !candidate.js || existingDeclarations.has(candidate.declarationPath))
+    !candidate.js || existingDeclarations.has(mappedDeclarationPathOf(mapping, candidate.declarationPath)))
   const declarations = sortedUnique(active.map((candidate) => candidate.declarationPath))
   const first = declarations[0]
   if (first === undefined) return undefined
@@ -116,9 +171,11 @@ const rawEntryOf = (
       `Make "${raw.exportPath}" name one declaration file under all conditions, or split the declarations into separate export subpaths.`,
     )
   }
+  const rawEntryPoint = mapping === undefined ? undefined : stagedPathOf(mapping, first)
   return {
     exportPath: raw.exportPath,
     entryPoint: first,
+    ...(rawEntryPoint === undefined ? {} : { rawEntryPoint }),
     requestPaths: sortedUnique(active.flatMap((candidate) => [candidate.declarationPath, candidate.sourcePath])),
     wildcard: raw.wildcard,
   }
@@ -132,8 +189,10 @@ export const resolvePackageEntryPoints = (input: {
   readonly exportsPresent: boolean
   readonly entryPoint: string | undefined
   readonly existingDeclarations?: ReadonlySet<string>
+  readonly declarationsFolder?: string | undefined
 }): EntryPointResolution => {
   const rawExports = rawExportsOf(input.exportsValue, input.exportsPresent)
+  const mapping = stagedMappingOf({ entries: rawExports.entries, declarationsFolder: input.declarationsFolder })
   const wildcard = rawExports.wildcardIssues[0]
   if (wildcard !== undefined) {
     return mismatch(
@@ -144,7 +203,7 @@ export const resolvePackageEntryPoints = (input: {
   const existing = input.existingDeclarations ?? new Set<string>()
   const resolved = rawExports.entries
     .filter((entry) => !entry.wildcard)
-    .map((entry) => rawEntryOf(entry, existing))
+    .map((entry) => rawEntryOf(entry, existing, mapping))
     .filter(isDefined)
   const issue = resolved.find(isResolution)
   if (issue !== undefined) return issue
@@ -165,6 +224,7 @@ export const resolvePackageEntryPoints = (input: {
       entries: raw.map((entry) => ({
         exportPath: entry.exportPath,
         entryPoint: entry.entryPoint,
+        ...(entry.rawEntryPoint === undefined ? {} : { rawEntryPoint: entry.rawEntryPoint }),
         label: labelOf(entry),
         declaredInExports: true,
       })),
@@ -183,5 +243,18 @@ export const resolvePackageEntryPoints = (input: {
     )
   }
   const entryPoint = normalizePath(input.entryPoint)
-  return { ok: true, entries: [{ exportPath: '.', entryPoint, label: input.entryPoint, declaredInExports: false }] }
+  const singleMapping = stagedMappingOf({
+    entries: [{ exportPath: '.', candidates: [{ declarationPath: entryPoint, sourcePath: entryPoint, js: false }], wildcard: false }],
+    declarationsFolder: input.declarationsFolder,
+  })
+  return {
+    ok: true,
+    entries: [{
+      exportPath: '.',
+      entryPoint,
+      ...(singleMapping === undefined ? {} : { rawEntryPoint: stagedPathOf(singleMapping, entryPoint) }),
+      label: input.entryPoint,
+      declaredInExports: false,
+    }],
+  }
 }

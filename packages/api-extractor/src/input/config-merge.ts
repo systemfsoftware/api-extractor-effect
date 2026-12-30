@@ -23,6 +23,7 @@ const EXTRACTOR_MESSAGES: JsonObject = {
 export const DEFAULTS: JsonObject = {
   projectFolder: LOOKUP_TOKEN,
   bundledPackages: [],
+  trimUnusedImports: false,
   newlineKind: 'crlf',
   enumMemberOrder: 'by-name',
   compiler: { tsconfigFilePath: `${PROJECT_FOLDER_TOKEN}/tsconfig.json`, skipLibCheck: false },

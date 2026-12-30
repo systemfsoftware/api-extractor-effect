@@ -489,6 +489,11 @@ const mergeChain = (path: Path.Path) => (entries: ReadonlyArray<ChainEntry>): Js
 const decodeConfig = (configFile: string, json: JsonObject): Effect.Effect<ApiExtractorFile, ConfigRejected> =>
   Schema.decodeEffect(ApiExtractorFile, { onExcessProperty: 'error' })(json).pipe(Effect.catchTag('SchemaError', (error) => Effect.fail(rejected(configFile, error.message))))
 
+const validateSupportedSettings = (configFile: string, file: ApiExtractorFile): Effect.Effect<void, ConfigRejected> =>
+  file.trimUnusedImports === true
+    ? Effect.fail(rejected(configFile, 'this version does not support the "trimUnusedImports" setting; remove it or set it to false'))
+    : Effect.void
+
 const messagesOf = (file: ApiExtractorFile): MessageSettings => {
   const section = Option.fromNullishOr(file.messages)
   return {
@@ -618,6 +623,7 @@ const loadOrDefaults = (path: Path.Path) => (configFile: string, configured: boo
 const loadFile = (path: Path.Path) => (json: JsonObject, configFile: string, configFolder: string): Effect.Effect<ExtractionSpec, LoadError, Platform> =>
   Effect.gen(function* () {
     const file = yield* decodeConfig(configFile, json)
+    yield* validateSupportedSettings(configFile, file)
     yield* validateReportTags(configFile, file)
     const projectFolder = yield* projectFolderOf(path)(projectFolderSettingOf(file), configFile, configFolder)
     const packageFolder = yield* packageFolderOf(path)(projectFolder)
