@@ -213,15 +213,24 @@ describe('extractOutputs on import meaning', (it) => {
 
   it('Should_WriteExportedMemberByName_When_ModuleObjectHadCommentBeforeDot', function* ({ expect }) {
     const { report, rollup } = yield* dtsOutputsOf(
-      "import * as lib from './lib.js'\nexport { H } from './lib.js'\nexport type T = lib /* a.b */ . H\n",
+      "import * as lib from './lib.js'\nexport { H } from './lib.js'\nexport type T = lib /* a.b */ . H\nexport type U = lib\n  .H\n",
       [['lib.d.ts', 'export interface H { h: 1 }\n']],
     )
     yield* expect({
       reportType: report.includes('export type T = H'),
+      reportMultiline: report.includes('export type U = H'),
       rollupType: rollup.includes('export declare type T = H'),
+      rollupMultiline: rollup.includes('export declare type U = H'),
       reportNoCommentDot: !report.includes('. H'),
       rollupNoCommentDot: !rollup.includes('. H'),
-    }).toEqual({ reportType: true, rollupType: true, reportNoCommentDot: true, rollupNoCommentDot: true })
+    }).toEqual({
+      reportType: true,
+      reportMultiline: true,
+      rollupType: true,
+      rollupMultiline: true,
+      reportNoCommentDot: true,
+      rollupNoCommentDot: true,
+    })
   })
 
   it('Should_WriteExportedMemberByName_When_NestedImportTypeMemberIsExported', function* ({ expect }) {
