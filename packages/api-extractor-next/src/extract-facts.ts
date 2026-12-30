@@ -1,10 +1,11 @@
 import { Effect, Match, pipe } from 'effect'
 import type { Node, SourceFile } from 'typescript/ast'
+import { extractAugmentations } from './augmentations.js'
 import { Compiler, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
 import { UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
-import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from './model.js'
+import type { ExtractionFacts, ImportInfo, RawAugmentation, RawDeclaration, RawEntityFact } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
@@ -190,6 +191,11 @@ const includeEntryExports = (state: FactState): void => {
   const visited = new Set<string>()
   state.indexData.entryExports.forEach((entry) => visitFact(state, visited, entry.entityId))
 }
+const includeAugmentationFacts = (state: FactState, augmentation: RawAugmentation): void => {
+  const visited = new Set<string>()
+  entityIdsOfPieces(() => true)(augmentation.declaration.content)
+    .forEach((id) => visitFact(state, visited, id))
+}
 const importInfoField = (importInfo: ImportInfo | undefined): { readonly importInfo?: ImportInfo } =>
   importInfo === undefined ? {} : { importInfo }
 const consumedField = (consumed: boolean): { readonly consumed?: true } => (consumed ? { consumed: true } : {})
@@ -230,6 +236,7 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
 const assembleFacts = (input: {
   readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly globalNames: ReadonlyArray<string>
+  readonly augmentations?: ReadonlyArray<import('./model.js').RawAugmentation>
 }): ExtractionFacts => {
   const firstEntry = input.loaded.entries[0]
   const packageDocumentation = firstEntry === undefined
@@ -245,6 +252,7 @@ const assembleFacts = (input: {
       starExportedExternalModulePaths: entry.starExportedExternalModulePaths,
     })),
     entities: input.state.entityOrder.map(rawFactOf), entryExports: input.state.indexData.entryExports,
+    ...(input.augmentations === undefined ? {} : { augmentations: input.augmentations }),
     starExportedExternalModulePaths: input.state.indexData.externalStarPaths,
     typeReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'typeReferenceDirectives' }),
     libReferenceDirectives: directiveTexts({ sources: input.loaded.files, field: 'libReferenceDirectives' }),
@@ -278,9 +286,13 @@ const factsFromIndexes = (input: {
       })
     }
     includeEntryExports(state)
+    const augmentations = yield* extractAugmentations({
+      request: input.request, loaded: input.loaded, indexes: input.indexes, indexData,
+    })
+    augmentations.forEach((augmentation) => includeAugmentationFacts(state, augmentation))
     const globalNames = yield* compiler.namesInScope
     return assembleFacts({
-      state, request: input.request, loaded: input.loaded, globalNames,
+      state, request: input.request, loaded: input.loaded, globalNames, augmentations,
     })
   })
 const indexSources = (

@@ -136,6 +136,29 @@ export class UnwritableDeclaration extends UnwritableDeclarationBase {
   }
 }
 
+const LocalModuleAugmentationBase: Schema.Class<
+  LocalModuleAugmentation,
+  Schema.TaggedStruct<
+    'LocalModuleAugmentation',
+    {
+      readonly file: Schema.String
+      readonly block: Schema.String
+      readonly change: Schema.String
+    }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<LocalModuleAugmentation>()('LocalModuleAugmentation', {
+  file: Schema.String,
+  block: Schema.String,
+  change: Schema.String,
+})
+
+export class LocalModuleAugmentation extends LocalModuleAugmentationBase {
+  override get message(): string {
+    return `The block "${this.block}" in "${this.file}" augments a module inside this package, and that module file does not ship as a module of its own. ${this.change}`
+  }
+}
+
 export type CompilerFailure =
   | ExtractFailure
   | EntryPointNotFound
@@ -144,3 +167,4 @@ export type CompilerFailure =
   | UnresolvedExport
   | MissingExport
   | UnwritableDeclaration
+  | LocalModuleAugmentation

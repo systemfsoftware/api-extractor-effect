@@ -10,7 +10,11 @@ import type { DeclarationKind, RawChildPiece, RawDeclaration, RawPiece } from '.
 import type { IdentifierTarget } from './resolver-types.js'
 import { commentOf } from './syntax.js'
 
-export type CutMode = { readonly insideTypeLiteral: boolean; readonly insideNamespace: boolean }
+export type CutMode = {
+  readonly insideTypeLiteral: boolean
+  readonly insideNamespace: boolean
+  readonly preserveExports: boolean
+}
 export type CutContext = {
   readonly sourceFile: SourceFile
   readonly identifierTargets: ReadonlyMap<Node, IdentifierTarget>
@@ -42,7 +46,7 @@ const DECLARATION_KINDS: Partial<Record<SyntaxKind, DeclarationKind>> = {
 }
 const SUPPORTED_KINDS: ReadonlySet<number> = new Set(Object.keys(DECLARATION_KINDS).map(Number))
 const skipped: FlatResult = { pieces: [], skipGapAfter: true }
-const DEFAULT_MODE: CutMode = { insideTypeLiteral: false, insideNamespace: false }
+const DEFAULT_MODE: CutMode = { insideTypeLiteral: false, insideNamespace: false, preserveExports: false }
 const heritageField = (heritage: boolean): { readonly heritage?: true } =>
   heritage ? { heritage: true } : {}
 const qualifierField = (qualifier: boolean): { readonly qualifier?: true } =>
@@ -129,6 +133,11 @@ const flattenDeclarationChild = (child: Node, context: CutContext, mode: CutMode
 }
 const insideTypeLiteralMode = (mode: CutMode, node: Node): boolean => mode.insideTypeLiteral || isTypeLiteralNode(node)
 const insideNamespaceMode = (mode: CutMode, node: Node): boolean => mode.insideNamespace || isModuleBlock(node)
+const modeForNode = (mode: CutMode, node: Node): CutMode => ({
+  ...mode,
+  insideTypeLiteral: insideTypeLiteralMode(mode, node),
+  insideNamespace: insideNamespaceMode(mode, node),
+})
 type QualifiedNameNode = Node & { readonly left: Node; readonly right: Node }
 const isQualifiedNameNode = (node: Node): node is QualifiedNameNode => node.kind === SyntaxKind.QualifiedName
 type PropertyAccessNode = Node & { readonly expression: Node; readonly name: Node }
@@ -172,11 +181,11 @@ const isClassExtendsReference = (node: Node): boolean => {
 }
 const sortableParent = (parentKind: SyntaxKind | undefined): boolean =>
   isSupportedKind(parentKind) || parentKind === SyntaxKind.ModuleBlock
-const sortChildrenFor = (node: Node, parentKind: SyntaxKind | undefined): boolean => isSyntaxList(node) && sortableParent(parentKind)
+const sortChildrenFor = (
+  node: Node, parentKind: SyntaxKind | undefined, mode: CutMode,
+): boolean => !mode.preserveExports && isSyntaxList(node) && sortableParent(parentKind)
 const flattenChildrenNode = (node: Node, context: CutContext, mode: CutMode, parentKind: SyntaxKind | undefined): FlatResult =>
-  flattenChildren(node, context, {
-    insideTypeLiteral: insideTypeLiteralMode(mode, node), insideNamespace: insideNamespaceMode(mode, node),
-  }, sortChildrenFor(node, parentKind))
+  flattenChildren(node, context, modeForNode(mode, node), sortChildrenFor(node, parentKind, mode))
 
 const closingBrace = (text: string): '}' | undefined => (text === '}' ? '}' : undefined)
 const braceTextIfOpen = (text: string): '{' | '}' | undefined => (text === '{' ? '{' : closingBrace(text))
@@ -273,7 +282,7 @@ const renamedBindingOf = (node: Node, context: CutContext): string | undefined =
   return renamed === undefined ? undefined : bindingNameFor(node, renamed)
 }
 const shouldExportInNamespace = (mode: CutMode, parentKind: SyntaxKind | undefined): boolean =>
-  mode.insideNamespace && parentKind === SyntaxKind.ExportDeclaration
+  mode.preserveExports || (mode.insideNamespace && parentKind === SyntaxKind.ExportDeclaration)
 const exportKeywordResult = (mode: CutMode, parentKind: SyntaxKind | undefined): FlatResult =>
   shouldExportInNamespace(mode, parentKind) ? { pieces: [{ kind: 'text', text: 'export' }], skipGapAfter: false } : skipped
 const removedKeyword = (node: Node): boolean => isDeclareKeyword(node) || isDefaultKeyword(node)

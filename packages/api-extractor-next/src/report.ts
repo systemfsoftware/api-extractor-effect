@@ -1,6 +1,6 @@
 import { Match, Order, pipe } from 'effect'
 import { makeWriter, type Writer } from './indented-writer.js'
-import type { ApiModel, ChildPiece, Declaration, Entity, Piece } from './model.js'
+import type { ApiModel, Augmentation, ChildPiece, Declaration, Entity, Piece } from './model.js'
 import { sortKeyOf } from './ordering.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import { exportLinesFor, exportLinesOf, importLineOf, synopsisOf } from './report-lines.js'
@@ -8,6 +8,7 @@ import { exportLinesFor, exportLinesOf, importLineOf, synopsisOf } from './repor
 export type ReportContext = {
   readonly entityNames: ReadonlyMap<string, string>
   readonly namespaceExportNames: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
+  readonly includeSynopsis?: boolean
 }
 type RenderState = {
   readonly context: ReportContext
@@ -143,7 +144,7 @@ const renderPieces = (writer: Writer, pieces: ReadonlyArray<Piece>, context: Rep
 const renderChild = (
   writer: Writer, piece: ChildPiece, separator: string, context: ReportContext, inlineExport: boolean,
 ): void => {
-  if (piece.synopsis) writer.write(synopsisOf(piece.declaration))
+  if (piece.synopsis && context.includeSynopsis !== false) writer.write(synopsisOf(piece.declaration))
   renderDeclaration(writer, piece.declaration, context, inlineExport, false)
   writer.write(separator)
 }
@@ -249,6 +250,9 @@ const collectUsedIdsOfEntity = (entity: Entity, ids: Set<string>): void => {
 export const usedImportIdsOf = (model: ApiModel): ReadonlySet<string> => {
   const ids = new Set<string>()
   model.entities.forEach((entity) => collectUsedIdsOfEntity(entity, ids))
+  model.augmentations.forEach((augmentation) =>
+    entityIdsOfPieces(isIncludedDeclaration)(augmentation.declaration.content)
+      .forEach((id) => ids.add(id)))
   return ids
 }
 const writeUsedImportLine = (writer: Writer, entity: Entity, usedImportIds: ReadonlySet<string>, importInfo: NonNullable<Entity['importInfo']>): void => {
@@ -317,6 +321,20 @@ export const reportContextOf = (model: ApiModel): ReportContext => ({
     }),
   ),
 })
+const writeAugmentation = (writer: Writer, augmentation: Augmentation, context: ReportContext): void => {
+  writer.ensureSkippedLine()
+  writer.write(synopsisOf(augmentation.declaration))
+  writer.write('declare ')
+  renderPieces(writer, augmentation.declaration.content, { ...context, includeSynopsis: false }, false)
+  writer.ensureNewLine()
+}
+export const writeReportAugmentations = (input: {
+  readonly writer: Writer
+  readonly augmentations: ReadonlyArray<Augmentation>
+  readonly context: ReportContext
+}): void => {
+  input.augmentations.forEach((augmentation) => writeAugmentation(input.writer, augmentation, input.context))
+}
 export const formatApiReport = (model: ApiModel): string => {
   const context = reportContextOf(model)
   const writer = makeWriter()
@@ -332,6 +350,7 @@ export const formatApiReport = (model: ApiModel): string => {
   model.entities.forEach((entity) => writeImportLine({ writer, entity, usedImportIds }))
   writer.ensureSkippedLine()
   writeEntities(writer, model, context)
+  writeReportAugmentations({ writer, augmentations: model.augmentations, context })
   writeStarExports(writer, model)
   writePackageDocumentationNote(writer, model)
   writer.ensureSkippedLine()

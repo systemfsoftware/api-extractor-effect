@@ -2,7 +2,7 @@ import { makeWriter } from './indented-writer.js'
 import type { ApiModel, Entity, EntryPointFacts } from './model.js'
 import type { EntryRollupFile, RollupFile, RollupFiles, RollupVariant } from './request.schema.js'
 import {
-  renderSharedEntity, rollupContextOf, writeRollupPreamble,
+  renderSharedEntity, rollupContextOf, writeRollupAugmentations, writeRollupPreamble,
 } from './rollup.js'
 import { entityLevel, keptEntityIdsOf, reachableEntitiesOf } from './rollup-trimming.js'
 
@@ -102,6 +102,7 @@ const sharedRollupTextOf = (input: {
       wroteClause = true
     }
   }
+  writeRollupAugmentations({ writer, augmentations: model.augmentations, context })
   if (!wroteClause) {
     writer.ensureSkippedLine()
     writer.writeLine('export { }')
@@ -114,6 +115,7 @@ const thinRollupTextOf = (
   sharedFileName: string,
   context: ReturnType<typeof rollupContextOf>,
   sharedExported: ReadonlySet<string>,
+  bringsShared: boolean,
 ): string => {
   const specifier = relativeModuleOf(fileName, sharedFileName)
   const lines: Array<string> = []
@@ -126,9 +128,11 @@ const thinRollupTextOf = (
     const typeOnly = item.typeOnly === true
     lines.push(`${typeOnly ? 'export type' : 'export'} { ${clause} } from '${specifier}';`)
   })
+  const reExportsShared = lines.length > 0
   entry.starExportedExternalModulePaths.forEach((star) => {
     lines.push(`${star.typeOnly ? 'export type' : 'export'} * from "${star.path}";`)
   })
+  if (bringsShared && !reExportsShared) lines.unshift(`import '${specifier}';`)
   if (lines.length === 0) lines.push('export { }')
   return `${lines.join('\n')}\n`
 }
@@ -141,7 +145,11 @@ export const formatRollupFiles = (options: {
     model: options.model, variant: options.variant, omitTrimmingComments: options.omitTrimmingComments === true,
   })
   const reachable = reachableEntitiesOf({ model: options.model, byId: context.byId })
-  const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
+  const kept = keptEntityIdsOf({
+    reachable, byId: context.byId, threshold: context.threshold,
+    augmentations: options.model.augmentations,
+  })
+  const bringsShared = options.model.augmentations.length > 0
   const sharedExported = sharedExportableIdsOf(options.model, context.byId, kept, context.threshold)
   const sharedFileName = sharedFileNameOf(options.model)
   const usedNames = new Set<string>([sharedFileName])
@@ -150,7 +158,7 @@ export const formatRollupFiles = (options: {
     return {
       exportPath: entry.exportPath,
       fileName,
-      text: thinRollupTextOf(entry, fileName, sharedFileName, context, sharedExported),
+      text: thinRollupTextOf(entry, fileName, sharedFileName, context, sharedExported, bringsShared),
     }
   })
   const shared: RollupFile = {

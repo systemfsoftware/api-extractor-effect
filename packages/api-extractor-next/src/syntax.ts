@@ -1,7 +1,8 @@
 import {
-  SyntaxKind, getLeadingCommentRanges, isImportTypeNode, isLiteralTypeNode, isNoSubstitutionTemplateLiteral,
-  isStringLiteral, isStringLiteralLikeNode, isVariableStatement,
-  type CommentRange, type ImportTypeNode, type Node, type SourceFile, type VariableStatement,
+  SyntaxKind, getLeadingCommentRanges, isImportTypeNode, isLiteralTypeNode, isModuleDeclaration,
+  isNoSubstitutionTemplateLiteral, isStringLiteral, isStringLiteralLikeNode, isVariableStatement,
+  type CommentRange, type ImportTypeNode, type ModuleDeclaration, type Node, type SourceFile,
+  type VariableStatement,
 } from 'typescript/ast'
 
 const isObjectValue = (value: unknown): value is object => typeof value === 'object' && value !== null
@@ -90,8 +91,19 @@ const DECLARATION_KINDS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.ClassDeclaration, SyntaxKind.EnumDeclaration, SyntaxKind.FunctionDeclaration,
   SyntaxKind.InterfaceDeclaration, SyntaxKind.ModuleDeclaration, SyntaxKind.TypeAliasDeclaration,
 ])
+const isGlobalDeclaration = (sourceFile: SourceFile, node: ModuleDeclaration): boolean => {
+  if (node.name.kind !== SyntaxKind.Identifier || node.name.getText(sourceFile) !== 'global') return false
+  return !node.getChildren(sourceFile).some((child) =>
+    child.kind === SyntaxKind.NamespaceKeyword || child.kind === SyntaxKind.ModuleKeyword)
+}
+export const isAugmentationModuleDeclaration = (input: {
+  readonly sourceFile: SourceFile; readonly node: ModuleDeclaration
+}): boolean =>
+  isStringLiteral(input.node.name) || isGlobalDeclaration(input.sourceFile, input.node)
 export const declarationStatementsOf = (sourceFile: SourceFile): ReadonlyArray<Node> =>
-  sourceFile.statements.filter((statement) => DECLARATION_KINDS.has(statement.kind))
+  sourceFile.statements.filter((statement) =>
+    DECLARATION_KINDS.has(statement.kind) &&
+    !(isModuleDeclaration(statement) && isAugmentationModuleDeclaration({ sourceFile, node: statement })))
 export const isExported = (node: Node): boolean => hasModifier(node, SyntaxKind.ExportKeyword)
 export const isDefaultExport = (node: Node): boolean => hasModifier(node, SyntaxKind.DefaultKeyword)
 

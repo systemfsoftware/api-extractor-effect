@@ -2,6 +2,7 @@ export {
   EntryPointNotFound,
   EntryPointNotModule,
   ExtractFailure,
+  LocalModuleAugmentation,
   MissingExport,
   PackageExportsMismatch,
   UnresolvedExport,

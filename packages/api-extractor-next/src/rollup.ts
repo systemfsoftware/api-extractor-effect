@@ -1,5 +1,5 @@
 import { makeWriter, type Writer } from './indented-writer.js'
-import type { ApiModel, Declaration, DeclarationKind, Entity, Piece } from './model.js'
+import type { ApiModel, Augmentation, Declaration, DeclarationKind, Entity, Piece } from './model.js'
 import type { RollupVariant } from './request.schema.js'
 import { namespaceMemberAliasesOf, type NamespaceMemberAliases } from './rollup-aliases.js'
 import { entityLevel, keptEntityIdsOf, levelIn, reachableEntitiesOf, releaseRank } from './rollup-trimming.js'
@@ -352,13 +352,19 @@ export const writeRollupPreamble = (input: {
   })
   if (imports.length > 0) writer.ensureSkippedLine()
 }
+export const writeRollupAugmentations = (input: {
+  readonly writer: Writer; readonly augmentations: ReadonlyArray<Augmentation>; readonly context: RollupContext
+}): void => input.augmentations.forEach((augmentation) =>
+  renderDeclaration(input.writer, augmentation.declaration, input.context, false, true, true))
 export const formatRollup = (options: RollupFormatOptions): string => {
   const { model } = options
   const context = rollupContextOf({
     model, variant: options.variant, omitTrimmingComments: options.omitTrimmingComments === true,
   })
   const reachable = reachableEntitiesOf({ model, byId: context.byId })
-  const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
+  const kept = keptEntityIdsOf({
+    reachable, byId: context.byId, threshold: context.threshold, augmentations: model.augmentations,
+  })
   const writer = makeWriter()
   writeRollupPreamble({ writer, model, reachable, kept })
   let wroteClause = false
@@ -378,6 +384,7 @@ export const formatRollup = (options: RollupFormatOptions): string => {
     }
     if (renderEntity(writer, entity, context, !included)) wroteClause = true
   }
+  writeRollupAugmentations({ writer, augmentations: model.augmentations, context })
   if (model.starExportedExternalModulePaths.length > 0) {
     writer.ensureSkippedLine()
     model.starExportedExternalModulePaths.forEach((entry) =>
