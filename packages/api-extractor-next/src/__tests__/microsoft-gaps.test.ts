@@ -395,6 +395,62 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     omitTrimmingComments: true,
   },
   {
+    name: 'g3-nested-namespace-exports',
+    packageName: 'nested-namespace',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-default-export',
+    packageName: 'default-export',
+    files: ['index.d.ts'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-script-ambient-module',
+    packageName: 'script-ambient-module',
+    files: ['index.d.ts', 'amb.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-script-bodyless-module',
+    packageName: 'script-bodyless-module',
+    files: ['index.d.ts', 'amb.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-script-global-interface',
+    packageName: 'script-global-interface',
+    files: ['index.d.ts', 'amb.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-unmatched-relative-augmentation',
+    packageName: 'unmatched-relative-augmentation',
+    files: ['index.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
+    name: 'g3-local-augmentation-ts',
+    packageName: 'local-augmentation-ts',
+    files: ['index.d.ts', 'local.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+  },
+  {
     name: 'g8-export-var',
     packageName: 'export-var',
     files: ['index.d.ts'],
@@ -649,7 +705,7 @@ const consumerTsconfig = `{
     "skipLibCheck": false,
     "noEmit": true
   },
-  "include": [${CONSUMER_VARIANTS.map((variant) => `"${variant}/consumer.ts"`).join(', ')}]
+  "include": ["consumer.ts"]
 }
 `
 const consumerSource = `import { Widget } from './a.js'
@@ -692,10 +748,10 @@ const consumerFailuresOf = (
     const path = yield* Path.Path
     const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'microsoft-gap-consumer-' })
     yield* writeProjectFile(fileSystem, path, folder, 'package.json', '{"name":"consumer","type":"module"}\n')
-    yield* writeProjectFile(fileSystem, path, folder, 'tsconfig.json', consumerTsconfig)
     for (const variant of CONSUMER_VARIANTS) {
       const variantFolder = path.join(folder, variant)
       yield* writeProjectFile(fileSystem, path, variantFolder, 'consumer.ts', source)
+      yield* writeProjectFile(fileSystem, path, variantFolder, 'tsconfig.json', consumerTsconfig)
       for (const [name, text] of extraFiles) {
         yield* writeProjectFile(fileSystem, path, variantFolder, name, text)
       }
@@ -709,7 +765,10 @@ const consumerFailuresOf = (
         }
       }
     }
-    return yield* rollupDiagnosticsOf(folder)
+    return yield* Effect.forEach(CONSUMER_VARIANTS, (variant) =>
+      rollupDiagnosticsOf(path.join(folder, variant)).pipe(
+        Effect.map((diagnostics) => diagnostics.map((diagnostic) => `${variant}: ${diagnostic}`)),
+      ), { concurrency: 1 }).pipe(Effect.map((groups) => groups.flat()))
   })
 
 const gapCaseOf = (name: string): Effect.Effect<GapCase> => {
@@ -836,6 +895,18 @@ export { widget }
   },
   {
     name: 'g3-tagged-member',
+    consumer: `import type { Widget } from './index.js'
+export const widget: Widget = { size: 1 }
+`,
+  },
+  {
+    name: 'g3-nested-namespace-exports',
+    consumer: `import './index.js'
+export const q: N.Q = 1
+`,
+  },
+  {
+    name: 'g3-default-export',
     consumer: `import type { Widget } from './index.js'
 export const widget: Widget = { size: 1 }
 `,

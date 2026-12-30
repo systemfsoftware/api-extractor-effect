@@ -162,7 +162,30 @@ const LocalModuleAugmentationBase: Schema.Class<
 
 export class LocalModuleAugmentation extends LocalModuleAugmentationBase {
   override get message(): string {
-    return `The block "${this.block}" in "${this.file}" augments a module inside this package, and that module file does not ship as a module of its own. ${this.change}`
+    return `The block "${this.block}" in "${this.file}" uses a relative module specifier, and no relative module file ships beside the rollup. ${this.change}`
+  }
+}
+
+const ScriptGlobalDeclarationBase: Schema.Class<
+  ScriptGlobalDeclaration,
+  Schema.TaggedStruct<
+    'ScriptGlobalDeclaration',
+    {
+      readonly file: Schema.String
+      readonly block: Schema.String
+      readonly change: Schema.String
+    }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<ScriptGlobalDeclaration>()('ScriptGlobalDeclaration', {
+  file: Schema.String,
+  block: Schema.String,
+  change: Schema.String,
+})
+
+export class ScriptGlobalDeclaration extends ScriptGlobalDeclarationBase {
+  override get message(): string {
+    return `The declaration "${this.block}" in "${this.file}" is a global declaration in a script file, and a declaration rollup is a module where it would not be global. ${this.change}`
   }
 }
 
@@ -205,5 +228,6 @@ export type CompilerFailure =
   | MissingExport
   | UnwritableDeclaration
   | LocalModuleAugmentation
+  | ScriptGlobalDeclaration
   | PackageNameMissing
   | DeclarationsFolderConflict

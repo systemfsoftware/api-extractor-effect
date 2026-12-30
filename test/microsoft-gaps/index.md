@@ -23,6 +23,13 @@ Each case was run with the repository's installed `@microsoft/api-extractor` 7.6
 | [g3-block-missing-export](g3-block-missing-export/case.md) | G3 | 3898 | a type named by a block is missing without a `MissingExport` error |
 | [g3-local-augmentation](g3-local-augmentation/case.md) | G3 | 1709 | a block augmenting a local package file is written as a module that does not ship |
 | [g3-tagged-member](g3-tagged-member/case.md) | G3 | 3898 | a release tag on a member inside a block does not trim it |
+| [g3-nested-namespace-exports](g3-nested-namespace-exports/case.md) | G3 | 3898 | nested namespace members gain an extra `export` or lose their own |
+| [g3-default-export](g3-default-export/case.md) | G3 | 3898 | `export default` inside an augmentation loses `default` |
+| [g3-script-ambient-module](g3-script-ambient-module/case.md) | G3 | 3898 | a script file's ambient module becomes a module augmentation |
+| [g3-script-bodyless-module](g3-script-bodyless-module/case.md) | G3 | 3898 | a bodyless script-file module declaration is emitted in a module rollup |
+| [g3-script-global-interface](g3-script-global-interface/case.md) | G3 | 3898 | a script-file global interface is dropped silently |
+| [g3-unmatched-relative-augmentation](g3-unmatched-relative-augmentation/case.md) | G3 | 1709 | an unresolved relative module augmentation passes through |
+| [g3-local-augmentation-ts](g3-local-augmentation-ts/case.md) | G3 | 1709 | a relative augmentation of a `.ts` file is not resolved |
 | [g4-global-name-suffix](g4-global-name-suffix/case.md) | G4 | 1830 | exported global name gets an unneeded `_2` suffix |
 | [g4-namespace-global-clash](g4-namespace-global-clash/case.md) | G4 | 2737 | namespace member extends itself after its import alias is dropped |
 | [g4-bundled-export-alias](g4-bundled-export-alias/case.md) | G4 | 5920 | bundled re-export loses its public alias |

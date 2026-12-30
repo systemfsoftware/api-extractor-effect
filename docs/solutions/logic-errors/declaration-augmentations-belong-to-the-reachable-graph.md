@@ -11,6 +11,10 @@ symptoms:
   - "A block's reference to a renamed declaration keeps the old name or breaks the consumer"
   - "A declare module './local.js' block is emitted pointing at a file that does not ship"
   - "A release-tagged member inside an augmentation survives the public rollup"
+  - "A nested namespace inside a block gains a second export or exports a member written without one"
+  - "export default inside a block loses default"
+  - "A script file's ambient module or global declaration is moved into a module rollup or dropped silently"
+  - "An unresolved relative module augmentation passes through as written"
 root_cause: logic_error
 resolution_type: code_fix
 severity: high
@@ -38,6 +42,11 @@ silently omit behaviour the source promised.
   the consumer fails to resolve it.
 - A block augments a relative module file inside the package; writing the block as-is produces a
   specifier no consumer can resolve because that file does not ship.
+- A relative module specifier names a `.ts`, `.mts`, `.cts`, `.tsx`, or missing file: manual
+  extension swapping misses it, and the block still cannot ship.
+- A script file (no import or export) declares an ambient module, a bodyless module, or a
+  top-level interface: moving it into a module rollup changes its meaning or drops it.
+- A namespace or `export default` inside a block is rewritten as if it were a top-level entity.
 - A member inside the block carries a release tag and appears in the public rollup.
 
 ## Architectural invariants
@@ -53,10 +62,19 @@ silently omit behaviour the source promised.
   preserved and identifier targets intact so a reference to a renamed declaration gets the
   rollup name, while a name declared inside the block stays local text and is never confused
   with a same-named declaration outside it.
-- **A relative module augmentation is refused before writing.** Resolve a relative module
-  specifier against the package's declaration files; when it targets a local file, fail with a
-  typed `LocalModuleAugmentation` naming the file, the block text and the direct declaration
-  change, rather than emitting an unresolvable module path.
+- **A block keeps its written modifiers.** `export` and `export default` inside a block stay
+  as written. A rollup writer that synthesises `export` for ordinary namespace members must not
+  add it when the declaration was cut with exports preserved; a member written without `export`
+  stays without it.
+- **Script files are declarations, not augmentation sources.** A source file without an import
+  or export declares globals. Moving a quoted ambient module into a module rollup turns it into
+  an augmentation that cannot resolve, and top-level globals stop being global. Refuse the
+  first top-level script declaration with `ScriptGlobalDeclaration`, naming the file, the block
+  and the instruction to ship it as its own declaration file.
+- **A relative module augmentation is refused before writing.** Every relative specifier is
+  refused, resolved or not, because no relative module file ships beside the rollup. Resolve
+  through the compiler so `.ts`, `.mts`, `.cts`, and `.tsx` targets are named; fail with a typed
+  `LocalModuleAugmentation` naming the file, the block text and the direct declaration change.
 - **Missing-export judgment includes block references.** A reference from a block to a type no
   entry exports is a missing export; a member the block itself declares is not. Judge against
   the union of all typed entries' exports.
@@ -72,9 +90,16 @@ silently omit behaviour the source promised.
 - A two-entry case with a renamed shared declaration, checked by a strict consumer that reads
   the augmented member through the renamed type.
 - A case whose block names an unexported type, asserting `MissingExport` against the block.
-- A local `declare module './local.js'` case, asserting the typed `LocalModuleAugmentation`
-  refusal and its exact message.
+- A local `declare module './local.js'` case and a `./local.ts` case, asserting the typed
+  `LocalModuleAugmentation` refusal and its exact target; an unresolved `./nope.js` case asserts
+  the same refusal with a rewrite-or-remove instruction.
+- Script-file ambient module, bodyless module, and global interface cases, each asserting
+  `ScriptGlobalDeclaration` names the file and block.
+- A nested namespace block and a block with default export forms, checked against expected
+  output and a strict consumer.
 - A block with an `@internal` member, asserting the public rollup keeps the block and drops
   only that member.
 - A consumer compile with `strict` and `skipLibCheck: false` as the final proof: text equality
-  alone cannot prove the emitted block still type-checks in consumer code.
+  alone cannot prove the emitted block still type-checks in consumer code. Compile each rollup
+  variant in its own TypeScript program: global augmentations in two variants collide on type
+  aliases and produce duplicate-identifier errors in the harness, not the rollup.

@@ -1,11 +1,12 @@
 import { Effect, Order } from 'effect'
 import {
-  isExportDeclaration, isExternalModuleReference, isImportDeclaration, isImportEqualsDeclaration,
-  isModuleDeclaration, isStringLiteral, type ModuleDeclaration, type Node, type SourceFile,
+  SyntaxKind, isExportDeclaration, isExternalModule, isExternalModuleReference, isImportDeclaration,
+  isImportEqualsDeclaration, isModuleDeclaration, isStringLiteral, isVariableStatement,
+  type ModuleDeclaration, type Node, type SourceFile,
 } from 'typescript/ast'
 import { Compiler, type CompilerMethods, type CompilerSources } from './compiler.service.js'
-import { cutDeclarationAt } from './cut.js'
-import { LocalModuleAugmentation, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
+import { cutDeclarationAt, declarationKindOfNode } from './cut.js'
+import { LocalModuleAugmentation, ScriptGlobalDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
 import type { RawAugmentation } from './model.js'
 import { isRelativeModuleSpecifier } from './module-specifier.js'
@@ -56,14 +57,12 @@ const declarationCandidatesOf = (path: string): ReadonlyArray<string> => {
     extension === 'mjs' ? '.d.mts' : extension === 'cjs' ? '.d.cts' : '.d.ts')
   return [...new Set([path, swapped, `${path}.d.ts`, `${path}/index.d.ts`])]
 }
-const localRelativePathOf = (
-  fromFile: string, specifier: string, localPaths: ReadonlyArray<string>,
-): string | undefined => {
-  if (!isRelativeModuleSpecifier(specifier)) return undefined
-  const dir = fromFile.slice(0, fromFile.lastIndexOf('/'))
-  const base = normalizedPath(`${dir}/${specifier}`.split('/'))
-  return declarationCandidatesOf(base).find((candidate) => localPaths.includes(candidate))
-}
+const scriptGlobalStatementOf = (sourceFile: SourceFile): Node | undefined =>
+  isExternalModule(sourceFile)
+    ? undefined
+    : sourceFile.statements.find((statement) =>
+        statement.kind !== SyntaxKind.EmptyStatement &&
+        (isVariableStatement(statement) || declarationKindOfNode(statement) !== undefined))
 const referencePathOf = (
   sourceFile: SourceFile, specifier: string, localPaths: ReadonlyArray<string>,
 ): string | undefined => {
@@ -184,17 +183,25 @@ export const extractAugmentations = (input: AugmentationInput): Effect.Effect<
       const owners = ownersByFile.get(filePath)
       if (owners === undefined) continue
       const orderedOwners = [...owners].sort((left, right) => Order.String(left, right))
+      const scriptGlobal = scriptGlobalStatementOf(index.sourceFile)
+      if (scriptGlobal !== undefined) {
+        return yield* ScriptGlobalDeclaration.make({
+          file: relativePathOf(input.request.projectFolder, filePath),
+          block: scriptGlobal.getText(index.sourceFile),
+          change: 'Ship it as its own declaration file beside the rollup, or move it into a declaration file that is a module.',
+        })
+      }
       for (const augmentation of augmentationNodesOf(index.sourceFile)) {
-        if (augmentation.moduleName !== undefined) {
-          const target = localRelativePathOf(filePath, augmentation.moduleName, localPaths)
-          if (target !== undefined) {
-            const targetFile = relativePathOf(input.request.projectFolder, target)
-            return yield* LocalModuleAugmentation.make({
-              file: relativePathOf(input.request.projectFolder, filePath),
-              block: augmentation.node.getText(index.sourceFile),
-              change: `Write its members directly in "${targetFile}" on the declaration they augment, and remove the block.`,
-            })
-          }
+        if (augmentation.moduleName !== undefined && isRelativeModuleSpecifier(augmentation.moduleName)) {
+          const resolved = yield* compiler.resolvedModulePath(augmentation.node.name, index.sourceFile)
+          const localTarget = resolved !== undefined && localPaths.includes(resolved) ? resolved : undefined
+          return yield* LocalModuleAugmentation.make({
+            file: relativePathOf(input.request.projectFolder, filePath),
+            block: augmentation.node.getText(index.sourceFile),
+            change: localTarget === undefined
+              ? 'Rewrite the block to augment an external package module or remove it.'
+              : `Write its members directly in "${relativePathOf(input.request.projectFolder, localTarget)}" on the declaration they augment, and remove the block.`,
+          })
         }
         augmentations.push(rawAugmentationOf({
           request: input.request, index, indexData: input.indexData, owners: orderedOwners, ...augmentation,

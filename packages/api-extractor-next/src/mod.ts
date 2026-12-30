@@ -7,6 +7,7 @@ export {
   MissingExport,
   PackageExportsMismatch,
   PackageNameMissing,
+  ScriptGlobalDeclaration,
   UnresolvedExport,
   UnwritableDeclaration,
 } from './errors.schema.js'

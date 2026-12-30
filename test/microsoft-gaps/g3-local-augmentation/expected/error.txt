@@ -2,4 +2,4 @@ The block "declare module './local.js' {
     interface Local {
         extra: string;
     }
-}" in "index.d.ts" augments a module inside this package, and that module file does not ship as a module of its own. Write its members directly in "local.d.ts" on the declaration they augment, and remove the block.
+}" in "index.d.ts" uses a relative module specifier, and no relative module file ships beside the rollup. Write its members directly in "local.d.ts" on the declaration they augment, and remove the block.

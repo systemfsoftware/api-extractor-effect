@@ -285,11 +285,13 @@ const shouldExportInNamespace = (mode: CutMode, parentKind: SyntaxKind | undefin
   mode.preserveExports || (mode.insideNamespace && parentKind === SyntaxKind.ExportDeclaration)
 const exportKeywordResult = (mode: CutMode, parentKind: SyntaxKind | undefined): FlatResult =>
   shouldExportInNamespace(mode, parentKind) ? { pieces: [{ kind: 'text', text: 'export' }], skipGapAfter: false } : skipped
-const removedKeyword = (node: Node): boolean => isDeclareKeyword(node) || isDefaultKeyword(node)
-const removedKeywordFlatten = (node: Node): SpecialResult => (removedKeyword(node) ? { result: skipped } : undefined)
+const removedKeyword = (node: Node, mode: CutMode): boolean =>
+  isDeclareKeyword(node) || (isDefaultKeyword(node) && !mode.preserveExports)
+const removedKeywordFlatten = (node: Node, mode: CutMode): SpecialResult =>
+  removedKeyword(node, mode) ? { result: skipped } : undefined
 const keywordFlattenSpecial = (node: Node, mode: CutMode, parentKind: SyntaxKind | undefined): SpecialResult => {
   if (isExportKeyword(node)) return { result: exportKeywordResult(mode, parentKind) }
-  return removedKeywordFlatten(node)
+  return removedKeywordFlatten(node, mode)
 }
 const importTypeTargetSpecial = (node: ImportTypeNode, context: CutContext, mode: CutMode): SpecialResult => {
   const target = context.importTypeTargets.get(node)
