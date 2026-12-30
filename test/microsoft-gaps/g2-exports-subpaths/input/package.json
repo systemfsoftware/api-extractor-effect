@@ -1,0 +1,15 @@
+{
+  "name": "multi-entry",
+  "version": "1.0.0",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./extra": {
+      "types": "./extra.d.ts",
+      "import": "./extra.js"
+    }
+  }
+}

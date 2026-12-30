@@ -1,0 +1,8 @@
+{
+  "name": "bundled-alias",
+  "version": "1.0.0",
+  "types": "./index.d.ts",
+  "dependencies": {
+    "package-a": "1.0.0"
+  }
+}

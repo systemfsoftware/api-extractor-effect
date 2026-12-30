@@ -1,0 +1,20 @@
+{
+  "mainEntryPointFilePath": "<projectFolder>/index.d.ts",
+  "newlineKind": "lf",
+  "apiReport": {
+    "enabled": true,
+    "reportFileName": "report",
+    "reportFolder": "../microsoft"
+  },
+  "docModel": {
+    "enabled": false
+  },
+  "dtsRollup": {
+    "enabled": true,
+    "untrimmedFilePath": "../microsoft/rollup.d.ts"
+  },
+  "tsdocMetadata": {
+    "enabled": false
+  },
+  "bundledPackages": ["package-a"]
+}
