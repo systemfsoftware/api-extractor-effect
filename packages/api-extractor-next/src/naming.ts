@@ -28,15 +28,25 @@ const freeName = (
 const exportedAndNotGlobal = (entry: NameEntry, ideal: string, globals: ReadonlySet<string>): boolean =>
   entry.exportNames.includes(ideal) && !globals.has(ideal)
 const isFreeIdeal = (
-  entry: NameEntry, ideal: string, globals: ReadonlySet<string>, forbidden: ReadonlySet<string>,
-): boolean => exportedAndNotGlobal(entry, ideal, globals) && ideal !== 'default' && !forbidden.has(ideal)
+  entry: NameEntry, ideal: string, claimed: ReadonlySet<string>, globals: ReadonlySet<string>,
+  forbidden: ReadonlySet<string>,
+): boolean =>
+  exportedAndNotGlobal(entry, ideal, globals) && ideal !== 'default' && !forbidden.has(ideal) &&
+  !claimed.has(ideal)
 const NO_GLOBALS: ReadonlySet<string> = new Set()
 const globalsFor = (entry: NameEntry, globals: ReadonlySet<string>): ReadonlySet<string> =>
   entry.declared === false ? NO_GLOBALS : globals
-const chosenNameOf = (entry: NameEntry, ideal: string, used: ReadonlySet<string>, globals: ReadonlySet<string>): string => {
+const chosenNameOf = (input: {
+  readonly entry: NameEntry
+  readonly ideal: string
+  readonly used: ReadonlySet<string>
+  readonly claimed: ReadonlySet<string>
+  readonly globals: ReadonlySet<string>
+}): string => {
+  const { entry, ideal, used, claimed, globals } = input
   const applicableGlobals = globalsFor(entry, globals)
   const forbidden = new Set(entry.forbidden ?? [])
-  return isFreeIdeal(entry, ideal, applicableGlobals, forbidden)
+  return isFreeIdeal(entry, ideal, claimed, applicableGlobals, forbidden)
     ? ideal
     : freeName(ideal, 1, used, applicableGlobals, forbidden)
 }
@@ -44,9 +54,11 @@ const chosenNameOf = (entry: NameEntry, ideal: string, used: ReadonlySet<string>
 export const assignNames = (request: AssignNamesRequest): ReadonlyArray<string> => {
   const used = new Set(request.entries.flatMap((entry) => [...entry.exportNames]))
   const globals = new Set(request.globalNames)
+  const claimed = new Set<string>()
   return request.entries.reduce<ReadonlyArray<string>>((names, entry) => {
-    const chosen = chosenNameOf(entry, idealOf(entry), used, globals)
+    const chosen = chosenNameOf({ entry, ideal: idealOf(entry), used, claimed, globals })
     used.add(chosen)
+    claimed.add(chosen)
     return [...names, chosen]
   }, [])
 }

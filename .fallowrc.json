@@ -23,7 +23,9 @@
     "test/microsoft-gaps/g11-import-type-loses-member/microsoft/**",
     "test/microsoft-gaps/g11-typeof-import/input/**",
     "test/microsoft-gaps/g11-typeof-import/expected/**",
-    "test/microsoft-gaps/g11-typeof-import/microsoft/**"
+    "test/microsoft-gaps/g11-typeof-import/microsoft/**",
+    "test/microsoft-gaps/g2-nested-external-star/input/**",
+    "test/microsoft-gaps/g2-nested-external-star/expected/**"
   ],
   "rules": {
     "boundary-violation": "error",

@@ -5,61 +5,153 @@ export type EntryPointResolution =
   | { readonly ok: true; readonly entries: ReadonlyArray<PackageEntryPoint> }
   | { readonly ok: false; readonly detail: string; readonly change: string }
 
-type RawEntry = { readonly exportPath: string; readonly entryPoint: string }
+type RawCandidate = {
+  readonly declarationPath: string
+  readonly sourcePath: string
+  readonly js: boolean
+}
+type RawExport = {
+  readonly exportPath: string
+  readonly candidates: ReadonlyArray<RawCandidate>
+  readonly wildcard: boolean
+}
+type RawEntry = {
+  readonly exportPath: string
+  readonly entryPoint: string
+  readonly requestPaths: ReadonlyArray<string>
+  readonly wildcard: boolean
+}
+type RawExports = {
+  readonly entries: ReadonlyArray<RawExport>
+  readonly wildcardIssues: ReadonlyArray<string>
+}
+
 const isDeclarationPath = (value: string): boolean => /\.d\.[cm]?ts$/.test(value)
 const normalizePath = (value: string): string => (value.startsWith('./') ? value.slice(2) : value)
 const isRecord = (value: Schema.Json | undefined): value is Schema.JsonObject => Schema.is(Schema.JsonObject)(value)
 const isJsonArray = (value: Schema.Json | undefined): value is Schema.JsonArray => Array.isArray(value)
 
-const typesPathOf = (value: Schema.Json | undefined): string | undefined => {
-  if (typeof value === 'string') return isDeclarationPath(value) ? normalizePath(value) : undefined
-  if (isJsonArray(value)) {
-    for (const item of value) {
-      const found = typesPathOf(item)
-      if (found !== undefined) return found
-    }
-    return undefined
-  }
-  if (!isRecord(value)) return undefined
-  if (Object.hasOwn(value, 'types')) {
-    const found = typesPathOf(value['types'])
-    if (found !== undefined) return found
-  }
-  for (const nested of Object.values(value)) {
-    const found = typesPathOf(nested)
-    if (found !== undefined) return found
-  }
+const jsDeclarationPath = (value: string): string | undefined => {
+  if (value.endsWith('.mjs')) return `${value.slice(0, -4)}.d.mts`
+  if (value.endsWith('.cjs')) return `${value.slice(0, -4)}.d.cts`
+  if (value.endsWith('.jsx')) return `${value.slice(0, -4)}.d.ts`
+  if (value.endsWith('.js')) return `${value.slice(0, -3)}.d.ts`
   return undefined
 }
-const subpathEntriesOf = (value: Schema.JsonObject): ReadonlyArray<RawEntry> =>
-  Object.entries(value).flatMap(([exportPath, target]) => {
-    if (!exportPath.startsWith('.') || exportPath.includes('*')) return []
-    const entryPoint = typesPathOf(target)
-    return entryPoint === undefined ? [] : [{ exportPath, entryPoint }]
-  })
-const entriesOfExports = (value: Schema.Json | undefined): ReadonlyArray<RawEntry> => {
-  if (isRecord(value)) {
-    const subpaths = subpathEntriesOf(value)
-    if (subpaths.length > 0) return subpaths
+const candidateOf = (value: string): RawCandidate | undefined => {
+  const normalized = normalizePath(value)
+  if (isDeclarationPath(normalized)) {
+    return { declarationPath: normalized, sourcePath: normalized, js: false }
   }
-  const root = typesPathOf(value)
-  return root === undefined ? [] : [{ exportPath: '.', entryPoint: root }]
+  const declarationPath = jsDeclarationPath(normalized)
+  return declarationPath === undefined
+    ? undefined
+    : { declarationPath, sourcePath: normalized, js: true }
 }
+const targetCandidatesOf = (value: Schema.Json | undefined): ReadonlyArray<RawCandidate> => {
+  if (typeof value === 'string') {
+    const candidate = candidateOf(value)
+    return candidate === undefined ? [] : [candidate]
+  }
+  if (isJsonArray(value)) return value.flatMap(targetCandidatesOf)
+  if (!isRecord(value)) return []
+  if (Object.hasOwn(value, 'types')) return targetCandidatesOf(value['types'])
+  return Object.values(value).flatMap((nested) => targetCandidatesOf(nested))
+}
+const rawExportsOf = (value: Schema.Json | undefined, exportsPresent: boolean): RawExports => {
+  if (!exportsPresent || value === undefined) return { entries: [], wildcardIssues: [] }
+  if (!isRecord(value) || !Object.keys(value).some((key) => key.startsWith('.'))) {
+    const candidates = targetCandidatesOf(value)
+    return {
+      entries: candidates.length === 0 ? [] : [{ exportPath: '.', candidates, wildcard: false }],
+      wildcardIssues: [],
+    }
+  }
+  const entries = Object.entries(value).filter(([exportPath]) => exportPath.startsWith('.')).map(([exportPath, target]) => ({
+    exportPath,
+    candidates: targetCandidatesOf(target),
+    wildcard: exportPath.includes('*'),
+  }))
+  const wildcardIssues = entries
+    .filter((entry) => entry.wildcard && entry.candidates.length > 0)
+    .map((entry) => entry.exportPath)
+  return { entries, wildcardIssues }
+}
+
+export const jsDeclarationCandidatesOf = (input: {
+  readonly exportsValue: Schema.Json | undefined
+  readonly exportsPresent: boolean
+}): ReadonlyArray<string> => {
+  const raw = rawExportsOf(input.exportsValue, input.exportsPresent)
+  const paths = new Set<string>()
+  raw.entries.forEach((entry) => {
+    if (entry.wildcard) return
+    entry.candidates.forEach((candidate) => {
+      if (candidate.js) paths.add(candidate.declarationPath)
+    })
+  })
+  return [...paths].sort()
+}
+
 const comparedExportPaths = (left: RawEntry, right: RawEntry): number =>
   left.exportPath < right.exportPath ? -1 : left.exportPath > right.exportPath ? 1 : 0
 const mismatch = (detail: string, change: string): EntryPointResolution => ({ ok: false, detail, change })
 const entriesDescription = (entries: ReadonlyArray<PackageEntryPoint>): string =>
   entries.map((entry) => `${entry.exportPath} -> ${entry.entryPoint}`).join(', ')
+const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
+  [...new Set(values)].sort()
+const rawEntryOf = (
+  raw: RawExport,
+  existingDeclarations: ReadonlySet<string>,
+): RawEntry | EntryPointResolution | undefined => {
+  const active = raw.candidates.filter((candidate) =>
+    !candidate.js || existingDeclarations.has(candidate.declarationPath))
+  const declarations = sortedUnique(active.map((candidate) => candidate.declarationPath))
+  const first = declarations[0]
+  if (first === undefined) return undefined
+  const second = declarations[1]
+  if (second !== undefined) {
+    return mismatch(
+      `package.json "exports" entry "${raw.exportPath}" names two different declaration files under different conditions: ${declarations.map((path) => `"${path}"`).join(', ')}`,
+      `Make "${raw.exportPath}" name one declaration file under all conditions, or split the declarations into separate export subpaths.`,
+    )
+  }
+  return {
+    exportPath: raw.exportPath,
+    entryPoint: first,
+    requestPaths: sortedUnique(active.flatMap((candidate) => [candidate.declarationPath, candidate.sourcePath])),
+    wildcard: raw.wildcard,
+  }
+}
+const isResolution = (value: RawEntry | EntryPointResolution): value is EntryPointResolution =>
+  'ok' in value
+const isDefined = <T>(value: T | undefined): value is T => value !== undefined
 
 export const resolvePackageEntryPoints = (input: {
   readonly exportsValue: Schema.Json | undefined
   readonly exportsPresent: boolean
   readonly entryPoint: string | undefined
+  readonly existingDeclarations?: ReadonlySet<string>
 }): EntryPointResolution => {
-  const raw = input.exportsPresent ? [...entriesOfExports(input.exportsValue)].sort(comparedExportPaths) : []
+  const rawExports = rawExportsOf(input.exportsValue, input.exportsPresent)
+  const wildcard = rawExports.wildcardIssues[0]
+  if (wildcard !== undefined) {
+    return mismatch(
+      `package.json "exports" entry "${wildcard}" is a wildcard pattern and cannot be extracted as one typed entry`,
+      'Replace the wildcard export with explicit typed entries for each declaration file.',
+    )
+  }
+  const existing = input.existingDeclarations ?? new Set<string>()
+  const resolved = rawExports.entries
+    .filter((entry) => !entry.wildcard)
+    .map((entry) => rawEntryOf(entry, existing))
+    .filter(isDefined)
+  const issue = resolved.find(isResolution)
+  if (issue !== undefined) return issue
+  const raw = resolved.filter((entry): entry is RawEntry => !isResolution(entry)).sort(comparedExportPaths)
   if (raw.length > 0) {
     const requested = input.entryPoint === undefined ? undefined : normalizePath(input.entryPoint)
-    if (requested !== undefined && !raw.some((entry) => entry.entryPoint === requested)) {
+    if (requested !== undefined && !raw.some((entry) => entry.requestPaths.includes(requested))) {
       const declared = raw.map((entry) => ({ ...entry, label: entry.exportPath, declaredInExports: true }))
       return mismatch(
         `the request entry point "${input.entryPoint}" is not a typed entry in package.json "exports" (${entriesDescription(declared)})`,
@@ -71,7 +163,10 @@ export const resolvePackageEntryPoints = (input: {
     return {
       ok: true,
       entries: raw.map((entry) => ({
-        ...entry, label: labelOf(entry), declaredInExports: true,
+        exportPath: entry.exportPath,
+        entryPoint: entry.entryPoint,
+        label: labelOf(entry),
+        declaredInExports: true,
       })),
     }
   }

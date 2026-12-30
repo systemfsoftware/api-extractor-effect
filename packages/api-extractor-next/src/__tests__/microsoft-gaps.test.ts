@@ -105,6 +105,83 @@ const GAP_CASES: ReadonlyArray<GapCase> = [
     omitTrimmingComments: false,
   },
   {
+    name: 'g2-exports-wildcard-error',
+    packageName: 'wildcard-export',
+    files: ['index.d.ts', 'w/x.d.ts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: {
+      '.': { types: './index.d.ts' },
+      './w/*': { types: './w/*.d.ts' },
+    },
+  },
+  {
+    name: 'g2-exports-condition-conflict-error',
+    packageName: 'condition-conflict',
+    files: ['index.d.mts', 'index.d.cts'],
+    expectedFiles: ['error.txt'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: {
+      '.': {
+        import: { types: './index.d.mts' },
+        require: { types: './index.d.cts' },
+      },
+    },
+  },
+  {
+    name: 'g2-exports-untyped-targets',
+    packageName: 'untyped-targets',
+    files: ['index.d.ts', 'b.js', 'data.json'],
+    expectedFiles: REPORT_AND_ROLLUP,
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: {
+      '.': { types: './index.d.ts' },
+      './b': './b.js',
+      './data': './data.json',
+      './none': null,
+    },
+  },
+  {
+    name: 'g2-js-target-entry',
+    packageName: 'js-target-entry',
+    files: ['index.d.ts', 'b.js', 'b.d.ts'],
+    expectedFiles: ['report.api.md', 'shared.d.ts', 'index.d.ts', 'b.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: {
+      '.': { types: './index.d.ts' },
+      './b': './b.js',
+    },
+  },
+  {
+    name: 'g2-nested-external-star',
+    packageName: 'nested-external-star',
+    files: ['index.d.ts', 'inner.d.ts', 'b.d.ts', 'foo/index.d.ts'],
+    expectedFiles: ['report.api.md', 'shared.d.ts', 'index.d.ts', 'b.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: {
+      '.': { types: './index.d.ts' },
+      './b': { types: './b.d.ts' },
+    },
+    localPackages: ['foo'],
+  },
+  {
+    name: 'g2-same-name-different-types',
+    packageName: 'same-name-different-types',
+    files: ['index.d.ts', 'b.d.ts'],
+    expectedFiles: ['report.api.md', 'shared.d.ts', 'index.d.ts', 'b.d.ts'],
+    variant: 'untrimmed',
+    omitTrimmingComments: false,
+    exports: {
+      '.': { types: './index.d.ts' },
+      './b': { types: './b.d.ts' },
+    },
+  },
+  {
     name: 'g2-anonymous-default-function',
     packageName: 'anonymous-default-function',
     files: ['index.d.ts'],
@@ -490,28 +567,56 @@ const rollupDiagnosticsOf = (folder: string) =>
   })
 
 const sharedClassConsumerFailuresOf = (result: ExtractOutputsResult) =>
+  result.rollupFiles === undefined
+    ? Effect.succeed(['no rollup files'])
+    : consumerFailuresOf(result, consumerSource)
+const consumerFailuresOf = (
+  result: ExtractOutputsResult,
+  source: string,
+  extraFiles: ReadonlyArray<readonly [string, string]> = [],
+) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const rollupFiles = result.rollupFiles
-    if (rollupFiles === undefined) return ['no rollup files']
     const failures: Array<string> = []
     for (const variant of ['untrimmed', 'alpha', 'beta', 'public'] as const) {
-      const files = rollupFiles[variant]
       const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: `microsoft-gap-consumer-${variant}-` })
-      const write = (name: string, text: string) =>
-        fileSystem.writeFileString(path.join(folder, name), text)
-      yield* write('package.json', '{"name":"consumer","type":"module"}\n')
-      yield* write('tsconfig.json', consumerTsconfig)
-      yield* write('consumer.ts', consumerSource)
-      yield* write(files.shared.fileName, files.shared.text)
-      for (const entry of files.entries) yield* write(entry.fileName, entry.text)
+      yield* writeProjectFile(
+        fileSystem, path, folder, 'package.json', '{"name":"consumer","type":"module"}\n',
+      )
+      yield* writeProjectFile(fileSystem, path, folder, 'tsconfig.json', consumerTsconfig)
+      yield* writeProjectFile(fileSystem, path, folder, 'consumer.ts', source)
+      for (const [name, text] of extraFiles) yield* writeProjectFile(fileSystem, path, folder, name, text)
+      if (result.rollupFiles === undefined) {
+        yield* writeProjectFile(fileSystem, path, folder, 'index.d.ts', result.rollups[variant])
+      } else {
+        const files = result.rollupFiles[variant]
+        yield* writeProjectFile(fileSystem, path, folder, files.shared.fileName, files.shared.text)
+        for (const entry of files.entries) {
+          yield* writeProjectFile(fileSystem, path, folder, entry.fileName, entry.text)
+        }
+      }
       const failuresForVariant = yield* rollupDiagnosticsOf(folder)
       if (failuresForVariant.length > 0) failures.push(`${variant}: ${failuresForVariant.join('; ')}`)
     }
     return failures
   })
 
+const gapCaseOf = (name: string): Effect.Effect<GapCase> => {
+  const entry = GAP_CASES.find((item) => item.name === name)
+  return entry === undefined ? Effect.die(`missing gap case ${name}`) : Effect.succeed(entry)
+}
+const extractGapCaseOf = (gapCase: GapCase) =>
+  Effect.gen(function* () {
+    const projectFolder = yield* prepareProject(gapCase)
+    return yield* extractOutputs({
+      projectFolder,
+      entryPoint: gapCase.entryPoint ?? 'index.d.ts',
+      tsconfigFilePath: 'tsconfig.json',
+      packageName: gapCase.packageName,
+      omitTrimmingComments: gapCase.omitTrimmingComments,
+    })
+  })
 const runCase = (gapCase: GapCase) =>
   Effect.gen(function* () {
     const projectFolder = yield* prepareProject(gapCase)
@@ -582,6 +687,69 @@ describe('Microsoft API Extractor gap cases', (it) => {
         return yield* sharedClassConsumerFailuresOf(result)
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
       yield* expect(diagnostics).toEqual([])
+    },
+    60_000,
+  )
+
+  it(
+    'Should_TypecheckConsumers_When_EntriesUseNamesStarsAndDefaultOverloads',
+    function* ({ expect }) {
+      const cases: ReadonlyArray<{
+        readonly name: string
+        readonly consumer: string
+        readonly extraFiles?: ReadonlyArray<readonly [string, string]>
+      }> = [
+        {
+          name: 'g2-same-name-different-types',
+          consumer: `import type { Options as A } from './index.js'
+import type { Options as B } from './b.js'
+export const a: A = { a: 1 }
+export const b: B = { b: 1 }
+`,
+        },
+        {
+          name: 'g2-nested-external-star',
+          consumer: `import type { Ext, I } from './index.js'
+import type { B } from './b.js'
+export const ext: Ext = { e: 1 }
+export const i: I = { i: 1 }
+export const b: B = { b: 1 }
+// @ts-expect-error
+import type { Ext as No } from './b.js'
+`,
+          extraFiles: [
+            ['node_modules/foo/package.json', '{"name":"foo","version":"1.0.0","types":"./index.d.ts"}\n'],
+            ['node_modules/foo/index.d.ts', "export declare class Foo { private x: 1 }\nexport interface Ext { e: 1 }\n"],
+          ],
+        },
+        {
+          name: 'g2-js-target-entry',
+          consumer: `import type { A } from './index.js'
+import type { B } from './b.js'
+export const a: A = { a: 1 }
+export const b: B = { b: 1 }
+`,
+        },
+        {
+          name: 'g2-anonymous-default-function',
+          consumer: `import f from './index.js'
+export const a: string = f('')
+export const b: number = f(1)
+`,
+        },
+      ]
+      const failures = yield* Effect.forEach(cases, (item) =>
+        Effect.gen(function* () {
+          const gapCase = yield* gapCaseOf(item.name)
+          const result = yield* extractGapCaseOf(gapCase)
+          const diagnostics = yield* consumerFailuresOf(result, item.consumer, item.extraFiles)
+          return diagnostics.map((diagnostic) => `${item.name}: ${diagnostic}`)
+        }), { concurrency: 1 }).pipe(
+        Effect.map((perCase) => perCase.flat()),
+        Effect.scoped,
+        Effect.provide(NodeServices.layer),
+      )
+      yield* expect(failures).toEqual([])
     },
     60_000,
   )

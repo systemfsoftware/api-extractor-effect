@@ -66,15 +66,14 @@ const sharedExportableIdsOf = (
   }))
   return exported
 }
-const sharedRollupTextOf = (
-  model: ApiModel,
-  variant: RollupVariant,
-  omitTrimmingComments: boolean,
-): string => {
-  const context = rollupContextOf({ model, variant, omitTrimmingComments })
-  const reachable = reachableEntitiesOf({ model, byId: context.byId })
-  const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
-  const sharedExported = sharedExportableIdsOf(model, context.byId, kept, context.threshold)
+const sharedRollupTextOf = (input: {
+  readonly model: ApiModel
+  readonly context: ReturnType<typeof rollupContextOf>
+  readonly reachable: ReadonlyArray<Entity>
+  readonly kept: ReadonlySet<string>
+  readonly sharedExported: ReadonlySet<string>
+}): string => {
+  const { model, context, reachable, kept, sharedExported } = input
   const writer = makeWriter()
   writeRollupPreamble({ writer, model, reachable, kept })
   let wroteClause = false
@@ -125,11 +124,7 @@ const thinRollupTextOf = (
     const name = entity.rollupNameForEmit
     const clause = name === item.exportName ? name : `${name} as ${item.exportName}`
     const typeOnly = item.typeOnly === true
-    if (item.exportName === 'default') {
-      lines.push(`${typeOnly ? 'export type' : 'export'} { ${clause.replace(/ as default$/, ' as default')} } from '${specifier}';`)
-    } else {
-      lines.push(`${typeOnly ? 'export type' : 'export'} { ${clause} } from '${specifier}';`)
-    }
+    lines.push(`${typeOnly ? 'export type' : 'export'} { ${clause} } from '${specifier}';`)
   })
   entry.starExportedExternalModulePaths.forEach((star) => {
     lines.push(`${star.typeOnly ? 'export type' : 'export'} * from "${star.path}";`)
@@ -160,7 +155,9 @@ export const formatRollupFiles = (options: {
   })
   const shared: RollupFile = {
     fileName: sharedFileName,
-    text: sharedRollupTextOf(options.model, options.variant, options.omitTrimmingComments === true),
+    text: sharedRollupTextOf({
+      model: options.model, context, reachable, kept, sharedExported,
+    }),
   }
   return { shared, entries }
 }

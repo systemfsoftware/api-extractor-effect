@@ -6,9 +6,11 @@ import {
   EntryPointNotModule, UnresolvedExport, UnwritableDeclaration, type CompilerFailure,
 } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
+import type { StarExportPath } from './model.js'
+import { entryExportsOf, identifierTargetsOf } from './resolver-entry.js'
 import {
-  entryExportsOf, externalStarTargetsOf, identifierTargetsOf, starExportPathsOf,
-} from './resolver-entry.js'
+  entryStarExportPathsOf, externalStarTargetsOf, starExportPathsOf,
+} from './star-exports.js'
 import { importTypeTargetsOf } from './resolver-import-type.js'
 import { makeSymbolResolver } from './resolver-symbol.js'
 import type {
@@ -73,7 +75,7 @@ const relabelEntryFailure = (error: CompilerFailure, entryPoint: string): Compil
 const entryIndexesOf = (
   state: ResolverState,
   entries: ReadonlyArray<CompilerEntrySource>,
-  externalStars: ReadonlyArray<ExternalStarTarget>,
+  entryStarPaths: ReadonlyMap<string, ReadonlyArray<StarExportPath>>,
   resolveExport: Parameters<typeof entryExportsOf>[0]['resolveExport'],
 ): Effect.Effect<ReadonlyArray<EntryPointIndex>, CompilerFailure> =>
   Effect.forEach(entries, (entry) =>
@@ -86,9 +88,7 @@ const entryIndexesOf = (
         entryPoint: entry.entryPoint,
         label: entry.label,
         entryExports,
-        starExportedExternalModulePaths: starExportPathsOf(
-          externalStars.filter((star) => star.sourceFile === entry.sourceFile.fileName),
-        ),
+        starExportedExternalModulePaths: entryStarPaths.get(entry.sourceFile.fileName) ?? [],
       })),
     ), { concurrency: 1 })
 
@@ -104,9 +104,15 @@ export const buildExtractionIndex = (input: {
     const externalStars = yield* externalStarTargetsOf({
       compiler, localPaths, starExports: syntax.starExports,
     })
+    const entryStarPaths = yield* entryStarExportPathsOf({
+      compiler,
+      localPaths,
+      starExports: syntax.starExports,
+      entrySourceFiles: input.loaded.entries.map((entry) => entry.sourceFile),
+    })
     const state = resolverStateOf(compiler, syntax, input.entryPoint, localPaths, externalStars)
     const resolver = makeSymbolResolver(state)
-    const entries = yield* entryIndexesOf(state, input.loaded.entries, externalStars, resolver.exportResolutionOf)
+    const entries = yield* entryIndexesOf(state, input.loaded.entries, entryStarPaths, resolver.exportResolutionOf)
     const entryExports = entries.flatMap((entry) => entry.entryExports)
     const externalStarPaths = starExportPathsOf(externalStars)
     const importTypeTargets = yield* importTypeTargetsOf({

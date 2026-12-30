@@ -19,6 +19,7 @@ export type KnownCause =
   | 'inline-import-not-listed'
   | 'keyword-member-dropped'
   | 'library-diagnostic'
+  | 'local-support-declaration-printed'
   | 'name-clash-not-renamed'
   | 'namespace-member-name-suffixed'
   | 'namespace-member-order'
@@ -30,6 +31,7 @@ export type KnownCause =
   | 'release-tag-message'
   | 'self-referencing-namespace-member'
   | 'star-export-lost'
+  | 'type-only-export-kept'
   | 'type-only-import-kept'
   | 'unused-import-listed'
 
@@ -83,6 +85,11 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
     sentence:
       'Our TypeScript 7 compiler reports different diagnostics inside dependency declarations than Microsoft TypeScript 6 does.',
     example: 'TS2574 from capnweb/dist/index.d.ts differs, as do TS2307, TS2503 and TS2591 in alchemy.',
+  },
+  'local-support-declaration-printed': {
+    sentence:
+      'Our report prints non-exported base classes, helpers and their imports that an exported declaration references, while Microsoft references them without printing the supporting declarations.',
+    example: 'CheckerRuntime_base, TypeScriptCompiler_base, layer and make in our report versus absent in Microsoft.',
   },
   'name-clash-not-renamed': {
     sentence:
@@ -138,6 +145,11 @@ export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; reado
     sentence:
       'Our declaration reader does not follow the star and namespace export forms used by stryker-ignorer-interface and stryker-framework-interface, so the exports, references, messages and export * line are missing in ours.',
     example: 'stryker-ignorer-interface loses 263 exports in every output and stryker-framework-interface loses export type * from in its report.',
+  },
+  'type-only-export-kept': {
+    sentence:
+      'Our report keeps an export type clause and prints the local declarations for a merged value-and-type symbol, while Microsoft prints the value declaration as exported.',
+    example: 'TSCompiler in @systemfsoftware/stryker-js-typescript-checker.',
   },
   'type-only-import-kept': {
     sentence:
@@ -800,7 +812,7 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/effect-sim-kernel", output: "beta", piece: "Kernel", digest: "1ed671797c00", cause: "namespace-member-untrimmed" },
   { package: "@systemfsoftware/effect-sim-kernel", output: "public", piece: "Kernel", digest: "1ed671797c00", cause: "namespace-member-untrimmed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "Plugin", digest: "37470b33e61b", cause: "namespace-member-name-suffixed" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "order", digest: "27d5fecdeab7", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "order", digest: "71909916e87e", cause: "namespace-member-order" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "import * as Effect from 'effect/Effect';", digest: "a0c03fb84739", cause: "unused-import-listed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { Brand } from 'effect/Brand';", digest: "52bef60ef2db", cause: "unused-import-listed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "import { Unify } from 'effect/Unify';", digest: "a663d41474db", cause: "unused-import-listed" },
@@ -813,7 +825,7 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "ParserContext", digest: "c6c1ee27beac", cause: "bundler-suffix-kept" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "PhaseClockShape", digest: "c7d6631b9410", cause: "bundler-suffix-kept" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "ProjectFilesShape", digest: "97a7d565b4b0", cause: "bundler-suffix-kept" },
-  { package: "@systemfsoftware/stryker-js", output: "report", piece: "ReporterFactory", digest: "e105671938f7", cause: "bundler-suffix-kept" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "ReporterFactory", digest: "3d655858c0a9", cause: "bundler-suffix-kept" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "ReporterOutputShape", digest: "246b60b9e65a", cause: "bundler-suffix-kept" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "RunEventDrainShape", digest: "b391020138a1", cause: "bundler-suffix-kept" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "ScriptHooks", digest: "56ab6a9e578a", cause: "bundler-suffix-kept" },
@@ -827,6 +839,7 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports$2", digest: "4edbb81f53f3", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports$2_2", digest: "191f880f5950", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports$4", digest: "f0ac0e3d343e", cause: "namespace-member-name-suffixed" },
+  { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports$5", digest: "aba3908d2830", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "mod_d_exports$6", digest: "d07f587a6dd0", cause: "namespace-member-name-suffixed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "local:Location", digest: "b229069a3a21", cause: "namespace-member-synthetic-name" },
   { package: "@systemfsoftware/stryker-js-cli-contract", output: "report", piece: "order", digest: "bd0e0a770506", cause: "namespace-member-order" },
@@ -850,6 +863,14 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "import * as Option_2 from 'effect/Option';", digest: "8f8e9d614dd0", cause: "unused-import-listed" },
   { package: "@systemfsoftware/stryker-js-plugin-interface", output: "report", piece: "import { YieldableError } from 'effect/Cause';", digest: "f6eddaa53455", cause: "unused-import-listed" },
   { package: "@systemfsoftware/stryker-js-plugin-runtime", output: "report", piece: "order", digest: "22e024f1a12c", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "import * as Layer from 'effect/Layer';", digest: "bfb885411120", cause: "local-support-declaration-printed" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "TSCompiler", digest: "425e24082ed1", cause: "type-only-export-kept" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "local:CheckerRuntime_base", digest: "e903ce3db265", cause: "local-support-declaration-printed" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "local:TSCompiler", digest: "8d4979fa6ee6", cause: "type-only-export-kept" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "local:TypeScriptCompiler_base", digest: "0ea8a819a205", cause: "local-support-declaration-printed" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "local:layer", digest: "6bfcc144bc90", cause: "local-support-declaration-printed" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "local:make", digest: "d65b154fb975", cause: "local-support-declaration-printed" },
+  { package: "@systemfsoftware/stryker-js-typescript-checker", output: "report", piece: "order", digest: "0b605d3aaf53", cause: "local-support-declaration-printed" },
   { package: "@systemfsoftware/stryker-js", output: "report", piece: "local:Ignorer_2", digest: "02b0925c2270", cause: "namespace-member-synthetic-name" },
   { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "import * as Effect from 'effect/Effect';", digest: "03a60f29f2f6", cause: "name-clash-not-renamed" },
   { package: "@systemfsoftware/effect-gherkin-spec", output: "report", piece: "import * as Effect_2 from 'effect/Effect';", digest: "ef730ef3342f", cause: "name-clash-not-renamed" },

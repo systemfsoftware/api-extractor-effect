@@ -5,7 +5,10 @@
 ```ts
 
 // @public (undocumented)
-function default_2 (a: 1): void;
+function default_2 (a: string): string;
+
+// @public (undocumented)
+function default_2 (a: number): number;
 export default default_2;
 
 // (No @packageDocumentation comment for this package)

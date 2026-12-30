@@ -1,20 +1,17 @@
-import { Effect, Order } from 'effect'
+import { Effect } from 'effect'
 import type { Symbol } from 'typescript/async'
 import {
   SyntaxKind, isExportDeclaration, isImportEqualsDeclaration, isNamedExports,
   type ExportDeclaration, type ExportSpecifier, type ImportEqualsDeclaration, type Node, type SourceFile,
 } from 'typescript/ast'
-import type { CompilerMethods } from './compiler.service.js'
 import type { ImportDescriptorTable } from './descriptors.js'
 import { EntryPointNotModule, UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
-import type { EntryExportFact, StarExportPath } from './model.js'
+import type { EntryExportFact } from './model.js'
 import { qualifiedImportAliasesOf, type QualifiedImportAlias } from './resolver-equals.js'
 import type {
-  ExportResolver, ExternalStarTarget, IdentifierEntityIdResolver, IdentifierTarget, ResolverState,
+  ExportResolver, IdentifierEntityIdResolver, IdentifierTarget, ResolverState,
 } from './resolver-types.js'
-import { isLocalPathOf } from './resolver-symbol.js'
-import type { StarExportInfo } from './syntax-imports.js'
 import { stringValueOf } from './syntax.js'
 
 type EntityIdEntry = { readonly symbolId: number; readonly entityId: string }
@@ -216,61 +213,6 @@ export const entryExportsOf = (input: {
     const moduleSymbol = yield* input.state.compiler.symbolAt(input.sourceFile)
     return yield* entryExportsForSymbol(input, moduleSymbol, typeOnlyNames)
   })
-
-const starTargetOf = (
-  compiler: CompilerMethods, star: StarExportInfo,
-): Effect.Effect<ExternalStarTarget, ExtractFailure> =>
-  compiler.symbolAt(star.moduleSpecifier).pipe(
-    Effect.flatMap((symbol) =>
-      symbol === undefined
-        ? Effect.succeed({
-          modulePath: star.modulePath, typeOnly: star.isTypeOnly,
-          exportSymbolIds: new Set<number>(), sourceFile: star.sourceFile.fileName,
-        })
-        : compiler.exportsOf(symbol).pipe(
-          Effect.map((symbols) => ({
-            modulePath: star.modulePath,
-            typeOnly: star.isTypeOnly,
-            exportSymbolIds: new Set(symbols.map((item) => item.id)),
-            sourceFile: star.sourceFile.fileName,
-          })),
-        ),
-    ),
-  )
-
-const externalStarTargetsFrom = (
-  compiler: CompilerMethods, localPaths: ReadonlySet<string>, starExports: ReadonlyArray<StarExportInfo>,
-): Effect.Effect<ReadonlyArray<ExternalStarTarget>, ExtractFailure> =>
-  Effect.forEach(starExports, (star) =>
-    compiler.resolvedModulePath(star.moduleSpecifier, star.sourceFile).pipe(
-      Effect.flatMap((path) =>
-        isLocalPathOf({ path, localPaths })
-          ? Effect.succeed<ReadonlyArray<ExternalStarTarget>>([])
-          : starTargetOf(compiler, star).pipe(Effect.map((target) => [target])),
-      ),
-    )).pipe(Effect.map((targets) => targets.flat()))
-
-const existingAnd = (left: boolean, right: boolean): boolean => left && right
-const mergeStarTypeOnly = (existing: boolean | undefined, next: boolean): boolean =>
-  existing === undefined ? next : existingAnd(existing, next)
-const starPathOfEntry = ([path, typeOnly]: readonly [string, boolean]): StarExportPath => ({ path, typeOnly })
-const starPathsOfFlags = (flags: Map<string, boolean>): ReadonlyArray<StarExportPath> =>
-  Array.from(flags.entries()).map(starPathOfEntry).sort((left, right) => Order.String(left.path, right.path))
-const starTargetFlagsOf = (targets: ReadonlyArray<ExternalStarTarget>): Map<string, boolean> =>
-  targets.reduce<Map<string, boolean>>((byPath, target) => {
-    byPath.set(target.modulePath, mergeStarTypeOnly(byPath.get(target.modulePath), target.typeOnly))
-    return byPath
-  }, new Map<string, boolean>())
-
-export const externalStarTargetsOf = (input: {
-  readonly compiler: CompilerMethods
-  readonly localPaths: ReadonlySet<string>
-  readonly starExports: ReadonlyArray<StarExportInfo>
-}): Effect.Effect<ReadonlyArray<ExternalStarTarget>, ExtractFailure> =>
-  externalStarTargetsFrom(input.compiler, input.localPaths, input.starExports)
-
-export const starExportPathsOf = (externalStars: ReadonlyArray<ExternalStarTarget>): ReadonlyArray<StarExportPath> =>
-  starPathsOfFlags(starTargetFlagsOf(externalStars))
 
 const allSymbolsByIdOf = (indexes: ReadonlyArray<FileIndex>): ReadonlyMap<number, Symbol> => {
   const map = new Map<number, Symbol>()

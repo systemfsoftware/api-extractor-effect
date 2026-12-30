@@ -1,0 +1,1 @@
+package.json "exports" does not match the extracted entries: package.json "exports" entry "./w/*" is a wildcard pattern and cannot be extracted as one typed entry. Replace the wildcard export with explicit typed entries for each declaration file.

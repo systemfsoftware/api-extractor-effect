@@ -8,7 +8,7 @@ import { extractFactsFromLoaded } from './extract-facts.js'
 import { missingExportsOf } from './missing-exports.js'
 import { relativeModuleSpecifierFindingOf } from './module-specifier.js'
 import type { ApiModel } from './model.js'
-import { resolvePackageEntryPoints } from './package-exports.js'
+import { jsDeclarationCandidatesOf, resolvePackageEntryPoints } from './package-exports.js'
 import { formatApiReport } from './report.js'
 import { formatMultiEntryReport } from './report-multi.js'
 import type {
@@ -49,23 +49,44 @@ const packageExportsOf = (projectFolder: string): Effect.Effect<{
     if (!Schema.is(Schema.JsonObject)(parsed)) return { present: false, value: undefined }
     return { present: Object.hasOwn(parsed, 'exports'), value: parsed['exports'] }
   })
+const existingDeclarationsOf = (
+  candidates: ReadonlyArray<string>,
+  flags: ReadonlyArray<boolean>,
+): ReadonlySet<string> => {
+  const existing = new Set<string>()
+  candidates.forEach((candidate, index) => {
+    if (flags[index] === true) existing.add(candidate)
+  })
+  return existing
+}
 const resolvedEntriesOf = (
   request: ExtractReportRequest,
 ): Effect.Effect<ReadonlyArray<PackageEntryPoint>, CompilerFailure, FileSystem.FileSystem> =>
-  packageExportsOf(request.projectFolder).pipe(
-    Effect.flatMap((packageExports) => {
-      const resolution = resolvePackageEntryPoints({
-        exportsValue: packageExports.value,
-        exportsPresent: packageExports.present,
-        entryPoint: request.entryPoint,
-      })
-      return resolution.ok
-        ? Effect.succeed(resolution.entries)
-        : Effect.fail(PackageExportsMismatch.make({
-          detail: resolution.detail, change: resolution.change,
-        }))
-    }),
-  )
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const packageExports = yield* packageExportsOf(request.projectFolder)
+    const candidates = jsDeclarationCandidatesOf({
+      exportsValue: packageExports.value,
+      exportsPresent: packageExports.present,
+    })
+    const flags: Array<boolean> = []
+    for (const candidate of candidates) {
+      const exists = yield* fileSystem.exists(`${request.projectFolder}/${candidate}`).pipe(
+        Effect.mapError((cause) => ExtractFailure.make({ step: `check declaration ${candidate}`, cause })),
+      )
+      flags.push(exists)
+    }
+    const existingDeclarations = existingDeclarationsOf(candidates, flags)
+    const resolution = resolvePackageEntryPoints({
+      exportsValue: packageExports.value,
+      exportsPresent: packageExports.present,
+      entryPoint: request.entryPoint,
+      existingDeclarations,
+    })
+    return resolution.ok
+      ? resolution.entries
+      : yield* PackageExportsMismatch.make({ detail: resolution.detail, change: resolution.change })
+  })
 
 const extractedModelWithEntries = (
   request: ExtractReportRequest,

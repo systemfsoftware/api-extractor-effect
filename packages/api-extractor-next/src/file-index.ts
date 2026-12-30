@@ -183,8 +183,7 @@ export const indexFile = (input: {
       ? []
       : yield* defaultExportSymbolOf(compiler, input.sourceFile)
     const defaultSymbol = defaultExports[0]
-    const defaultSymbols = anonymousStatements.map((_statement, index) =>
-      (index === 0 ? defaultSymbol : undefined))
+    const defaultSymbols = anonymousStatements.map(() => defaultSymbol)
     return buildFileIndex(
       input.sourceFile, identifiers, symbols, scoped.shadowedNames,
       anonymousStatements, defaultSymbols,

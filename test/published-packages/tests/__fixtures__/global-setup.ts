@@ -384,6 +384,7 @@ const typecheckRollup = (
   options: {
     readonly relativeFile?: string
     readonly relativeFiles?: ReadonlyArray<string>
+    readonly sourceEntry?: string
     readonly diagnosticsPath: string
     readonly label: string
   },
@@ -403,7 +404,7 @@ const typecheckRollup = (
       const sourceLines = yield* tscErrorLinesOf(
         pkg,
         folder,
-        [pkg.entry],
+        [options.sourceEntry ?? pkg.entry],
         `checking ${pkg.name} source diagnostics for ${options.label} for ${variant}`,
       )
       const sourceSuffixes = HashSet.fromIterable(sourceLines.map(diagnosticSuffixOf))
@@ -618,6 +619,7 @@ const runMissingExports = (
     for (const variant of ROLLUP_OUTPUTS) {
       yield* typecheckRollup(pkg, folder, variant, {
         relativeFile: `${MISSING_OUTPUT_DIRECTORY}/next/${variant}.d.ts`,
+        sourceEntry: scratch.entry,
         diagnosticsPath: missingFilePathOf({ packageName: pkg.name, tool: 'next', file: `${variant}.typecheck.txt` }),
         label: 'missing-export rollup typecheck',
       })
