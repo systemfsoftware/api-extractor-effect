@@ -17,9 +17,14 @@
       url = "github:systemfsoftware/pnpm-release-management/337efd9d3cb73dc23d70808727a78c5c4fd865e2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # The sandbox that wraps the tools the checks shell out to.
+    tool-sandbox = {
+      url = "github:systemfsoftware/tool-sandbox/d5defc77d1bf20678fb65f045ccf863dea2eab85";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, systemfsoftware, are-the-types-wrong-effect, pnpm-release-management }:
+  outputs = { self, nixpkgs, systemfsoftware, are-the-types-wrong-effect, pnpm-release-management, tool-sandbox }:
     let
       lib = nixpkgs.lib;
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -43,6 +48,9 @@
             # The planner reusable-checks.yml runs in its plan and timings lanes.
             test-timings = systemfsoftware.packages.${system}.test-timings;
             attw = are-the-types-wrong-effect.packages.${system}.attw;
+            fallow = pkgs.callPackage ./nix/fallow.nix {
+              wrapSandboxed = tool-sandbox.lib.wrapSandboxed pkgs;
+            };
           };
           clashes = builtins.attrNames (builtins.intersectAttrs own workspace);
         in
@@ -71,6 +79,7 @@
             packages = [
               pkgs.nodejs_26
               pkgs.pnpm_12
+              self.packages.${system}.fallow
               # version-management and github-release-management, which the
               # reusable release workflow runs through `nix develop --command`
               pnpm-release-management.packages.${system}.release-tools

@@ -11,6 +11,7 @@
     "bootstrap": "sandbox -- pnpm install --frozen-lockfile && sandbox -- pnpm run prepare",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "lint:fallow": "./bin/fallow architecture --no-cache && ./bin/fallow dead-code --no-cache --only-rules unresolved-import,unlisted-dependency,dev-dependency-in-production",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test"
   },
