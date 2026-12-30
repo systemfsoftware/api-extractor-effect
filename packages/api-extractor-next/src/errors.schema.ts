@@ -88,4 +88,33 @@ export class MissingExport extends MissingExportBase {
   }
 }
 
-export type CompilerFailure = ExtractFailure | EntryPointNotFound | EntryPointNotModule | UnresolvedExport | MissingExport
+const UnwritableDeclarationBase: Schema.Class<
+  UnwritableDeclaration,
+  Schema.TaggedStruct<
+    'UnwritableDeclaration',
+    {
+      readonly entryPoint: Schema.String
+      readonly declaration: Schema.String
+      readonly reason: Schema.String
+    }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<UnwritableDeclaration>()('UnwritableDeclaration', {
+  entryPoint: Schema.String,
+  declaration: Schema.String,
+  reason: Schema.String,
+})
+
+export class UnwritableDeclaration extends UnwritableDeclarationBase {
+  override get message(): string {
+    return `The declaration "${this.declaration}" in entry point "${this.entryPoint}" cannot be written without changing its meaning: ${this.reason}.`
+  }
+}
+
+export type CompilerFailure =
+  | ExtractFailure
+  | EntryPointNotFound
+  | EntryPointNotModule
+  | UnresolvedExport
+  | MissingExport
+  | UnwritableDeclaration

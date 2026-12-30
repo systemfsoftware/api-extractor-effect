@@ -4,9 +4,10 @@ import type { Symbol } from 'typescript/async'
 import { Compiler } from './compiler.service.js'
 import type { ExtractFailure } from './errors.schema.js'
 import {
-  commentOf, declarationStatementsOf, identifierNodesOf, identifierTextOf,
+  commentOf, declarationStatementsOf, identifierTextOf,
   isDefaultExport, isExported, nameNodeOf, variableGroupsOf, type VariableDeclarationGroup,
 } from './syntax.js'
+import { scopedIdentifierNodesOf } from './syntax-scope.js'
 
 export type LocalDeclarationRecord = {
   readonly filePath: string
@@ -25,6 +26,7 @@ export type FileIndex = {
   readonly symbolIdByNode: ReadonlyMap<Node, number>
   readonly symbolById: ReadonlyMap<number, Symbol>
   readonly declarations: ReadonlyArray<LocalDeclarationRecord>
+  readonly shadowedNames: ReadonlyMap<Node, ReadonlyArray<string>>
 }
 
 const symbolForNode = (map: Map<Node, number>, node: Node, symbol: Symbol | undefined): void => {
@@ -115,7 +117,10 @@ const statementRecordsOf = (
 const sourceOrdered = <T extends { readonly node: Node }>(records: ReadonlyArray<T>): ReadonlyArray<T> =>
   [...records].sort((left, right) => left.node.pos - right.node.pos)
 const buildFileIndex = (
-  sourceFile: SourceFile, identifiers: ReadonlyArray<Node>, symbols: ReadonlyArray<Symbol | undefined>,
+  sourceFile: SourceFile,
+  identifiers: ReadonlyArray<Node>,
+  symbols: ReadonlyArray<Symbol | undefined>,
+  shadowedNames: ReadonlyMap<Node, ReadonlyArray<string>>,
 ): FileIndex => {
   const filePath = sourceFile.fileName
   const symbolIdByNode = symbolMapOf(identifiers, symbols)
@@ -123,16 +128,17 @@ const buildFileIndex = (
     ...variableRecordsOf(filePath, symbolIdByNode, sourceFile),
     ...statementRecordsOf(filePath, symbolIdByNode, sourceFile),
   ])
-  return { filePath, sourceFile, symbolIdByNode, symbolById: symbolsByIdOf(symbols), declarations }
+  return { filePath, sourceFile, symbolIdByNode, symbolById: symbolsByIdOf(symbols), declarations, shadowedNames }
 }
 export const indexFile = (input: {
   readonly sourceFile: SourceFile
 }): Effect.Effect<FileIndex, ExtractFailure, Compiler> =>
   Effect.gen(function* () {
     const compiler = yield* Compiler
-    const identifiers = identifierNodesOf(input.sourceFile)
+    const scoped = scopedIdentifierNodesOf(input.sourceFile)
+    const identifiers = scoped.identifiers
     const symbols = identifiers.length === 0
       ? yield* Effect.succeed<ReadonlyArray<Symbol | undefined>>([])
       : yield* compiler.symbolsAt(identifiers)
-    return buildFileIndex(input.sourceFile, identifiers, symbols)
+    return buildFileIndex(input.sourceFile, identifiers, symbols, scoped.shadowedNames)
   })

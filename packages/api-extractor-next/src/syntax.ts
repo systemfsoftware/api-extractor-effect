@@ -1,5 +1,5 @@
 import {
-  SyntaxKind, isIdentifier, isImportTypeNode, isLiteralTypeNode, isNoSubstitutionTemplateLiteral,
+  SyntaxKind, isImportTypeNode, isLiteralTypeNode, isNoSubstitutionTemplateLiteral,
   isStringLiteral, isStringLiteralLikeNode, isVariableStatement,
   type ImportTypeNode, type Node, type SourceFile, type VariableStatement,
 } from 'typescript/ast'
@@ -88,15 +88,27 @@ const collectNodes = <T extends Node>(root: Node, matches: (node: Node) => node 
   visitNodes({ root, visitor: (node) => collectMatchingNode(nodes, node, matches) })
   return nodes
 }
-export const identifierNodesOf = (sourceFile: SourceFile): ReadonlyArray<Node> => collectNodes(sourceFile, isIdentifier)
+export const declarationNameAt = (input: { readonly sourceFile: SourceFile; readonly node: Node }): string => {
+  const start = input.node.getStart(input.sourceFile)
+  const end = input.node.getEnd()
+  let statement: Node | undefined
+  for (const candidate of input.sourceFile.statements) {
+    if (candidate.getStart(input.sourceFile) <= start && end <= candidate.getEnd()) statement = candidate
+  }
+  if (statement === undefined) return input.node.getText(input.sourceFile)
+  const name = nameNodeOf(statement)
+  return name === undefined ? statement.getText(input.sourceFile).slice(0, 80) : name.getText(input.sourceFile)
+}
 
 export type ImportTypeUse = {
   readonly node: Node
   readonly moduleSpecifier: Node
   readonly modulePath: string
   readonly exportName: string
+  readonly localName: string
   readonly nestedQualifier: string
-  readonly subKey: string
+  readonly isTypeOf: boolean
+  readonly hasAttributes: boolean
 }
 const capitalize = (part: string): string => (part[0] ?? '').toUpperCase() + part.slice(1)
 const camelCase = (text: string): string =>
@@ -104,24 +116,19 @@ const camelCase = (text: string): string =>
     .map((part, index) => (index === 0 ? part : capitalize(part))).join('')
 const qualifierTextOf = (node: ImportTypeNode, sourceFile: SourceFile): string =>
   node.qualifier === undefined ? '' : node.qualifier.getText(sourceFile).trim()
-const exportNameOf = (node: ImportTypeNode, modulePath: string, sourceFile: SourceFile): string => {
-  const qualifierText = qualifierTextOf(node, sourceFile)
-  return qualifierText === '' ? camelCase(modulePath) : qualifierText
-}
+const exportNameOf = (node: ImportTypeNode, sourceFile: SourceFile): string => qualifierTextOf(node, sourceFile)
 const nestedQualifierOf = (exportName: string): string => {
   const dot = exportName.indexOf('.')
   return dot >= 0 ? exportName.slice(dot) : ''
 }
-const beforeDot = (text: string): string => {
-  const dot = text.indexOf('.')
-  return dot >= 0 ? text.slice(0, dot) : text
-}
-const subKeyOf = (exportName: string): string => (exportName === '' ? '*' : beforeDot(exportName))
+const localNameOf = (exportName: string, modulePath: string): string =>
+  exportName === '' ? camelCase(modulePath) : exportName
 const useFromPath = (node: ImportTypeNode, moduleSpecifier: Node, modulePath: string, sourceFile: SourceFile): ImportTypeUse => {
-  const exportName = exportNameOf(node, modulePath, sourceFile)
+  const exportName = exportNameOf(node, sourceFile)
   return {
-    node, moduleSpecifier, modulePath, exportName,
-    nestedQualifier: nestedQualifierOf(exportName), subKey: subKeyOf(exportName),
+    node, moduleSpecifier, modulePath, exportName, localName: localNameOf(exportName, modulePath),
+    nestedQualifier: nestedQualifierOf(exportName), isTypeOf: node.isTypeOf,
+    hasAttributes: node.attributes !== undefined,
   }
 }
 const literalArgumentOf = (node: ImportTypeNode): Node | undefined =>

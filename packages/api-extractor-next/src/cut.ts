@@ -6,13 +6,15 @@ import {
 import { collectBindingRenames, isPrivateDeclaration, localNameOf } from './cut-bindings.js'
 import { appendGap, appendPieces, gapTextBefore } from './cut-pieces.js'
 import type { DeclarationKind, RawChildPiece, RawDeclaration, RawPiece } from './model.js'
+import type { IdentifierTarget } from './resolver-types.js'
 import { commentOf } from './syntax.js'
 
 export type CutMode = { readonly insideTypeLiteral: boolean; readonly insideNamespace: boolean }
 export type CutContext = {
   readonly sourceFile: SourceFile
-  readonly identifierTargets: ReadonlyMap<Node, string>
+  readonly identifierTargets: ReadonlyMap<Node, IdentifierTarget>
   readonly importTypeTargets: ReadonlyMap<Node, { readonly targetId: string; readonly nestedQualifier: string }>
+  readonly shadowedNames: ReadonlyMap<Node, ReadonlyArray<string>>
   readonly bindingRenames: ReadonlyMap<Node, string>
 }
 type CutOptions = { readonly isRoot: boolean; readonly comment?: string; readonly variablePrefix?: string; readonly mode?: CutMode }
@@ -113,8 +115,19 @@ const textLeaf = (text: string): FlatResult => {
 const nonEmptyTextLeaf = (text: string): FlatResult =>
   text === '' ? { pieces: [], skipGapAfter: false } : { pieces: [{ kind: 'text', text }], skipGapAfter: false }
 const identifierLeaf = (node: Node, text: string, context: CutContext): FlatResult => {
-  const targetId = context.identifierTargets.get(node)
-  return targetId === undefined ? textLeaf(text) : { pieces: [{ kind: 'ref', entityId: targetId, originalName: text }], skipGapAfter: false }
+  const target = context.identifierTargets.get(node)
+  if (target === undefined) return textLeaf(text)
+  const shadowedNames = context.shadowedNames.get(node)
+  const ref: RawPiece = {
+    kind: 'ref',
+    entityId: target.entityId,
+    originalName: target.originalName,
+    ...(shadowedNames === undefined || shadowedNames.length === 0 ? {} : { shadowedNames }),
+  }
+  const suffix = target.suffix
+  return suffix === undefined || suffix === ''
+    ? { pieces: [ref], skipGapAfter: false }
+    : { pieces: [ref, { kind: 'text', text: suffix }], skipGapAfter: false }
 }
 type ExportSpecifierNode = Node & { readonly propertyName?: Node; readonly name: Node }
 const isExportSpecifier = (node: Node): node is ExportSpecifierNode => node.kind === SyntaxKind.ExportSpecifier
@@ -126,9 +139,9 @@ const namespaceExportTargetOf = (
   node: ExportSpecifierNode, context: CutContext,
 ): NamespaceExportTarget | undefined => {
   const targetNode = exportSpecifierTargetNodeOf(node)
-  const targetId = context.identifierTargets.get(targetNode)
-  if (targetId === undefined) return undefined
-  return { targetNode, targetId }
+  const target = context.identifierTargets.get(targetNode)
+  if (target === undefined || (target.suffix !== undefined && target.suffix !== '')) return undefined
+  return { targetNode, targetId: target.entityId }
 }
 const namespaceExportResultFor = (
   node: ExportSpecifierNode, context: CutContext, target: NamespaceExportTarget,
@@ -158,12 +171,20 @@ const importTypePieces = (node: ImportTypeNode, context: CutContext, mode: CutMo
   (node.typeArguments ?? []).map((argument) => flattenNode(argument, context, mode, node.kind).pieces)
 const importTypeTargetResult = (
   node: ImportTypeNode, target: { readonly targetId: string; readonly nestedQualifier: string }, context: CutContext, mode: CutMode,
-): FlatResult => ({
-  pieces: [{
-    kind: 'importType', entityId: target.targetId, nestedQualifier: target.nestedQualifier, typeArguments: importTypePieces(node, context, mode),
-  }],
-  skipGapAfter: false,
-})
+): FlatResult => {
+  const shadowedNames = context.shadowedNames.get(node)
+  const piece: RawPiece = {
+    kind: 'importType',
+    entityId: target.targetId,
+    nestedQualifier: target.nestedQualifier,
+    typeArguments: importTypePieces(node, context, mode),
+    ...(shadowedNames === undefined || shadowedNames.length === 0 ? {} : { shadowedNames }),
+  }
+  return {
+    pieces: node.isTypeOf ? [{ kind: 'text', text: 'typeof ' }, piece] : [piece],
+    skipGapAfter: false,
+  }
+}
 const bindingNameFor = (node: Node, renamed: string): string | undefined => (isBindingPattern(node) ? renamed : undefined)
 const renamedBindingOf = (node: Node, context: CutContext): string | undefined => {
   const renamed = context.bindingRenames.get(node)

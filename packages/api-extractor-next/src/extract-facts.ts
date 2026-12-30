@@ -3,7 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast'
 import { Compiler, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
-import type { CompilerFailure, ExtractFailure } from './errors.schema.js'
+import { UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ExtractReportRequest } from './request.schema.js'
@@ -58,7 +58,8 @@ const cutOptionsForRecord = (record: LocalDeclarationRecord) => ({
 })
 const recordContext = (index: FileIndex, indexData: ExtractionIndex) => ({
   sourceFile: index.sourceFile, identifierTargets: indexData.identifierTargets,
-  importTypeTargets: indexData.importTypeTargets, bindingRenames: new Map<Node, string>(),
+  importTypeTargets: indexData.importTypeTargets, shadowedNames: index.shadowedNames,
+  bindingRenames: new Map<Node, string>(),
 })
 const declarationsForRecord = (
   indexes: ReadonlyMap<string, FileIndex>, indexData: ExtractionIndex, record: LocalDeclarationRecord,
@@ -235,6 +236,16 @@ const factsFromIndexes = (input: {
       loaded: input.loaded, indexes: input.indexes, entryPoint: input.request.entryPoint,
     })
     const state = createFactState(input.indexes, indexData)
+    const invalidExport = indexData.entryExports.find((entry) =>
+      entry.entityId.startsWith('local:') &&
+      !state.localRecordsBySymbol.has(Number(entry.entityId.slice('local:'.length))))
+    if (invalidExport !== undefined) {
+      return yield* UnwritableDeclaration.make({
+        entryPoint: input.request.entryPoint,
+        declaration: invalidExport.exportName,
+        reason: 'the export resolves through an alias whose declaration is not a source declaration record',
+      })
+    }
     includeEntryExports(state)
     const globalNames = yield* compiler.namesInScope
     return assembleFacts({

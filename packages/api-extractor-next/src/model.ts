@@ -104,7 +104,12 @@ export type ApiModel = {
 }
 
 export type RawTextPiece = { readonly kind: 'text'; readonly text: string }
-export type RawRefPiece = { readonly kind: 'ref'; readonly entityId: string; readonly originalName: string }
+export type RawRefPiece = {
+  readonly kind: 'ref'
+  readonly entityId: string
+  readonly originalName: string
+  readonly shadowedNames?: ReadonlyArray<string>
+}
 export type RawNamespaceExportPiece = {
   readonly kind: 'namespaceExport'
   readonly entityId: string
@@ -116,6 +121,7 @@ export type RawImportTypePiece = {
   readonly entityId: string
   readonly nestedQualifier: string
   readonly typeArguments: ReadonlyArray<ReadonlyArray<RawPiece>>
+  readonly shadowedNames?: ReadonlyArray<string>
 }
 export type RawBracePiece = { readonly kind: 'brace'; readonly text: '{' | '}' }
 export type RawChildPiece = {

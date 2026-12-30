@@ -7,6 +7,7 @@ import type {
 import { assignNames } from './naming.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import { sortKeyOf } from './ordering.js'
+import { shadowedNamesByEntity } from './shadowed-names.js'
 
 const TAG_RANK: Record<ReleaseTag, number> = { none: -1, internal: 0, alpha: 1, beta: 2, public: 3 }
 const tagRank = (tag: ReleaseTag): number => TAG_RANK[tag]
@@ -61,7 +62,7 @@ const singleExportName = (entity: RawEntityFact): string | undefined => {
   return single === undefined ? undefined : namedSingleExport(single, entity.exportNames.length)
 }
 const namedImportName = (entity: RawEntityFact): string | undefined =>
-  entity.importInfo?.importKind === 'named' ? namedSingleFor(entity.importInfo.exportName) : undefined
+  entity.importInfo?.importKind === 'named' ? namedSingleFor(entity.localName) : undefined
 const idealNameOf = (entity: RawEntityFact): string =>
   singleExportName(entity) ?? namedImportName(entity) ?? entity.localName
 const sortedUnique = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
@@ -284,10 +285,13 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
   const visibleIds = visibleEntityIdsOf(facts.entities)
   const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id) || reachableSet.has(entity.id))
   const namedIds = new Set(namedEntities.map((entity) => entity.id))
+  const shadowedNames = shadowedNamesByEntity(facts.entities)
+  const forbiddenOf = (entity: RawEntityFact): ReadonlyArray<string> => [...(shadowedNames.get(entity.id) ?? [])]
   const entries = namedEntities.map((entity) => ({
     idealName: idealNameOf(entity),
     exportNames: entity.exportNames,
     declared: isConsumable(entity) || entity.importInfo !== undefined,
+    forbidden: forbiddenOf(entity),
   }))
   const names = assignNames({ entries, globalNames: facts.globalNames })
   const nameById = new Map(namedEntities.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
@@ -297,6 +301,7 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
     idealName: idealNameOf(entity),
     exportNames: entity.exportNames,
     declared: isConsumable(entity) || entity.importInfo !== undefined,
+    forbidden: forbiddenOf(entity),
   }))
   const rollupNames = assignNames({ entries: rollupEntries, globalNames: facts.globalNames })
   const rollupNameById = new Map(

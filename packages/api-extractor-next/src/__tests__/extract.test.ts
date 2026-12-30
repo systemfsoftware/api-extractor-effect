@@ -2,7 +2,7 @@ import { NodeServices } from '@effect/platform-node'
 import { describe } from '@systemfsoftware/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import type { CompilerFailure } from '../errors.schema.js'
-import { extractReport, type ExtractReportRequest } from '../mod.js'
+import { extractOutputs, extractReport, type ExtractReportRequest } from '../mod.js'
 
 const tsconfig = `{
   "compilerOptions": {
@@ -64,6 +64,217 @@ const externalPackageFiles: ReadonlyArray<readonly [string, string]> = [
   ['node_modules/external-pkg/package.json', '{"name":"external-pkg","version":"1.0.0","types":"index.d.ts"}'],
   ['node_modules/external-pkg/index.d.ts', 'export interface ExternalThing { readonly value: string }\n'],
 ]
+
+const dtsTsconfig = `{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  }
+}
+`
+
+const dtsProject = (
+  entryText: string,
+  files: ReadonlyArray<readonly [string, string]> = [],
+) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const projectFolder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'api-extractor-next-import-' })
+    const projectFiles: ReadonlyArray<readonly [string, string]> = [
+      ['tsconfig.json', dtsTsconfig],
+      ['package.json', '{"name":"@example/import-meaning","version":"1.0.0","types":"./index.d.ts"}'],
+      ['index.d.ts', entryText],
+      ...files,
+    ]
+    yield* Effect.forEach(projectFiles, ([file, text]) => writeProjectFile(fileSystem, path, projectFolder, file, text))
+    return {
+      projectFolder,
+      entryPoint: 'index.d.ts',
+      tsconfigFilePath: 'tsconfig.json',
+      packageName: '@example/import-meaning',
+    } satisfies ExtractReportRequest
+  })
+
+const dtsOutputsOf = (entryText: string, files?: ReadonlyArray<readonly [string, string]>) =>
+  dtsProject(entryText, files).pipe(
+    Effect.flatMap((request) => extractOutputs(request)),
+    Effect.map((result) => ({ report: result.reportText, rollup: result.rollups.untrimmed })),
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  )
+
+const dtsErrorOf = (entryText: string, files?: ReadonlyArray<readonly [string, string]>) =>
+  dtsProject(entryText, files).pipe(
+    Effect.flatMap((request) => extractOutputs(request)),
+    Effect.flip,
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  )
+
+describe('extractOutputs on import meaning', (it) => {
+  it('Should_KeepTypeofAndStarImport_When_ImportTypeHasNoMember', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      "/** @public */\nexport type A = typeof import('foo');\n/** @public */\nexport type B = keyof typeof import('foo');\n",
+      [['foo.d.ts', "declare module 'foo' { export class FooClass { x: 1 } }\n"]],
+    )
+    yield* expect({
+      reportStar: report.includes("import * as foo from 'foo';"),
+      reportTypeof: report.includes('export type A = typeof foo;'),
+      reportKeyof: report.includes('export type B = keyof typeof foo;'),
+      noNamedImport: !report.includes("import type { foo } from 'foo';"),
+      rollupTypeof: rollup.includes('export declare type A = typeof foo;'),
+      rollupKeyof: rollup.includes('export declare type B = keyof typeof foo;'),
+    }).toEqual({
+      reportStar: true, reportTypeof: true, reportKeyof: true, noNamedImport: true,
+      rollupTypeof: true, rollupKeyof: true,
+    })
+  })
+
+  it('Should_KeepImportAttributesInline_When_ImportTypeHasAttributes', function* ({ expect }) {
+    const { report, rollup } = yield* dtsOutputsOf(
+      [
+        '/** @public */',
+        "export type A = typeof import('foo', { with: { type: 'json' } });",
+        '/** @public */',
+        "export type B = typeof import('./data.json', { with: { type: 'json' } });",
+        '',
+      ].join('\n'),
+      [
+        ['foo.d.ts', "declare module 'foo' { export class FooClass { x: 1 } }\n"],
+        ['data.json', '{"a": 1}\n'],
+      ],
+    )
+    const external = "typeof import('foo', { with: { type: 'json' } })"
+    const local = "typeof import('./data.json', { with: { type: 'json' } })"
+    yield* expect({
+      reportExternal: report.includes(external),
+      reportLocal: report.includes(local),
+      rollupExternal: rollup.includes(external),
+      rollupLocal: rollup.includes(local),
+      noSyntheticImport: !report.includes("import type { foo } from 'foo';"),
+    }).toEqual({
+      reportExternal: true, reportLocal: true, rollupExternal: true, rollupLocal: true, noSyntheticImport: true,
+    })
+  })
+
+  it('Should_RenameImportOnce_When_TypeParamInferMappedAndParamShadowIt', function* ({ expect }) {
+    const entry = [
+      '/** @public */',
+      "export interface TypeParam<FooClass> { p: import('foo').FooClass }",
+      '/** @public */',
+      "export type Infer<T> = T extends infer FooClass ? import('foo').FooClass : never",
+      '/** @public */',
+      "export type Mapped<T> = { [FooClass in keyof T]: import('foo').FooClass }",
+      '/** @public */',
+      "export declare function fnParam(FooClass: number): typeof import('foo').FooClass",
+      '',
+    ].join('\n')
+    const files = [['foo.d.ts', "declare module 'foo' { export class FooClass { x: 1 } }\n"] as const] as const
+    const { report, rollup } = yield* dtsOutputsOf(entry, files)
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      renamedImport: text.split("import { FooClass as FooClass_2 } from 'foo';").length - 1 >= 2,
+      noOriginalImport: !text.includes("import { FooClass } from 'foo';"),
+      typeParamUse: text.includes('p: FooClass_2'),
+      inferUse: text.includes('T extends infer FooClass ? FooClass_2 : never'),
+      mappedUse: text.includes('[FooClass in keyof T]: FooClass_2'),
+      paramUse: text.includes('fnParam(FooClass: number): typeof FooClass_2'),
+    }).toEqual({
+      renamedImport: true, noOriginalImport: true, typeParamUse: true,
+      inferUse: true, mappedUse: true, paramUse: true,
+    })
+  })
+
+  it('Should_RenameAliasedImport_When_TypeParamShadowsItTwoLevelsDeep', function* ({ expect }) {
+    const entry = [
+      "import { Action as ReduxAction } from 'redux';",
+      '/** @public */',
+      'export interface Uses { a: ReduxAction }',
+      '/** @public */',
+      "export interface Outer<ReduxAction> { nested: { inner: import('redux').Action } }",
+      '',
+    ].join('\n')
+    const { report, rollup } = yield* dtsOutputsOf(entry, [
+      ['redux.d.ts', "declare module 'redux' { export interface Action { type: string } }\n"],
+    ])
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      renamed: text.includes("import { Action as ReduxAction_2 } from 'redux';"),
+      uses: text.includes('a: ReduxAction_2'),
+      nested: text.includes('inner: ReduxAction_2'),
+      noOriginalUse: !text.includes('a: Action'),
+    }).toEqual({ renamed: true, uses: true, nested: true, noOriginalUse: true })
+  })
+
+  it('Should_KeepDefaultImportAndParameterMeanings_When_TypeParamAndParamShareItsName', function* ({ expect }) {
+    const entry = [
+      "import FooClass from 'foo';",
+      '/** @public */',
+      'export interface F<FooClass> { p: typeof FooClass }',
+      '/** @public */',
+      'export declare function g(FooClass: number): typeof FooClass',
+      '',
+    ].join('\n')
+    const { report, rollup } = yield* dtsOutputsOf(entry, [
+      ['foo.d.ts', "declare module 'foo' { export default class FooClass { x: 1 } }\n"],
+    ])
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      importKept: text.split("import FooClass from 'foo';").length - 1 >= 2,
+      interfaceUse: text.includes('p: typeof FooClass }'),
+      paramUse: text.includes('g(FooClass: number): typeof FooClass'),
+    }).toEqual({ importKept: true, interfaceUse: true, paramUse: true })
+  })
+
+  it('Should_QualifyImportedEqualsAlias_When_ItAliasesNestedExternalMember', function* ({ expect }) {
+    const entry = [
+      "import * as foo from 'foo';",
+      'import Alias = foo.Inner.Deep;',
+      '/** @public */',
+      'export declare class NormalClass { mem: Alias }',
+      '',
+    ].join('\n')
+    const { report, rollup } = yield* dtsOutputsOf(entry, [
+      ['foo.d.ts', "declare module 'foo' { export namespace Inner { export class Deep { d: 1 } } }\n"],
+    ])
+    const text = `${report}\n${rollup}`
+    yield* expect({
+      importKept: text.split("import * as foo from 'foo';").length - 1 >= 2,
+      memberQualified: text.includes('mem: foo.Inner.Deep'),
+      aliasDropped: !text.includes('Alias'),
+    }).toEqual({ importKept: true, memberQualified: true, aliasDropped: true })
+  })
+
+  it('Should_FailWithUnwritableDeclaration_When_ImportTypeHasNoMemberOrTypeof', function* ({ expect }) {
+    const error = yield* dtsErrorOf("/** @public */\nexport type M = import('foo');\n")
+    yield* expect(error).toMatchObject({
+      _tag: 'UnwritableDeclaration',
+      declaration: 'M',
+    })
+  })
+
+  it('Should_FailWithUnwritableDeclaration_When_ImportedEqualsAliasIsExported', function* ({ expect }) {
+    const entry = [
+      "import * as foo from 'foo';",
+      'import Alias = foo.X;',
+      '/** @public */',
+      'export { Alias };',
+      '',
+    ].join('\n')
+    const error = yield* dtsErrorOf(entry, [
+      ['foo.d.ts', "declare module 'foo' { export interface X { x: 1 } }\n"],
+    ])
+    yield* expect(error).toMatchObject({
+      _tag: 'UnwritableDeclaration',
+      declaration: 'Alias',
+    })
+  })
+})
 
 describe('extractReport on invalid entry modules', (it) => {
   it('Should_FailWithUnresolvedExport_When_EntryExportsMissingNamespace', function* ({ expect }) {
