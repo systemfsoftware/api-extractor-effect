@@ -106,13 +106,16 @@ const localInlineName = (raw: RawEntityFact, exportNames: ReadonlyArray<string>)
 const isTypeOnlyDeclarationKind = (kind: RawDeclaration['kind']): boolean => kind === 'interface' || kind === 'typeAlias'
 const inlineExportIsTypeOnly = (raw: Extract<RawEntityFact, { readonly kind: 'local' }>): boolean =>
   raw.declarations.every((declaration) => isTypeOnlyDeclarationKind(declaration.kind))
+const isLocalInlineTypeOnly = (raw: RawEntityFact): boolean =>
+  raw.kind === 'local' && inlineExportIsTypeOnly(raw)
+const inlineAllowedForTypeOnly = (
+  raw: RawEntityFact, typeOnlyExportNames: ReadonlyArray<string>, inlineName: string,
+): boolean => !typeOnlyExportNames.includes(inlineName) || isLocalInlineTypeOnly(raw)
 const shouldInlineExport = (
   raw: RawEntityFact, exportNames: ReadonlyArray<string>, typeOnlyExportNames: ReadonlyArray<string>, nameForEmit: string,
-): boolean => {
-  const inlineName = localInlineName(raw, exportNames)
-  if (inlineName === undefined || inlineName !== nameForEmit) return false
-  return !typeOnlyExportNames.includes(inlineName) || (raw.kind === 'local' && inlineExportIsTypeOnly(raw))
-}
+): boolean =>
+  localInlineName(raw, exportNames) === nameForEmit &&
+  inlineAllowedForTypeOnly(raw, typeOnlyExportNames, nameForEmit)
 const declarationsOfLocal = (raw: Extract<RawEntityFact, { readonly kind: 'local' }>, packageName: string): readonly [Declaration, ...Declaration[]] => {
   const declared = raw.declarations.map((declaration) => buildDeclaration(declaration, undefined, packageName))
   const [first, ...rest] = declared
@@ -168,75 +171,117 @@ const buildEntity = (raw: RawEntityFact, packageName: string, nameForEmit: strin
 const nameAt = (names: ReadonlyArray<string>, index: number, fallback: string): string => names[index] ?? fallback
 
 type ReachQueueItem = { readonly id: string; readonly viaNamespace: boolean }
+type ReachContext = {
+  readonly byId: ReadonlyMap<string, RawEntityFact>
+  readonly queue: Array<ReachQueueItem>
+  readonly expandedNamespaces: Set<string>
+  readonly expandedMembers: Set<string>
+}
+const hasNamespaceDeclaration = (fact: RawEntityFact): boolean =>
+  fact.declarations.some((declaration) => declaration.kind === 'namespace')
 const isNamespaceFact = (fact: RawEntityFact): boolean =>
-  fact.kind === 'namespace' || fact.declarations.some((declaration) => declaration.kind === 'namespace')
+  fact.kind === 'namespace' || hasNamespaceDeclaration(fact)
+const hasNamedOrDeclared = (fact: RawEntityFact): boolean =>
+  fact.exportNames.length > 0 || fact.declarations.length > 0
 const isPrintableFact = (fact: RawEntityFact): boolean =>
-  fact.exportNames.length > 0 || fact.declarations.length > 0 || fact.kind === 'namespace'
+  hasNamedOrDeclared(fact) || fact.kind === 'namespace'
+const reachContextOf = (facts: ExtractionFacts): ReachContext => ({
+  byId: new Map(facts.entities.map((entity) => [entity.id, entity])),
+  queue: [], expandedNamespaces: new Set<string>(), expandedMembers: new Set<string>(),
+})
+const enqueueReach = (context: ReachContext, id: string, viaNamespace: boolean): void => {
+  context.queue.push({ id, viaNamespace })
+}
+const enqueueAllReach = (context: ReachContext, ids: ReadonlyArray<string>, viaNamespace: boolean): void => {
+  ids.forEach((id) => enqueueReach(context, id, viaNamespace))
+}
+const enqueueEntryExports = (context: ReachContext, facts: ExtractionFacts): void => {
+  facts.entryExports.forEach((entry) => enqueueReach(context, entry.entityId, false))
+}
+const markExpanded = (seen: Set<string>, id: string): boolean => {
+  if (seen.has(id)) return false
+  seen.add(id)
+  return true
+}
+const namespaceTargetIdsOf = (fact: RawEntityFact): ReadonlyArray<string> =>
+  fact.kind === 'namespace' ? fact.namespaceExports.map((entry) => entry.targetId) : []
+const expandNamespaceFact = (context: ReachContext, fact: RawEntityFact): void => {
+  if (!markExpanded(context.expandedNamespaces, fact.id)) return
+  enqueueAllReach(context, fact.references, true)
+  enqueueAllReach(context, namespaceTargetIdsOf(fact), true)
+}
+const shouldExpandMember = (context: ReachContext, item: ReachQueueItem, fact: RawEntityFact): boolean =>
+  item.viaNamespace && markExpanded(context.expandedMembers, fact.id)
+const expandMemberFact = (context: ReachContext, item: ReachQueueItem, fact: RawEntityFact): void => {
+  if (!shouldExpandMember(context, item, fact)) return
+  enqueueAllReach(context, fact.references, true)
+}
+const visitQueueFact = (
+  context: ReachContext, item: ReachQueueItem, fact: RawEntityFact, reachable: Array<string>,
+): void => {
+  reachable.push(item.id)
+  if (isNamespaceFact(fact)) { expandNamespaceFact(context, fact); return }
+  expandMemberFact(context, item, fact)
+}
+const visitQueueItem = (context: ReachContext, item: ReachQueueItem, reachable: Array<string>): void => {
+  const fact = context.byId.get(item.id)
+  if (fact !== undefined) visitQueueFact(context, item, fact, reachable)
+}
+const drainQueue = (context: ReachContext, reachable: Array<string>, index: number): void => {
+  const item = context.queue[index]
+  if (item === undefined) return
+  visitQueueItem(context, item, reachable)
+  drainQueue(context, reachable, index + 1)
+}
+const printableFactAt = (context: ReachContext, id: string): boolean => {
+  const fact = context.byId.get(id)
+  return fact !== undefined && isPrintableFact(fact)
+}
 const reachableIdsOf = (facts: ExtractionFacts): ReadonlyArray<string> => {
-  const byId = new Map(facts.entities.map((entity) => [entity.id, entity]))
-  const queue: Array<ReachQueueItem> = []
-  const enqueue = (id: string, viaNamespace: boolean): void => { queue.push({ id, viaNamespace }) }
-  facts.entryExports.forEach((entry) => enqueue(entry.entityId, false))
-  facts.entities.forEach((fact) => {
-    if (fact.consumed === true) enqueue(fact.id, true)
-  })
-  const expandedNamespaces = new Set<string>()
-  const expandedMembers = new Set<string>()
+  const context = reachContextOf(facts)
+  enqueueEntryExports(context, facts)
   const reachable: Array<string> = []
-  for (let index = 0; index < queue.length; index += 1) {
-    const item = queue[index]
-    if (item === undefined) continue
-    const fact = byId.get(item.id)
-    if (fact === undefined) continue
-    reachable.push(item.id)
-    if (isNamespaceFact(fact)) {
-      if (!expandedNamespaces.has(fact.id)) {
-        expandedNamespaces.add(fact.id)
-        fact.references.forEach((reference) => enqueue(reference, true))
-        if (fact.kind === 'namespace') {
-          fact.namespaceExports.forEach((entry) => enqueue(entry.targetId, true))
-        }
-      }
-      continue
-    }
-    if (item.viaNamespace && !expandedMembers.has(fact.id)) {
-      expandedMembers.add(fact.id)
-      fact.references.forEach((reference) => enqueue(reference, true))
-    }
-  }
-  return reachable.filter((id) => {
-    const fact = byId.get(id)
-    return fact !== undefined && isPrintableFact(fact)
-  })
+  drainQueue(context, reachable, 0)
+  return reachable.filter((id) => printableFactAt(context, id))
 }
 
+const rankOfEntity = (rankOfId: ReadonlyMap<string, number>, id: string): ReadonlyArray<number> => {
+  const rank = rankOfId.get(id)
+  return rank === undefined ? [] : [rank]
+}
+const buildEntityRank = (
+  facts: ExtractionFacts, names: ReadonlyArray<string>, printedRanks: ReadonlySet<number>,
+  entityIndex: number, rank: number,
+): ReadonlyArray<Entity> => {
+  const entity = facts.entities[entityIndex]
+  if (entity === undefined) return []
+  return [
+    buildEntity(
+      entity, facts.packageName, nameAt(names, entityIndex, entity.localName), printedRanks.has(rank),
+    ),
+  ]
+}
+const rankEntryAt = (facts: ExtractionFacts, rankOfId: Map<string, number>, entityIndex: number, rank: number): void => {
+  const entity = facts.entities[entityIndex]
+  if (entity !== undefined) rankOfId.set(entity.id, rank)
+}
+const sortKeyAt = (sortKeys: ReadonlyArray<string>, index: number): string => sortKeys[index] ?? ''
+const compareSortKeys = (sortKeys: ReadonlyArray<string>) =>
+  (left: number, right: number): number => Order.String(sortKeyAt(sortKeys, left), sortKeyAt(sortKeys, right))
 export const buildModel = (facts: ExtractionFacts): ApiModel => {
   const entries = facts.entities.map((entity) => ({ idealName: idealNameOf(entity), exportNames: entity.exportNames }))
   const names = assignNames({ entries, globalNames: facts.globalNames })
   const sortKeys = facts.entities.map((entity, index) => sortKeyOf(nameAt(names, index, entity.localName)))
-  const order = facts.entities.map((_, index) => index).sort((left, right) =>
-    Order.String(sortKeys[left] ?? '', sortKeys[right] ?? ''))
+  const order = facts.entities.map((_, index) => index).sort(compareSortKeys(sortKeys))
   const rankOfId = new Map<string, number>()
-  order.forEach((entityIndex, rank) => {
-    const entity = facts.entities[entityIndex]
-    if (entity !== undefined) rankOfId.set(entity.id, rank)
-  })
+  order.forEach((entityIndex, rank) => rankEntryAt(facts, rankOfId, entityIndex, rank))
   const reachableRanks = reachableIdsOf(facts)
-    .flatMap((id) => {
-      const rank = rankOfId.get(id)
-      return rank === undefined ? [] : [rank]
-    })
+    .flatMap((id) => rankOfEntity(rankOfId, id))
     .sort((left, right) => left - right)
   const printedRanks = new Set(printedRanksOf(reachableRanks))
-  const entities = order.flatMap((entityIndex, rank) => {
-    const entity = facts.entities[entityIndex]
-    if (entity === undefined) return []
-    return [
-      buildEntity(
-        entity, facts.packageName, nameAt(names, entityIndex, entity.localName), printedRanks.has(rank),
-      ),
-    ]
-  })
+  const entities = order.flatMap((entityIndex, rank) =>
+    buildEntityRank(facts, names, printedRanks, entityIndex, rank),
+  )
   return {
     packageName: facts.packageName, entryPoint: facts.entryPoint, entities,
     starExportedExternalModulePaths: starPathsOf(facts.starExportedExternalModulePaths),

@@ -52,16 +52,18 @@ const IMPORT_LINES: Record<ImportInfo['importKind'], (info: ImportInfo, nameForE
 }
 export const importLineOf = (input: { readonly info: ImportInfo; readonly nameForEmit: string }): string =>
   IMPORT_LINES[input.info.importKind](input.info, input.nameForEmit)
-const namedExportLine = (entity: Entity, exportName: string, typeOnly: boolean): string => {
-  const clause = entity.nameForEmit !== exportName ? `${entity.nameForEmit} as ${exportName}` : exportName
-  return `${typeOnly ? 'export type' : 'export'} { ${clause} }`
-}
+const exportClauseOf = (entity: Entity, exportName: string): string =>
+  entity.nameForEmit !== exportName ? `${entity.nameForEmit} as ${exportName}` : exportName
+const exportKeywordOf = (typeOnly: boolean): string => (typeOnly ? 'export type' : 'export')
+const namedExportLine = (entity: Entity, exportName: string, typeOnly: boolean): string =>
+  `${exportKeywordOf(typeOnly)} { ${exportClauseOf(entity, exportName)} }`
+const defaultExportLine = (entity: Entity, typeOnly: boolean): string =>
+  typeOnly ? `export type { ${entity.nameForEmit} as default }` : `export default ${entity.nameForEmit};`
 const exportLineOf = (entity: Entity, exportName: string): string => {
   const typeOnly = entity.typeOnlyExportNames.includes(exportName)
-  if (exportName === 'default') {
-    return typeOnly ? `export type { ${entity.nameForEmit} as default }` : `export default ${entity.nameForEmit};`
-  }
-  return namedExportLine(entity, exportName, typeOnly)
+  return exportName === 'default'
+    ? defaultExportLine(entity, typeOnly)
+    : namedExportLine(entity, exportName, typeOnly)
 }
 export const exportLinesOf = (entity: Entity): ReadonlyArray<string> =>
   entity.shouldInlineExport ? [] : entity.exportNames.map((exportName) => exportLineOf(entity, exportName))

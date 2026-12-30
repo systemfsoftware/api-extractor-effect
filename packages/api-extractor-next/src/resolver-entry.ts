@@ -83,7 +83,7 @@ const loadedFileAt = (state: ResolverState, star: EntryStar): Effect.Effect<Sour
 const symbolAtLoadedFile = (
   state: ResolverState, file: SourceFile | undefined,
 ): Effect.Effect<Symbol | undefined, ExtractFailure> =>
-  file === undefined ? Effect.succeed(undefined) : state.compiler.symbolAt(file)
+  file === undefined ? Effect.undefined : state.compiler.symbolAt(file)
 const namesAtSymbol = (
   state: ResolverState, symbol: Symbol | undefined,
 ): Effect.Effect<ReadonlyArray<string>, ExtractFailure> =>

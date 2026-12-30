@@ -146,14 +146,19 @@ const addExportName = (fact: MutableFact, exportName: string): void => {
 const addTypeOnlyExportName = (fact: MutableFact, exportName: string): void => {
   if (!fact.typeOnlyExportNames.includes(exportName)) fact.typeOnlyExportNames.push(exportName)
 }
+const addEntryExportName = (
+  fact: MutableFact, entry: { readonly exportName: string; readonly typeOnly?: true },
+): void => {
+  addExportName(fact, entry.exportName)
+  if (entry.typeOnly === true) addTypeOnlyExportName(fact, entry.exportName)
+}
 const addEntryExport = (
   state: FactState,
   entry: { readonly exportName: string; readonly entityId: string; readonly typeOnly?: true },
 ): void => {
   const fact = ensureFact(state, entry.entityId)
   if (fact === undefined) return
-  addExportName(fact, entry.exportName)
-  if (entry.typeOnly === true) addTypeOnlyExportName(fact, entry.exportName)
+  addEntryExportName(fact, entry)
 }
 const visitFact = (state: FactState, visited: Set<string>, id: string): void => {
   if (visited.has(id)) return

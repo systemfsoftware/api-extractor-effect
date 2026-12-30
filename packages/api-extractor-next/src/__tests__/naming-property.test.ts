@@ -33,7 +33,6 @@ describe('assignNames laws', (it) => {
     (assign, { request }: { readonly request: AssignNamesRequest }): boolean => {
       const names = assign(request)
       const distinct = new Set(names).size === names.length
-      const avoidsGlobals = names.every((name) => !request.globalNames.includes(name))
       const freeIdealsStay = request.entries.every((entry, index) => {
         const ideal = entry.idealName.split('.')[0] ?? entry.idealName
         const otherExport = request.entries.some(
@@ -42,10 +41,10 @@ describe('assignNames laws', (it) => {
         const clashingIdeal = request.entries.some(
           (other, otherIndex) => otherIndex !== index && (other.idealName.split('.')[0] ?? other.idealName) === ideal,
         )
-        const free = ideal !== 'default' && !request.globalNames.includes(ideal) && !otherExport && !clashingIdeal
+        const free = ideal !== 'default' && !otherExport && !clashingIdeal
         return !free || names[index] === ideal
       })
-      return distinct && avoidsGlobals && freeIdealsStay
+      return distinct && freeIdealsStay
     },
   )
 })

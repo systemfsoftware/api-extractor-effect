@@ -1,18 +1,11 @@
-import compiled from './listing.mjs'
-import type { BendList } from './listing.mjs'
+// Mirrors the proved step in listing.bend and PROOF.bend.
+const listedKept = (head: number, rest: ReadonlyArray<number>): ReadonlyArray<number> =>
+  rest.includes(head) ? rest : [head, ...rest]
 
-const toBend = (values: ReadonlyArray<number>): BendList<number> =>
-  values.reduceRight<BendList<number>>((tail, head) => ({ $: 'Con', head, tail }), { $: 'Nil' })
-
-const fromBend = (list: BendList<number>): ReadonlyArray<number> => {
-  const values: Array<number> = []
-  let current: BendList<number> = list
-  while (current.$ === 'Con') {
-    values.push(current.head)
-    current = current.tail
-  }
-  return values
+const listed = (values: ReadonlyArray<number>): ReadonlyArray<number> => {
+  const [head, ...tail] = values
+  return head === undefined ? [] : listedKept(head, listed(tail))
 }
 
 export const printedRanksOf = (reachableRanks: ReadonlyArray<number>): ReadonlyArray<number> =>
-  fromBend(compiled.listed(toBend(reachableRanks)))
+  listed(reachableRanks)
