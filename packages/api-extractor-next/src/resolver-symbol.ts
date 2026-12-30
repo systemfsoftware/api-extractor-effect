@@ -1,18 +1,22 @@
 import { Effect } from 'effect'
 import { SymbolFlags, type NodeHandle, type Symbol } from 'typescript/async'
 import { SyntaxKind, type Declaration } from 'typescript/ast'
-import type { ExtractFailure } from './errors.schema.js'
-import type { Resolution, ResolverState } from './resolver-types.js'
-import { registerModuleEntity, type EntityIdResolver } from './resolver-namespace.js'
+import { UnresolvedExport, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
+import type {
+  ExportEntityIdResolver, IdentifierEntityIdResolver, Resolution, ResolverState, UnresolvedResolution,
+} from './resolver-types.js'
+import { registerModuleEntity } from './resolver-namespace.js'
 import type { SpecifierInfo } from './syntax-imports.js'
 
 export type SymbolResolver = {
-  readonly resolutionOf: (symbol: Symbol) => Effect.Effect<Resolution, ExtractFailure>
-  readonly entityIdOf: (symbol: Symbol) => Effect.Effect<string | undefined, ExtractFailure>
+  readonly identifierEntityIdOf: IdentifierEntityIdResolver
+  readonly exportEntityIdOf: ExportEntityIdResolver
 }
 type Search = { readonly chain: Array<Symbol>; readonly seen: Set<number> }
 
-const NO_RESOLUTION: Resolution = { kind: 'none' }
+const unresolved = (reason: UnresolvedResolution['reason'], modulePath?: string): UnresolvedResolution => ({
+  kind: 'unresolved', reason, ...(modulePath === undefined ? {} : { modulePath }),
+})
 const isDefined = <T>(value: T | undefined): value is T => value !== undefined
 const isAliasSymbol = (symbol: Symbol): boolean => (symbol.flags & SymbolFlags.Alias) !== 0
 export const isLocalPathOf = (input: {
@@ -31,11 +35,11 @@ const descriptorOptionsOf = (boundary: SpecifierInfo) => ({
 })
 const localResolutionOf = (symbol: Symbol): Resolution => ({ kind: 'local', symbolId: symbol.id })
 const importResolutionOf = (descriptorKey: string): Resolution => ({ kind: 'import', descriptorKey })
-const moduleResolutionOf = (target: Symbol | undefined, namespaceExport: boolean): Resolution =>
-  target === undefined ? NO_RESOLUTION : { kind: 'module', moduleSymbol: target, namespaceExport }
+const moduleResolutionOf = (symbol: Symbol, namespaceExport: boolean): Resolution =>
+  ({ kind: 'module', moduleSymbol: symbol, namespaceExport })
 const externalModuleResolutionOf = (target: Symbol | undefined, boundary: SpecifierInfo): Resolution =>
   target === undefined
-    ? NO_RESOLUTION
+    ? unresolved('missing-module', boundary.modulePath)
     : { kind: 'module', moduleSymbol: target, modulePath: boundary.modulePath, namespaceExport: true }
 
 const localHandlesOf = (state: ResolverState, symbol: Symbol): ReadonlyArray<NodeHandle<Declaration>> =>
@@ -43,7 +47,7 @@ const localHandlesOf = (state: ResolverState, symbol: Symbol): ReadonlyArray<Nod
 const nonAliasResolutionOfHandles = (symbol: Symbol, handles: ReadonlyArray<NodeHandle<Declaration>>): Resolution =>
   handles.some(isFileModuleHandle) ? moduleResolutionOf(symbol, false) : localResolutionOf(symbol)
 const nonAliasResolution = (symbol: Symbol, handles: ReadonlyArray<NodeHandle<Declaration>>): Resolution =>
-  handles.length === 0 ? NO_RESOLUTION : nonAliasResolutionOfHandles(symbol, handles)
+  handles.length === 0 ? unresolved('no-declaration') : nonAliasResolutionOfHandles(symbol, handles)
 
 const boundaryAtHandle = (
   state: ResolverState, handle: NodeHandle<Declaration>,
@@ -86,7 +90,10 @@ const localNamespaceResolution = (
   state: ResolverState, symbol: Symbol, boundary: SpecifierInfo,
 ): Effect.Effect<Resolution, ExtractFailure> =>
   state.compiler.immediateAlias(symbol).pipe(
-    Effect.map((target) => moduleResolutionOf(target, boundary.namespaceExport)),
+    Effect.map((target) =>
+      target === undefined
+        ? unresolved('missing-module', boundary.modulePath)
+        : moduleResolutionOf(target, boundary.namespaceExport)),
   )
 const localBoundaryResolution = (
   state: ResolverState, symbol: Symbol, boundary: SpecifierInfo,
@@ -134,12 +141,14 @@ const followUnseenAlias = (state: ResolverState, search: Search, next: Symbol): 
 }
 const followAlias = (state: ResolverState, search: Search, next: Symbol): Effect.Effect<Resolution, ExtractFailure> =>
   search.seen.has(next.id)
-    ? Effect.succeed(rememberResolution(state, search, NO_RESOLUTION))
+    ? Effect.succeed(rememberResolution(state, search, unresolved('alias-cycle')))
     : followUnseenAlias(state, search, next)
 const takeAlias = (state: ResolverState, search: Search, current: Symbol): Effect.Effect<Resolution, ExtractFailure> =>
   state.compiler.immediateAlias(current).pipe(
     Effect.flatMap((next) =>
-      next === undefined ? Effect.succeed(rememberResolution(state, search, NO_RESOLUTION)) : followAlias(state, search, next)),
+      next === undefined
+        ? Effect.succeed(rememberResolution(state, search, unresolved('missing-module')))
+        : followAlias(state, search, next)),
   )
 const stepResolution = (state: ResolverState, search: Search, current: Symbol): Effect.Effect<Resolution, ExtractFailure> =>
   directResolution(state, current).pipe(
@@ -153,27 +162,46 @@ const resolutionOfSymbol = (state: ResolverState, symbol: Symbol): Effect.Effect
   return stepResolution(state, search, symbol)
 }
 
-const isLocalResolution = (resolution: Resolution): resolution is Extract<Resolution, { readonly kind: 'local' }> =>
-  resolution.kind === 'local'
-const importKeyOf = (resolution: Resolution): string | undefined =>
-  resolution.kind === 'import' ? resolution.descriptorKey : undefined
-const nonModuleEntityId = (resolution: Resolution): string | undefined =>
-  isLocalResolution(resolution) ? `local:${resolution.symbolId}` : importKeyOf(resolution)
-const entityIdOfResolution = (
-  state: ResolverState, resolution: Resolution, hint: string, resolveEntityId: EntityIdResolver,
-): Effect.Effect<string | undefined, ExtractFailure> => {
+const nonModuleEntityId = (resolution: Extract<Resolution, { readonly kind: 'local' | 'import' }>): string =>
+  resolution.kind === 'local' ? `local:${resolution.symbolId}` : resolution.descriptorKey
+const entityIdOfResolved = (
+  state: ResolverState,
+  resolution: Exclude<Resolution, UnresolvedResolution>,
+  hint: string,
+  resolveEntityId: ExportEntityIdResolver,
+): Effect.Effect<string, CompilerFailure> => {
   if (resolution.kind === 'module') {
     return registerModuleEntity({ context: state, resolution, hint, resolveEntityId })
   }
   return Effect.succeed(nonModuleEntityId(resolution))
 }
+const unresolvedExportError = (
+  state: ResolverState, symbol: Symbol, resolution: UnresolvedResolution,
+): Effect.Effect<never, CompilerFailure> => {
+  const make = (modulePath: string): Effect.Effect<never, CompilerFailure> =>
+    Effect.fail(UnresolvedExport.make({ entryPoint: state.entryPoint, exportName: symbol.name, modulePath }))
+  if (resolution.modulePath !== undefined) return make(resolution.modulePath)
+  return boundaryForHandles(state, localHandlesOf(state, symbol)).pipe(
+    Effect.flatMap((boundary) => make(boundary?.modulePath ?? state.entryPoint)),
+  )
+}
 
 export const makeSymbolResolver = (state: ResolverState): SymbolResolver => {
   const resolutionOf = (symbol: Symbol): Effect.Effect<Resolution, ExtractFailure> => resolutionOfSymbol(state, symbol)
-  const entityIdOf = (symbol: Symbol): Effect.Effect<string | undefined, ExtractFailure> =>
+  const exportEntityIdOf: ExportEntityIdResolver = (symbol) =>
     resolutionOf(symbol).pipe(
-      Effect.flatMap((resolution) => entityIdOfResolution(state, resolution, symbol.name, entityIdOf)),
+      Effect.flatMap((resolution) =>
+        resolution.kind === 'unresolved'
+          ? unresolvedExportError(state, symbol, resolution)
+          : entityIdOfResolved(state, resolution, symbol.name, exportEntityIdOf)),
     )
-  return { resolutionOf, entityIdOf }
+  const identifierEntityIdOf: IdentifierEntityIdResolver = (symbol) =>
+    resolutionOf(symbol).pipe(
+      Effect.flatMap((resolution) =>
+        resolution.kind === 'unresolved'
+          ? Effect.undefined
+          : entityIdOfResolved(state, resolution, symbol.name, exportEntityIdOf)),
+    )
+  return { identifierEntityIdOf, exportEntityIdOf }
 }
 

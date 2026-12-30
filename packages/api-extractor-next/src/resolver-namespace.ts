@@ -1,9 +1,8 @@
 import { Effect } from 'effect'
 import type { Symbol } from 'typescript/async'
-import type { ExtractFailure } from './errors.schema.js'
-import type { NamespaceExportFact, ModuleResolution, ResolverState } from './resolver-types.js'
+import type { CompilerFailure } from './errors.schema.js'
+import type { ExportEntityIdResolver, NamespaceExportFact, ModuleResolution, ResolverState } from './resolver-types.js'
 
-export type EntityIdResolver = (symbol: Symbol) => Effect.Effect<string | undefined, ExtractFailure>
 type NamespaceContext = Pick<
   ResolverState,
   'compiler' | 'descriptors' | 'namespaceExports' | 'namespaceNames'
@@ -17,7 +16,6 @@ const rememberNamespaceIdentity = (context: NamespaceContext, id: string, hint: 
   setIfAbsent(context.namespaceNames, id, hint)
 }
 
-const isDefined = <T>(value: T | undefined): value is T => value !== undefined
 const externalNamespaceMember = (
   context: NamespaceContext, modulePath: string, member: Symbol,
 ): NamespaceExportFact => {
@@ -26,30 +24,27 @@ const externalNamespaceMember = (
   })
   return { exportName: member.name, entityId: descriptor.key }
 }
-const namespaceFactOf = (member: Symbol, entityId: string | undefined): NamespaceExportFact | undefined =>
-  entityId === undefined ? undefined : { exportName: member.name, entityId }
 const localNamespaceMember = (
-  resolveEntityId: EntityIdResolver, member: Symbol,
-): Effect.Effect<NamespaceExportFact | undefined, ExtractFailure> =>
-  resolveEntityId(member).pipe(Effect.map((entityId) => namespaceFactOf(member, entityId)))
+  resolveEntityId: ExportEntityIdResolver, member: Symbol,
+): Effect.Effect<NamespaceExportFact, CompilerFailure> =>
+  resolveEntityId(member).pipe(Effect.map((entityId) => ({ exportName: member.name, entityId })))
 const namespaceMember = (
-  context: NamespaceContext, resolveEntityId: EntityIdResolver, modulePath: string | undefined, member: Symbol,
-): Effect.Effect<NamespaceExportFact | undefined, ExtractFailure> =>
+  context: NamespaceContext, resolveEntityId: ExportEntityIdResolver, modulePath: string | undefined, member: Symbol,
+): Effect.Effect<NamespaceExportFact, CompilerFailure> =>
   modulePath === undefined
     ? localNamespaceMember(resolveEntityId, member)
     : Effect.succeed(externalNamespaceMember(context, modulePath, member))
 const namespaceExportsOf = (
-  context: NamespaceContext, resolveEntityId: EntityIdResolver, resolution: ModuleResolution,
-): Effect.Effect<ReadonlyArray<NamespaceExportFact>, ExtractFailure> =>
+  context: NamespaceContext, resolveEntityId: ExportEntityIdResolver, resolution: ModuleResolution,
+): Effect.Effect<ReadonlyArray<NamespaceExportFact>, CompilerFailure> =>
   context.compiler.exportsOf(resolution.moduleSymbol).pipe(
     Effect.flatMap((members) =>
       Effect.forEach(members, (member) => namespaceMember(context, resolveEntityId, resolution.modulePath, member)),
     ),
-    Effect.map((entries) => entries.filter(isDefined)),
   )
 const namespaceExportsFor = (
-  context: NamespaceContext, resolution: ModuleResolution, id: string, resolveEntityId: EntityIdResolver,
-): Effect.Effect<ReadonlyArray<NamespaceExportFact>, ExtractFailure> => {
+  context: NamespaceContext, resolution: ModuleResolution, id: string, resolveEntityId: ExportEntityIdResolver,
+): Effect.Effect<ReadonlyArray<NamespaceExportFact>, CompilerFailure> => {
   const cached = context.namespaceExports.get(id)
   if (cached !== undefined) return Effect.succeed(cached)
   return namespaceExportsOf(context, resolveEntityId, resolution).pipe(
@@ -60,8 +55,8 @@ export const registerModuleEntity = (input: {
   readonly context: NamespaceContext
   readonly resolution: ModuleResolution
   readonly hint: string
-  readonly resolveEntityId: EntityIdResolver
-}): Effect.Effect<string, ExtractFailure> => {
+  readonly resolveEntityId: ExportEntityIdResolver
+}): Effect.Effect<string, CompilerFailure> => {
   const id = namespaceIdOf(input.resolution)
   rememberNamespaceIdentity(input.context, id, input.hint)
   return namespaceExportsFor(input.context, input.resolution, id, input.resolveEntityId).pipe(Effect.as(id))

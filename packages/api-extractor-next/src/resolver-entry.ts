@@ -1,12 +1,11 @@
 import { Effect, Order } from 'effect'
 import type { Symbol } from 'typescript/async'
 import { isExportDeclaration, isNamedExports, type ExportDeclaration, type ExportSpecifier, type Node, type SourceFile } from 'typescript/ast'
-import type { ExtractFailure } from './errors.schema.js'
+import { EntryPointNotModule, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
 import type { EntryExportFact, StarExportPath } from './model.js'
-import type { ResolverState } from './resolver-types.js'
+import type { ExportEntityIdResolver, IdentifierEntityIdResolver, ResolverState } from './resolver-types.js'
 import { isLocalPathOf } from './resolver-symbol.js'
-import type { EntityIdResolver } from './resolver-namespace.js'
 import type { StarExportInfo } from './syntax-imports.js'
 import { importTypeUsesOf, stringValueOf, type ImportTypeUse } from './syntax.js'
 
@@ -145,38 +144,35 @@ const entryTypeOnlyNamesOf = (state: ResolverState): Effect.Effect<ReadonlyArray
 
 const typeOnlyFieldOf = (typeOnly: boolean): { readonly typeOnly?: true } => (typeOnly ? { typeOnly: true } : {})
 const entryExportFactOf = (
-  symbol: Symbol, entityId: string | undefined, typeOnlyNames: ReadonlyArray<string>,
-): EntryExportFact | undefined =>
-  entityId === undefined
-    ? undefined
-    : { exportName: symbol.name, entityId, ...typeOnlyFieldOf(typeOnlyNames.includes(symbol.name)) }
+  symbol: Symbol, entityId: string, typeOnlyNames: ReadonlyArray<string>,
+): EntryExportFact =>
+  ({ exportName: symbol.name, entityId, ...typeOnlyFieldOf(typeOnlyNames.includes(symbol.name)) })
 const exportEntryOfSymbol = (
-  resolveEntityId: EntityIdResolver, symbol: Symbol, typeOnlyNames: ReadonlyArray<string>,
-): Effect.Effect<EntryExportFact | undefined, ExtractFailure> =>
+  resolveEntityId: ExportEntityIdResolver, symbol: Symbol, typeOnlyNames: ReadonlyArray<string>,
+): Effect.Effect<EntryExportFact, CompilerFailure> =>
   resolveEntityId(symbol).pipe(Effect.map((entityId) => entryExportFactOf(symbol, entityId, typeOnlyNames)))
 
 const entryExportsForModule = (
-  state: ResolverState, moduleSymbol: Symbol, resolveEntityId: EntityIdResolver,
+  state: ResolverState, moduleSymbol: Symbol, resolveEntityId: ExportEntityIdResolver,
   typeOnlyNames: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<EntryExportFact>, ExtractFailure> =>
+): Effect.Effect<ReadonlyArray<EntryExportFact>, CompilerFailure> =>
   state.compiler.exportsOf(moduleSymbol).pipe(
     Effect.flatMap((symbols) =>
       Effect.forEach(symbols, (symbol) => exportEntryOfSymbol(resolveEntityId, symbol, typeOnlyNames)),
     ),
-    Effect.map((entries) => entries.filter(isDefined)),
   )
 const entryExportsForSymbol = (
-  input: { readonly state: ResolverState; readonly resolveEntityId: EntityIdResolver },
+  input: { readonly state: ResolverState; readonly resolveEntityId: ExportEntityIdResolver },
   moduleSymbol: Symbol | undefined, typeOnlyNames: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<EntryExportFact>, ExtractFailure> =>
+): Effect.Effect<ReadonlyArray<EntryExportFact>, CompilerFailure> =>
   moduleSymbol === undefined
-    ? Effect.succeed([])
+    ? Effect.fail(EntryPointNotModule.make({ entryPoint: input.state.entryPoint }))
     : entryExportsForModule(input.state, moduleSymbol, input.resolveEntityId, typeOnlyNames)
 
 export const entryExportsOf = (input: {
   readonly state: ResolverState
-  readonly resolveEntityId: EntityIdResolver
-}): Effect.Effect<ReadonlyArray<EntryExportFact>, ExtractFailure> =>
+  readonly resolveEntityId: ExportEntityIdResolver
+}): Effect.Effect<ReadonlyArray<EntryExportFact>, CompilerFailure> =>
   Effect.gen(function* () {
     const typeOnlyNames = yield* entryTypeOnlyNamesOf(input.state)
     const moduleSymbol = yield* input.state.compiler.symbolAt(input.state.entrySourceFile)
@@ -277,8 +273,8 @@ const symbolIdsOf = (indexes: ReadonlyArray<FileIndex>): ReadonlyArray<number> =
 }
 
 const entityIdEntryOf = (
-  allSymbols: ReadonlyMap<number, Symbol>, symbolId: number, resolveEntityId: EntityIdResolver,
-): Effect.Effect<EntityIdEntry | undefined, ExtractFailure> => {
+  allSymbols: ReadonlyMap<number, Symbol>, symbolId: number, resolveEntityId: IdentifierEntityIdResolver,
+): Effect.Effect<EntityIdEntry | undefined, CompilerFailure> => {
   const symbol = allSymbols.get(symbolId)
   return symbol === undefined
     ? Effect.undefined
@@ -315,8 +311,8 @@ const buildIdentifierTargets = (
 
 export const identifierTargetsOf = (input: {
   readonly indexes: ReadonlyArray<FileIndex>
-  readonly resolveEntityId: EntityIdResolver
-}): Effect.Effect<ReadonlyMap<Node, string>, ExtractFailure> => {
+  readonly resolveEntityId: IdentifierEntityIdResolver
+}): Effect.Effect<ReadonlyMap<Node, string>, CompilerFailure> => {
   const allSymbols = allSymbolsByIdOf(input.indexes)
   const recordSymbols = recordSymbolIdsOf(input.indexes)
   return Effect.forEach(symbolIdsOf(input.indexes), (symbolId) => entityIdEntryOf(allSymbols, symbolId, input.resolveEntityId)).pipe(

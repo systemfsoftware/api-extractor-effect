@@ -10,7 +10,6 @@
   },
   "exports": {
     ".": {
-      "@systemfsoftware/source": "./src/mod.ts",
       "types": "./src/mod.ts",
       "default": "./src/mod.ts"
     }
@@ -27,6 +26,7 @@
     "typescript": "catalog:"
   },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
     "@systemfsoftware/oxlint-config-recommended": "11.0.0-beta.10",
     "@systemfsoftware/tsconfig": "catalog:",
     "@systemfsoftware/vitest": "catalog:",

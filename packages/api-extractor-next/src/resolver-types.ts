@@ -1,7 +1,9 @@
+import type { Effect } from 'effect'
 import type { Symbol } from 'typescript/async'
 import type { Node, SourceFile } from 'typescript/ast'
 import type { CompilerMethods } from './compiler.service.js'
 import type { ImportDescriptorTable } from './descriptors.js'
+import type { CompilerFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
 import type { EntryExportFact, StarExportPath } from './model.js'
 import type { SpecifierInfo } from './syntax-imports.js'
@@ -16,16 +18,24 @@ export type ModuleResolution = {
   readonly modulePath?: string
   readonly namespaceExport: boolean
 }
+export type UnresolvedResolution = {
+  readonly kind: 'unresolved'
+  readonly reason: 'missing-module' | 'alias-cycle' | 'no-declaration'
+  readonly modulePath?: string
+}
 export type Resolution =
   | { readonly kind: 'local'; readonly symbolId: number }
   | { readonly kind: 'import'; readonly descriptorKey: string }
   | ModuleResolution
-  | { readonly kind: 'none' }
+  | UnresolvedResolution
+export type ExportEntityIdResolver = (symbol: Symbol) => Effect.Effect<string, CompilerFailure>
+export type IdentifierEntityIdResolver = (symbol: Symbol) => Effect.Effect<string | undefined, CompilerFailure>
 export type ResolverState = {
   readonly compiler: CompilerMethods
   readonly descriptors: ImportDescriptorTable
   readonly localPaths: ReadonlySet<string>
   readonly boundaryByNode: ReadonlyMap<Node, SpecifierInfo>
+  readonly entryPoint: string
   readonly entrySourceFile: SourceFile
   readonly resolutionMemo: Map<number, Resolution>
   readonly namespaceExports: Map<string, ReadonlyArray<NamespaceExportFact>>
