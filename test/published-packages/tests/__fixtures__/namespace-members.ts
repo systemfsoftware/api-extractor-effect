@@ -1,5 +1,5 @@
 import { Extractor, ExtractorConfig } from '@microsoft/api-extractor'
-import { type EntryPointNotFound, extractReport, type ExtractFailure } from '@systemfsoftware/api-extractor-next'
+import { type CompilerFailure, extractReport } from '@systemfsoftware/api-extractor-next'
 import { Effect } from 'effect'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -92,7 +92,7 @@ const changedChecks = (input: {
 
 export const namespaceMemberMismatchesOf = (
   name: 'basic' | 'changed',
-): Effect.Effect<ReadonlyArray<string>, ExtractFailure | EntryPointNotFound> =>
+): Effect.Effect<ReadonlyArray<string>, CompilerFailure> =>
   Effect.gen(function* () {
     const { root, fixturesRoot } = copyFixtures()
     try {

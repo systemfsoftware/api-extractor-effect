@@ -20,8 +20,16 @@ const isIncludedDeclaration = (declaration: { readonly private: boolean }): bool
 const isSortableIncludedChild = (piece: ChildPiece): boolean => piece.sortable && isIncludedDeclaration(piece.declaration)
 const sortedIncludedChildren = (content: ReadonlyArray<Piece>): ReadonlyArray<ChildPiece> =>
   content.filter(isChildPiece).filter(isSortableIncludedChild)
+const signatureSortKeys: Partial<Record<Declaration['kind'], string>> = {
+  callSignature: '\u0000call',
+  constructor: '\u0000constructor',
+  constructSignature: '\u0000constructSignature',
+  indexSignature: '\u0000indexSignature',
+}
+const childSortKeyOf = (declaration: Declaration): string =>
+  signatureSortKeys[declaration.kind] ?? sortKeyOf(declaration.localName)
 const orderChildren = (children: ReadonlyArray<ChildPiece>): ReadonlyArray<ChildPiece> =>
-  [...children].sort((left, right) => Order.String(sortKeyOf(left.declaration.localName), sortKeyOf(right.declaration.localName)))
+  [...children].sort((left, right) => Order.String(childSortKeyOf(left.declaration), childSortKeyOf(right.declaration)))
 const entityNameOf = (context: ReportContext, id: string, fallback: string): string => context.entityNames.get(id) ?? fallback
 const renderPiecesToString = (pieces: ReadonlyArray<Piece>, context: ReportContext): string => {
   const writer = makeWriter()

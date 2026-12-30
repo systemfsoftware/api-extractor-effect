@@ -17,6 +17,22 @@ const codeLinesOf = (text: string): ReadonlyArray<string> => {
 
 const isImportLine = (line: string): boolean => line.startsWith('import ')
 
+type ReportBlock = {
+  readonly name: string
+  readonly text: string
+}
+
+export const reportBlocksOf = (text: string): { readonly imports: ReadonlyArray<string>; readonly blocks: ReadonlyArray<ReportBlock> } => {
+  const codeLines = codeLinesOf(text)
+  return {
+    imports: codeLines.filter(isImportLine),
+    blocks: blocksOf(codeLines).map((block, index) => ({
+      name: itemNameOf(block) ?? `block ${index + 1}`,
+      text: block.join('\n'),
+    })),
+  }
+}
+
 const blocksOf = (lines: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<string>> => {
   const blocks: Array<ReadonlyArray<string>> = []
   let current: Array<string> = []

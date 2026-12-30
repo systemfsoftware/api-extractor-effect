@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const PREPARED_ROOT = fileURLToPath(new URL('../../node_modules/.cache/published-packages', import.meta.url))
+export const PREPARED_ROOT = fileURLToPath(new URL('../../.cache/published-packages', import.meta.url))
 
 export const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url)).replace(/\/$/, '')
 
@@ -20,6 +20,10 @@ export const OUTPUT_FILES = {
 } as const
 export type OutputName = keyof typeof OUTPUT_FILES
 
+export const NAMESPACE_OUTPUT_DIRECTORY = 'microsoft-namespaces'
+export const NAMESPACE_CONFIG_FILE = 'api-extractor.microsoft.namespaces.json'
+export const NAMESPACE_METADATA_FILE = 'namespace-entry.json'
+
 export const TOOL_OUTPUT_FILES = [
   OUTPUT_FILES.report,
   OUTPUT_FILES.untrimmed,
@@ -31,3 +35,9 @@ export const TOOL_OUTPUT_FILES = [
 ] as const
 
 export const preparedPackageDirectory = (packageName: string): string => join(PREPARED_ROOT, encodeURIComponent(packageName))
+export const namespaceOutputDirectoryOf = (packageName: string): string =>
+  join(preparedPackageDirectory(packageName), NAMESPACE_OUTPUT_DIRECTORY)
+export const namespaceReportPathOf = (packageName: string): string =>
+  join(namespaceOutputDirectoryOf(packageName), OUTPUT_FILES.report)
+export const namespaceMetadataPathOf = (packageName: string): string =>
+  join(preparedPackageDirectory(packageName), NAMESPACE_METADATA_FILE)
