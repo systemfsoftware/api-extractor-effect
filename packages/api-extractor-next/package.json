@@ -27,7 +27,7 @@
     "typescript": "catalog:"
   },
   "devDependencies": {
-    "@systemfsoftware/oxlint-config-recommended": "11.0.0-beta.8",
+    "@systemfsoftware/oxlint-config-recommended": "11.0.0-beta.10",
     "@systemfsoftware/tsconfig": "catalog:",
     "@systemfsoftware/vitest": "catalog:",
     "@systemfsoftware/vitest-config": "catalog:",

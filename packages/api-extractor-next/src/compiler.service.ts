@@ -1,4 +1,3 @@
-// oxlint-disable @systemfsoftware/dmmf-workflow/work-belongs-to-ports -- plain Effect service, no state machine; remove when the rule is limited to files that use a machine.
 import { Failure } from '@systemfsoftware/effect-machine'
 import { Context, Effect, Layer, Path, type Scope } from 'effect'
 import { API, SymbolFlags, type Checker, type NodeHandle, type Program, type Project, type Symbol } from 'typescript/async'
