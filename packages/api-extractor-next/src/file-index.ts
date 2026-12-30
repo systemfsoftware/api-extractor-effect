@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { isIdentifier, isStringLiteral, type Node, type SourceFile } from 'typescript/ast'
 import type { Symbol } from 'typescript/async'
-import { compilerService, type Compiler } from './compiler.service.js'
+import { Compiler } from './compiler.service.js'
 import type { ExtractFailure } from './errors.schema.js'
 import {
   commentOf, declarationStatementsOf, identifierNodesOf, identifierTextOf,
@@ -127,7 +127,7 @@ export const indexFile = (input: {
   readonly sourceFile: SourceFile
 }): Effect.Effect<FileIndex, ExtractFailure, Compiler> =>
   Effect.gen(function* () {
-    const compiler = yield* compilerService
+    const compiler = yield* Compiler
     const identifiers = identifierNodesOf(input.sourceFile)
     const symbols = identifiers.length === 0
       ? yield* Effect.succeed<ReadonlyArray<Symbol | undefined>>([])

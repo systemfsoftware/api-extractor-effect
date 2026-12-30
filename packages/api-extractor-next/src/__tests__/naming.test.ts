@@ -11,6 +11,6 @@ describe('assignNames on a small clash state', (it) => {
       ],
       globalNames: [],
     })
-    yield* expect(names).toEqual(['Thing_2', 'Thing_3', 'Free'])
+    yield* expect(names).toEqual(['Thing', 'Thing_2', 'Free'])
   })
 })

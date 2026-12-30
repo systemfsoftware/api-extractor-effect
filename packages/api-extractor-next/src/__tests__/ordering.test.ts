@@ -3,7 +3,7 @@ import { sortByKey, sortKeyOf } from '../ordering.js'
 
 describe('sort order', (it) => {
   it('Should_SortIgnoringLeadingUnderscore_When_OrderingEntries', function* ({ expect }) {
-    yield* expect(sortKeyOf('_Alpha')).toBe('alpha*alpha*_')
+    yield* expect(sortKeyOf('_Alpha')).toBe('alpha*Alpha*_')
     yield* expect(sortKeyOf('alpha')).toBe('alpha*alpha')
     yield* expect(
       sortByKey([

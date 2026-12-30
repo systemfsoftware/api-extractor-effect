@@ -1,10 +1,9 @@
 import { Effect } from 'effect'
 import type { Node } from 'typescript/ast'
-import { compilerService, type Compiler, type CompilerMethods } from './compiler.service.js'
+import { Compiler, type CompilerMethods, type CompilerSources } from './compiler.service.js'
 import { makeDescriptorTable } from './descriptors.js'
 import type { ExtractFailure } from './errors.schema.js'
 import type { FileIndex } from './file-index.js'
-import type { LoadedSources } from './program.js'
 import { identifierTargetsOf, entryExportsOf, importTypeTargetsOf, starExportPathsOf } from './resolver-entry.js'
 import { makeSymbolResolver } from './resolver-symbol.js'
 import type { ExtractionIndex, ResolverState } from './resolver-types.js'
@@ -31,7 +30,7 @@ const collectSyntax = (files: ReadonlyArray<import('typescript/ast').SourceFile>
 const localPathsOf = (files: ReadonlyArray<import('typescript/ast').SourceFile>): ReadonlySet<string> =>
   new Set(files.map((sourceFile) => sourceFile.fileName))
 const resolverStateOf = (
-  compiler: CompilerMethods, loaded: LoadedSources, syntax: CollectedSyntax,
+  compiler: CompilerMethods, loaded: CompilerSources, syntax: CollectedSyntax,
 ): ResolverState => ({
   compiler,
   descriptors: makeDescriptorTable(),
@@ -45,11 +44,11 @@ const resolverStateOf = (
 })
 
 export const buildExtractionIndex = (input: {
-  readonly loaded: LoadedSources
+  readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
 }): Effect.Effect<ExtractionIndex, ExtractFailure, Compiler> =>
   Effect.gen(function* () {
-    const compiler = yield* compilerService
+    const compiler = yield* Compiler
     const syntax = collectSyntax(input.loaded.files)
     const state = resolverStateOf(compiler, input.loaded, syntax)
     const resolver = makeSymbolResolver(state)

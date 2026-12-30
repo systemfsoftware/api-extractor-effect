@@ -1,14 +1,11 @@
-import { Failure, Machine } from '@systemfsoftware/effect-machine'
-import { Context, Effect, Layer, type Path } from 'effect'
+// oxlint-disable @systemfsoftware/dmmf-workflow/work-belongs-to-ports -- plain Effect service, no state machine; remove when the rule is limited to files that use a machine.
+import { Failure } from '@systemfsoftware/effect-machine'
+import { Context, Effect, Layer, Path, type Scope } from 'effect'
 import { API, SymbolFlags, type Checker, type NodeHandle, type Program, type Project, type Symbol } from 'typescript/async'
 import { isStringLiteralLikeNode, type Node, type SourceFile, type StringLiteralLikeNode } from 'typescript/ast'
 import { EntryPointNotFound, ExtractFailure, type CompilerFailure } from './errors.schema.js'
 import type { ExtractReportRequest } from './request.schema.js'
 
-export type CompilerInput = {
-  readonly request: ExtractReportRequest
-  readonly path: Path.Path
-}
 export type CompilerSources = {
   readonly entrySourceFile: SourceFile
   readonly files: ReadonlyArray<SourceFile>
@@ -23,27 +20,21 @@ export type CompilerMethods = {
   readonly sourceFiles: Effect.Effect<CompilerSources, ExtractFailure>
   readonly namesInScope: Effect.Effect<ReadonlyArray<string>, ExtractFailure>
 }
-type CompilerShape = {
-  readonly input: () => Effect.Effect<CompilerInput>
-  readonly open: (input: CompilerInput) => Effect.Effect<OpenedProgram, CompilerFailure>
-  readonly close: (opened: OpenedProgram) => Effect.Effect<void>
-  readonly build: (opened: OpenedProgram) => Effect.Effect<CompilerMethods>
-}
 type OpenedProgram = {
-  readonly api: API
   readonly program: Program
   readonly project: Project
   readonly checker: Checker
   readonly entrySourceFile: SourceFile
-  readonly entryPath: string
   readonly projectFolder: string
 }
-const COMPILER_SERVICE_KEY = '@systemfsoftware/api-extractor-next/compiler.service/CompilerApi'
 
-export class Compiler extends Machine.Service<Compiler, CompilerShape>()(COMPILER_SERVICE_KEY) {}
-class CompilerApi extends Context.Service<CompilerApi, CompilerMethods>()(COMPILER_SERVICE_KEY) {}
-
-class CompilerServiceUnavailable extends Failure.Defect('CompilerServiceUnavailable', {}) {}
+export class Compiler extends Context.Service<Compiler, CompilerMethods>()(
+  '@systemfsoftware/api-extractor-next/compiler.service/Compiler',
+) {
+  static readonly layer = (
+    request: ExtractReportRequest,
+  ): Layer.Layer<Compiler, CompilerFailure, Path.Path> => Layer.effect(Compiler, openCompiler(request))
+}
 
 const attempt = <A>(step: string, run: () => Promise<A>): Effect.Effect<A, ExtractFailure> =>
   Effect.tryPromise({ try: run, catch: (cause) => ExtractFailure.make({ step, cause }) })
@@ -56,11 +47,6 @@ const closeApiBestEffort = (api: API): Effect.Effect<void> =>
   attempt('close TypeScript compiler', () => api.close()).pipe(
     Failure.bestEffort('close TypeScript compiler'),
   )
-const closeResources = (api: API, program: Program | undefined): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    if (program !== undefined) yield* closeProgramBestEffort(program)
-    yield* closeApiBestEffort(api)
-  })
 
 const isDefinedSource = (sourceFile: SourceFile | undefined): sourceFile is SourceFile => sourceFile !== undefined
 const entrySourceFileOf = (input: {
@@ -72,44 +58,33 @@ const entrySourceFileOf = (input: {
     Effect.filterOrFail(isDefinedSource, () => EntryPointNotFound.make({ entryPoint: input.entryPoint })),
   )
 
-const openWithApi = (input: {
-  readonly api: API
-  readonly request: ExtractReportRequest
-  readonly configPath: string
-  readonly entryPath: string
-  readonly projectFolder: string
-}): Effect.Effect<OpenedProgram, CompilerFailure> => {
-  let program: Program | undefined
-  const acquire = Effect.gen(function* () {
-    const parsed = yield* attempt('read tsconfig', () => input.api.parseConfigFile(input.configPath))
-    const created = yield* attempt('create TypeScript program', () =>
-      input.api.createProgram(parsed.fileNames, parsed.options))
-    program = created
+function openCompiler(
+  request: ExtractReportRequest,
+): Effect.Effect<CompilerMethods, CompilerFailure, Path.Path | Scope.Scope> {
+  return Effect.gen(function* () {
+    const path = yield* Path.Path
+    const api = yield* Effect.acquireRelease(
+      Effect.sync(() => new API()),
+      closeApiBestEffort,
+    )
+    const projectFolder = path.resolve(request.projectFolder)
+    const configPath = path.resolve(request.projectFolder, request.tsconfigFilePath)
+    const entryPath = path.resolve(request.projectFolder, request.entryPoint)
+    const parsed = yield* attempt('read tsconfig', () => api.parseConfigFile(configPath))
+    const program = yield* Effect.acquireRelease(
+      attempt('create TypeScript program', () => api.createProgram(parsed.fileNames, parsed.options)),
+      closeProgramBestEffort,
+    )
     const entrySourceFile = yield* entrySourceFileOf({
-      program: created, entryPath: input.entryPath, entryPoint: input.request.entryPoint,
+      program, entryPath, entryPoint: request.entryPoint,
     })
-    const project = created.getProject()
-    return {
-      api: input.api, program, project, checker: project.checker, entrySourceFile,
-      entryPath: input.entryPath, projectFolder: input.projectFolder,
+    const project = program.getProject()
+    const opened: OpenedProgram = {
+      program, project, checker: project.checker, entrySourceFile, projectFolder,
     }
+    return yield* makeCompilerMethods(opened)
   })
-  return acquire.pipe(
-    Effect.onError((cause) => closeResources(input.api, program).pipe(Effect.as(cause))),
-  )
 }
-
-const openCompiler = (input: CompilerInput): Effect.Effect<OpenedProgram, CompilerFailure> =>
-  Effect.gen(function* () {
-    const api = new API()
-    const projectFolder = input.path.resolve(input.request.projectFolder)
-    const configPath = input.path.resolve(input.request.projectFolder, input.request.tsconfigFilePath)
-    const entryPath = input.path.resolve(input.request.projectFolder, input.request.entryPoint)
-    return yield* openWithApi({ api, request: input.request, configPath, entryPath, projectFolder })
-  })
-
-const closeCompiler = (opened: OpenedProgram): Effect.Effect<void> =>
-  closeResources(opened.api, opened.program)
 
 const packagePrefix = (root: string): string => (root.endsWith('/') ? root : `${root}/`)
 const relativeToRoot = (filePath: string, root: string): string => filePath.slice(packagePrefix(root).length)
@@ -199,43 +174,3 @@ const makeCompilerMethods = (opened: OpenedProgram): Effect.Effect<CompilerMetho
     }
   })
 
-const layerImpl = (live: CompilerShape) =>
-  Layer.effect(
-    CompilerApi,
-    Effect.gen(function* () {
-      const input = yield* live.input()
-      const opened = yield* Effect.acquireRelease(live.open(input), live.close)
-      return yield* live.build(opened)
-    }),
-  )
-
-Reflect.defineProperty(Compiler, 'layer', { value: layerImpl })
-
-export const compilerLayer = (input: CompilerInput): Layer.Layer<Compiler, CompilerFailure> =>
-  Compiler.layer({
-    input: () => Effect.succeed(input),
-    open: openCompiler,
-    close: closeCompiler,
-    build: makeCompilerMethods,
-  })
-
-const FUNCTION_METHOD_NAMES = [
-  'symbolAt', 'symbolsAt', 'exportsOf', 'immediateAlias', 'resolvedModulePath', 'resolveDeclaration',
-] as const
-const EFFECT_MEMBER_NAMES = ['sourceFiles', 'namesInScope'] as const
-const isFunctionProperty = (value: object, name: string): boolean =>
-  typeof Reflect.get(value, name) === 'function'
-const isPresentProperty = (value: object, name: string): boolean =>
-  Reflect.get(value, name) !== undefined
-const hasCompilerMethods = (value: object): value is object & CompilerMethods =>
-  FUNCTION_METHOD_NAMES.every((name) => isFunctionProperty(value, name))
-  && EFFECT_MEMBER_NAMES.every((name) => isPresentProperty(value, name))
-const missingCompilerService = CompilerServiceUnavailable.make({
-  message: 'the compiler layer did not provide the compiler methods',
-})
-export const compilerService: Effect.Effect<CompilerMethods, never, Compiler> =
-  Effect.gen(function* () {
-    const service = yield* Compiler
-    if (!hasCompilerMethods(service)) return yield* Failure.die(missingCompilerService)
-    return service
-  })

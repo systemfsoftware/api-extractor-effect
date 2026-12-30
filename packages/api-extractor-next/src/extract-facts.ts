@@ -1,11 +1,10 @@
 import { Effect } from 'effect'
 import type { Node, SourceFile } from 'typescript/ast'
-import type { Compiler } from './compiler.service.js'
+import { Compiler, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
 import type { ExtractFailure } from './errors.schema.js'
 import type { ExtractionFacts, ImportInfo, RawDeclaration, RawEntityFact, RawPiece } from './model.js'
-import { globalNamesOf, type LoadedSources } from './program.js'
 import type { ExtractReportRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
 
@@ -186,7 +185,7 @@ const createFactState = (indexes: ReadonlyMap<string, FileIndex>, indexData: Ext
   factsById: new Map(), entityOrder: [],
 })
 const assembleFacts = (input: {
-  readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: LoadedSources
+  readonly state: FactState; readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly entryText: string; readonly globalNames: ReadonlyArray<string>
 }): ExtractionFacts => ({
   packageName: input.request.packageName, entryPoint: input.request.entryPoint,
@@ -197,21 +196,22 @@ const assembleFacts = (input: {
   hasPackageDocumentation: packageUsesDocumentation(input.entryText), globalNames: input.globalNames,
 })
 const factsFromIndexes = (input: {
-  readonly request: ExtractReportRequest; readonly loaded: LoadedSources
+  readonly request: ExtractReportRequest; readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
 }): Effect.Effect<ExtractionFacts, ExtractFailure, Compiler> =>
   Effect.gen(function* () {
+    const compiler = yield* Compiler
     const indexData = yield* buildExtractionIndex({ loaded: input.loaded, indexes: input.indexes })
     const state = createFactState(input.indexes, indexData)
     includeEntryExports(state)
-    const globalNames = yield* globalNamesOf
+    const globalNames = yield* compiler.namesInScope
     return assembleFacts({
       state, request: input.request, loaded: input.loaded,
       entryText: input.loaded.entrySourceFile.text, globalNames,
     })
   })
 const indexSources = (
-  loaded: LoadedSources,
+  loaded: CompilerSources,
 ): Effect.Effect<ReadonlyMap<string, FileIndex>, ExtractFailure, Compiler> =>
   Effect.forEach(loaded.files, (sourceFile) =>
     indexFile({ sourceFile }).pipe(Effect.map((index) => ({ filePath: sourceFile.fileName, index })))).pipe(
@@ -222,7 +222,7 @@ const indexSources = (
     }),
   )
 export const extractFactsFromLoaded = (input: {
-  readonly request: ExtractReportRequest; readonly loaded: LoadedSources
+  readonly request: ExtractReportRequest; readonly loaded: CompilerSources
 }): Effect.Effect<ExtractionFacts, ExtractFailure, Compiler> =>
   indexSources(input.loaded).pipe(
     Effect.flatMap((indexes) => factsFromIndexes({ request: input.request, loaded: input.loaded, indexes })),

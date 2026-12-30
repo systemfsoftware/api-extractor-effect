@@ -54,12 +54,19 @@ const facts: ExtractionFacts = {
 
 describe('buildModel on one small declaration state', (it) => {
   it('Should_BuildTheDocumentedPublicEntity_When_FactsHaveOneInterface', function* ({ expect }) {
-    const model = buildModel(facts)
-    const entity = model.entities[0]
-    yield* expect(entity?.nameForEmit).toBe('Example')
-    yield* expect(entity?.shouldInlineExport).toBe(true)
-    yield* expect(entity?.consumable).toBe(true)
-    yield* expect(entity?.declarations[0]?.doc.documented).toBe(true)
-    yield* expect(entity?.declarations[0]?.doc.effectiveReleaseTag).toBe('public')
+    const entity = buildModel(facts).entities[0]
+    yield* expect({
+      nameForEmit: entity?.nameForEmit,
+      shouldInlineExport: entity?.shouldInlineExport,
+      consumable: entity?.consumable,
+      documented: entity?.declarations[0]?.doc.documented,
+      effectiveReleaseTag: entity?.declarations[0]?.doc.effectiveReleaseTag,
+    }).toEqual({
+      nameForEmit: 'Example',
+      shouldInlineExport: true,
+      consumable: true,
+      documented: true,
+      effectiveReleaseTag: 'public',
+    })
   })
 })
