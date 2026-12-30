@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@microsoft/tsdoc": "catalog:",
+    "@systemfsoftware/api-extractor-next-cutting-core": "workspace:^",
     "@systemfsoftware/effect-machine": "1.0.0-beta.3",
     "effect": "catalog:",
     "typescript": "catalog:"

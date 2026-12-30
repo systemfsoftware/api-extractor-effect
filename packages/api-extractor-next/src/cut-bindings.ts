@@ -1,3 +1,5 @@
+import cuttingCore from '@systemfsoftware/api-extractor-next-cutting-core'
+import type { List, Parameter, RenameRequest } from '@systemfsoftware/api-extractor-next-cutting-core'
 import {
   SyntaxKind, isBindingPattern, isFunctionLike, isJSDoc, isJSDocSignature, isPrivateIdentifier,
   type BindingPattern, type JSDocSignature, type Node, type ParameterDeclaration, type SignatureDeclaration, type SourceFile,
@@ -25,20 +27,60 @@ export const isPrivateDeclaration = (node: Node): boolean => hasPrivateModifier(
 
 type BindingParameter = ParameterDeclaration & { readonly name: BindingPattern }
 const isBindingParameter = (parameter: ParameterDeclaration): parameter is BindingParameter => isBindingPattern(parameter.name)
-const syntheticCandidate = (counter: number): string => (counter === 2 ? 'input' : `input${counter}`)
-const syntheticNameFor = (used: ReadonlyArray<string>, counter: number): string => {
-  const candidate = syntheticCandidate(counter)
-  return used.includes(candidate) ? syntheticNameFor(used, counter + 1) : candidate
+const listOf = <T>(items: ReadonlyArray<T>): List<T> =>
+  items.reduceRight<List<T>>((tail, head) => ({ $: 'Con', head, tail }), { $: 'Nil' })
+const itemsOf = <T>(list: List<T>): T[] => {
+  const items: T[] = []
+  let cursor = list
+  while (cursor.$ === 'Con') {
+    items.push(cursor.head)
+    cursor = cursor.tail
+  }
+  return items
 }
+
+// Candidate index 0 is `input` (counter 2), index 1 is `input3`, and so on.
+const candidateNameAt = (index: number): string => (index === 0 ? 'input' : `input${index + 2}`)
+
 const collectBindingRenamesInto = (
   parameters: ReadonlyArray<ParameterDeclaration>, sourceFile: SourceFile, renames: Map<Node, string>,
 ): void => {
-  const firstBinding = parameters.findIndex(isBindingParameter)
-  if (firstBinding < 0) return
-  const used = parameters.filter((parameter) => !isBindingParameter(parameter)).map((parameter) => parameter.name.getText(sourceFile).trim())
-  parameters.slice(firstBinding).filter(isBindingParameter).forEach((parameter) => {
-    const synthetic = syntheticNameFor(used, 2)
-    used.push(synthetic)
+  const tokenByText = new Map<string, number>()
+  const textByToken = new Map<number, string>()
+  const tokenOf = (text: string): number => {
+    const known = tokenByText.get(text)
+    if (known !== undefined) return known
+    const token = tokenByText.size + 1
+    tokenByText.set(text, token)
+    textByToken.set(token, text)
+    return token
+  }
+  const coreParameters: Parameter[] = []
+  const bindings: BindingParameter[] = []
+  let namedCount = 0
+  for (const parameter of parameters) {
+    if (isBindingParameter(parameter)) {
+      bindings.push(parameter)
+      coreParameters.push({ $: 'BindingParameter' })
+    } else {
+      namedCount += 1
+      coreParameters.push({ $: 'NamedParameter', token: tokenOf(parameter.name.getText(sourceFile).trim()) })
+    }
+  }
+  if (bindings.length === 0) return
+  const candidates = Array.from({ length: namedCount + bindings.length }, (_, index) => tokenOf(candidateNameAt(index)))
+  const request: RenameRequest = {
+    $: 'RenameRequest',
+    parameters: listOf(coreParameters),
+    candidates: listOf(candidates),
+  }
+  const chosen = itemsOf(cuttingCore.binding_rename_tokens(request))
+  bindings.forEach((parameter, index) => {
+    const token = chosen[index]
+    const synthetic = token === undefined ? undefined : textByToken.get(token)
+    if (synthetic === undefined) {
+      throw new Error(`api-extractor-next invariant: cutting core returned no synthetic name for binding ${index}`)
+    }
     renames.set(parameter.name, synthetic)
   })
 }
