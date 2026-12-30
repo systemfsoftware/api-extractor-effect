@@ -1,6 +1,20 @@
+import trimmingCore from '@systemfsoftware/api-extractor-next-trimming-core'
+import type { List, ReachRequest, TrimNode, TrimRequest } from '@systemfsoftware/api-extractor-next-trimming-core'
 import type { ApiModel, Entity, Piece, ReleaseTag } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
-import { trimmedIndices } from './trimming/trimmed.js'
+
+const listOf = <T>(items: ReadonlyArray<T>): List<T> =>
+  items.reduceRight<List<T>>((tail, head) => ({ $: 'Con', head, tail }), { $: 'Nil' })
+
+const itemsOf = <T>(list: List<T>): T[] => {
+  const items: T[] = []
+  let cursor: List<T> = list
+  while (cursor.$ === 'Con') {
+    items.push(cursor.head)
+    cursor = cursor.tail
+  }
+  return items
+}
 
 const RELEASE_RANK: Record<ReleaseTag, number> = { none: 3, internal: 0, alpha: 1, beta: 2, public: 3 }
 
@@ -33,21 +47,23 @@ export const reachableEntitiesOf = (request: {
   readonly model: ApiModel
   readonly byId: ReadonlyMap<string, Entity>
 }): ReadonlyArray<Entity> => {
-  const reachable = new Set<string>()
-  const stack: Array<string> = request.model.entities
-    .filter((entity) => entity.exportNames.length > 0)
-    .map((entity) => entity.id)
-  while (stack.length > 0) {
-    const id = stack.pop()
-    if (id === undefined || reachable.has(id)) continue
-    reachable.add(id)
-    const entity = request.byId.get(id)
-    if (entity === undefined) continue
-    reachableMentionIdsOf(entity).forEach((target) => {
-      if (!reachable.has(target)) stack.push(target)
-    })
+  const entities = request.model.entities
+  const indexById = new Map(entities.map((entity, index) => [entity.id, index]))
+  const seeds = entities.flatMap((entity, index) => (entity.exportNames.length > 0 ? [index] : []))
+  const mentions = entities.map((entity) =>
+    reachableMentionIdsOf(entity).flatMap((id) => {
+      const index = indexById.get(id)
+      return index === undefined ? [] : [index]
+    }))
+  const coreRequest: ReachRequest = {
+    $: 'ReachRequest',
+    seeds: listOf(seeds),
+    mentions: listOf(mentions.map((row) => listOf(row))),
   }
-  return request.model.entities.filter((entity) => reachable.has(entity.id))
+  return itemsOf(trimmingCore.reachable_indices(coreRequest)).flatMap((index) => {
+    const entity = entities[index]
+    return entity === undefined ? [] : [entity]
+  })
 }
 
 type MentionMode = 'included' | 'keptBelow'
@@ -105,6 +121,26 @@ const writtenMentionIdsOf = (
       releaseRank(declaration.doc.effectiveReleaseTag) >= threshold)
   return [...new Set(declarations.flatMap((declaration) =>
     pieceMentionIdsOf(declaration.content, byId, threshold, mode)))]
+}
+
+export const trimmedIndices = (request: {
+  readonly levels: ReadonlyArray<number>
+  readonly mentions: ReadonlyArray<ReadonlyArray<number>>
+  readonly keptBelowMentions?: ReadonlyArray<ReadonlyArray<number>>
+  readonly threshold: number
+}): ReadonlyArray<number> => {
+  const nodes = request.levels.map((level, index): TrimNode => ({
+    $: 'TrimNode',
+    level: level + 1,
+    mentions: listOf(request.mentions[index] ?? []),
+    kept_below_mentions: listOf(request.keptBelowMentions?.[index] ?? request.mentions[index] ?? []),
+  }))
+  const coreRequest: TrimRequest = {
+    $: 'TrimRequest',
+    nodes: listOf(nodes),
+    threshold: request.threshold + 1,
+  }
+  return itemsOf(trimmingCore.trimmed_indices(coreRequest))
 }
 
 export const keptEntityIdsOf = (request: {
