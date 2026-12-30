@@ -318,12 +318,12 @@ const errorLinesOf = (stdout: string, stderr: string): ReadonlyArray<string> =>
 const ownErrorLinesOf = (relativeFile: string, lines: ReadonlyArray<string>): ReadonlyArray<string> =>
   lines.filter((line) => line.startsWith(`${relativeFile}(`) || line.startsWith(`${relativeFile}:`))
 
-const typecheckRollup = (
+const tscErrorLinesOf = (
   pkg: PublishedPackage,
   folder: string,
-  variant: RollupOutput,
-  options: { readonly relativeFile: string; readonly diagnosticsPath: string; readonly label: string },
-): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  files: ReadonlyArray<string>,
+  step: string,
+): Effect.Effect<ReadonlyArray<string>, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.scoped(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -333,20 +333,12 @@ const typecheckRollup = (
           [
             tscPathOf(), '--ignoreConfig', '--noEmit', '--strict', '--skipLibCheck', 'false', '--target', 'es2022',
             '--module', 'nodenext', '--moduleResolution', 'nodenext', '--pretty', 'false', TYPE_SHIM_FILE,
-            options.relativeFile,
+            ...files,
           ],
           { cwd: folder, stdout: 'pipe', stderr: 'pipe', env: { NO_COLOR: '1', FORCE_COLOR: '0' }, extendEnv: true },
         ),
       ).pipe(
-        Effect.mapError(
-          (cause) =>
-            new PublishedPackagesError({
-              packageName: pkg.name,
-              tool: 'next',
-              step: `starting ${options.label} for ${variant}`,
-              cause,
-            }),
-        ),
+        Effect.mapError((cause) => new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause })),
       )
       const [stdout, stderr] = yield* Effect.all(
         [
@@ -358,33 +350,56 @@ const typecheckRollup = (
       const exitCode = yield* handle.exitCode
       const lines = errorLinesOf(stdout, stderr)
       if (exitCode !== 0 && lines.length === 0) {
-        return yield* new PublishedPackagesError({
-          packageName: pkg.name,
-          tool: 'next',
-          step: `running ${options.label} for ${variant}`,
-          cause: `${stdout}${stderr}`,
-        })
+        return yield* new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause: `${stdout}${stderr}` })
       }
-      const own = ownErrorLinesOf(options.relativeFile, lines)
-      yield* writeTextAt(
-        pkg,
-        `writing ${options.label} diagnostics for ${variant}`,
-        options.diagnosticsPath,
-        own.length === 0 ? '' : `${own.join('\n')}\n`,
-      )
+      return lines
     }),
   ).pipe(
     Effect.mapError((cause) =>
       Schema.is(PublishedPackagesError)(cause)
         ? cause
-        : new PublishedPackagesError({
-            packageName: pkg.name,
-            tool: 'next',
-            step: `running ${options.label} for ${variant}`,
-            cause,
-          }),
+        : new PublishedPackagesError({ packageName: pkg.name, tool: 'next', step, cause }),
     ),
   )
+
+const diagnosticSuffixOf = (line: string): string => {
+  const index = line.indexOf('error TS')
+  return index === -1 ? line : line.slice(index)
+}
+
+const typecheckRollup = (
+  pkg: PublishedPackage,
+  folder: string,
+  variant: RollupOutput,
+  options: { readonly relativeFile: string; readonly diagnosticsPath: string; readonly label: string },
+): Effect.Effect<void, PublishedPackagesError, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function* () {
+    const lines = yield* tscErrorLinesOf(
+      pkg,
+      folder,
+      [options.relativeFile],
+      `running ${options.label} for ${variant}`,
+    )
+    const own = ownErrorLinesOf(options.relativeFile, lines)
+    let diagnostics = own
+    if (own.length > 0) {
+      // Published declarations can already fail strict checking; only diagnostics absent from the source entry are rollup errors.
+      const sourceLines = yield* tscErrorLinesOf(
+        pkg,
+        folder,
+        [pkg.entry],
+        `checking ${pkg.name} source diagnostics for ${options.label} for ${variant}`,
+      )
+      const sourceSuffixes = new Set(sourceLines.map(diagnosticSuffixOf))
+      diagnostics = own.filter((line) => !sourceSuffixes.has(diagnosticSuffixOf(line)))
+    }
+    yield* writeTextAt(
+      pkg,
+      `writing ${options.label} diagnostics for ${variant}`,
+      options.diagnosticsPath,
+      diagnostics.length === 0 ? '' : `${diagnostics.join('\n')}\n`,
+    )
+  })
 
 const missingConfigOf = (folder: string, entry: string) => {
   const outputFolder = `<projectFolder>/${MISSING_OUTPUT_DIRECTORY}/microsoft/`
