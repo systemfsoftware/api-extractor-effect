@@ -73,13 +73,24 @@ export class UnresolvedExport extends UnresolvedExportBase {
   }
 }
 
-const MissingExportItem = Schema.Struct({
+const MissingExportItemSchema = Schema.Struct({
+  entryPoint: Schema.String,
   typeName: Schema.String,
   declaration: Schema.String,
   emittedName: Schema.String,
   localName: Schema.String,
   sourceFile: Schema.String,
+  modulePath: Schema.optionalKey(Schema.String),
 })
+export type MissingExportItem = typeof MissingExportItemSchema.Type
+export type MissingExportFixInput = {
+  readonly typeName: string
+  readonly modulePath?: string | undefined
+}
+export const missingExportFixOf = (item: MissingExportFixInput): string =>
+  item.modulePath === undefined
+    ? `Export "${item.typeName}" from the entry point.`
+    : `Add \`export * as ${item.typeName} from '${item.modulePath}'\` to the entry point.`
 
 const MissingExportBase: Schema.Class<
   MissingExport,
@@ -90,7 +101,7 @@ const MissingExportBase: Schema.Class<
       readonly typeName: Schema.String
       readonly declaration: Schema.String
       readonly modulePath: Schema.optionalKey<Schema.String>
-      readonly missing: Schema.$Array<typeof MissingExportItem>
+      readonly missing: Schema.$Array<typeof MissingExportItemSchema>
     }
   >,
   Cause.YieldableError
@@ -99,17 +110,12 @@ const MissingExportBase: Schema.Class<
   typeName: Schema.String,
   declaration: Schema.String,
   modulePath: Schema.optionalKey(Schema.String),
-  missing: Schema.Array(MissingExportItem),
+  missing: Schema.Array(MissingExportItemSchema),
 })
-
-const missingExportFixOf = (typeName: string, modulePath: string | undefined): string =>
-  modulePath === undefined
-    ? `Export "${typeName}" from the entry point.`
-    : `Add \`export * as ${typeName} from '${modulePath}'\` to the entry point.`
 
 export class MissingExport extends MissingExportBase {
   override get message(): string {
-    return `The public API reaches type "${this.typeName}" through declaration "${this.declaration}" in entry point "${this.entryPoint}", but the entry point does not export it. ${missingExportFixOf(this.typeName, this.modulePath)}`
+    return `The public API reaches type "${this.typeName}" through declaration "${this.declaration}" in entry point "${this.entryPoint}", but the entry point does not export it. ${missingExportFixOf(this)}`
   }
 }
 
@@ -136,6 +142,36 @@ export class UnwritableDeclaration extends UnwritableDeclarationBase {
   }
 }
 
+const PackageNameMissingBase: Schema.Class<
+  PackageNameMissing,
+  Schema.TaggedStruct<'PackageNameMissing', { readonly folder: Schema.String }>,
+  Cause.YieldableError
+> = Schema.TaggedError<PackageNameMissing>()('PackageNameMissing', { folder: Schema.String })
+
+export class PackageNameMissing extends PackageNameMissingBase {
+  override get message(): string {
+    return `package.json in "${this.folder}" has no "name". Add a "name" field so the API report can be written to etc/<name>.api.md.`
+  }
+}
+
+const DeclarationsFolderConflictBase: Schema.Class<
+  DeclarationsFolderConflict,
+  Schema.TaggedStruct<
+    'DeclarationsFolderConflict',
+    { readonly declarationsFolder: Schema.String; readonly outputFolder: Schema.String }
+  >,
+  Cause.YieldableError
+> = Schema.TaggedError<DeclarationsFolderConflict>()('DeclarationsFolderConflict', {
+  declarationsFolder: Schema.String,
+  outputFolder: Schema.String,
+})
+
+export class DeclarationsFolderConflict extends DeclarationsFolderConflictBase {
+  override get message(): string {
+    return `The declarations folder "${this.declarationsFolder}" must be separate from the output folder "${this.outputFolder}": it cannot be the output folder, hold it, or lie inside it. Move the raw declarations outside "${this.outputFolder}".`
+  }
+}
+
 export type CompilerFailure =
   | ExtractFailure
   | EntryPointNotFound
@@ -144,3 +180,5 @@ export type CompilerFailure =
   | UnresolvedExport
   | MissingExport
   | UnwritableDeclaration
+  | PackageNameMissing
+  | DeclarationsFolderConflict

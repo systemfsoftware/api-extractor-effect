@@ -76,6 +76,12 @@
         ]
       },
       {
+        "name": "test/api-extractor-next",
+        "patterns": [
+          "test/api-extractor-next/**"
+        ]
+      },
+      {
         "name": "test/integration",
         "patterns": [
           "test/integration/**"
@@ -113,6 +119,12 @@
         "from": "test/api-extractor",
         "allow": [
           "library/api-extractor"
+        ]
+      },
+      {
+        "from": "test/api-extractor-next",
+        "allow": [
+          "library/api-extractor-next"
         ]
       },
       {

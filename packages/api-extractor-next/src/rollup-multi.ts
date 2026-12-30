@@ -1,5 +1,6 @@
 import { makeWriter } from './indented-writer.js'
 import type { ApiModel, Entity, EntryPointFacts } from './model.js'
+import { commonFolderOf } from './package-exports.js'
 import type { EntryRollupFile, RollupFile, RollupFiles, RollupVariant } from './request.schema.js'
 import {
   renderSharedEntity, rollupContextOf, writeRollupPreamble,
@@ -11,13 +12,14 @@ const declarationExtensionOf = (entryPoint: string): string => {
   if (entryPoint.endsWith('.d.cts')) return '.d.cts'
   return '.d.ts'
 }
-const sharedFileNameOf = (model: ApiModel): string =>
-  `shared${declarationExtensionOf(model.entries[0]?.entryPoint ?? '')}`
+const sharedFileNameOf = (model: ApiModel): string => {
+  const folder = commonFolderOf(model.entries.map((entry) => entry.entryPoint))
+  const name = `shared${declarationExtensionOf(model.entries[0]?.entryPoint ?? '')}`
+  return folder === '' ? name : `${folder}/${name}`
+}
 const entryFileNameOf = (entry: EntryPointFacts, used: Set<string>): string => {
   const extension = declarationExtensionOf(entry.entryPoint)
-  const base = entry.exportPath === '.'
-    ? `index${extension}`
-    : `${entry.exportPath.replace(/^\.\//, '')}${extension}`
+  const base = entry.entryPoint
   let candidate = base
   let suffix = 2
   while (used.has(candidate)) {
