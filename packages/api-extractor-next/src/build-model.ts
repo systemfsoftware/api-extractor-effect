@@ -281,13 +281,15 @@ export const buildModel = (facts: ExtractionFacts): ApiModel => {
   const reachableSet = new Set(reachableIds)
   const visibleIds = visibleEntityIdsOf(facts.entities)
   const namedEntities = facts.entities.filter((entity) => visibleIds.has(entity.id) || reachableSet.has(entity.id))
-  const entries = namedEntities.map((entity) => ({
+  const namedIds = new Set(namedEntities.map((entity) => entity.id))
+  const nameOrder = [...namedEntities, ...facts.entities.filter((entity) => !namedIds.has(entity.id))]
+  const entries = nameOrder.map((entity) => ({
     idealName: idealNameOf(entity),
     exportNames: entity.exportNames,
     declared: isConsumable(entity) || entity.importInfo !== undefined,
   }))
   const names = assignNames({ entries, globalNames: facts.globalNames })
-  const nameById = new Map(namedEntities.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
+  const nameById = new Map(nameOrder.map((entity, index) => [entity.id, nameAt(names, index, entity.localName)]))
   const nameOf = (entity: RawEntityFact): string => nameById.get(entity.id) ?? entity.localName
   const sortKeys = facts.entities.map((entity) => sortKeyOf(nameOf(entity)))
   const order = facts.entities.map((_, index) => index).sort(compareSortKeys(sortKeys))

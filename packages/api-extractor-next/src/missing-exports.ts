@@ -4,6 +4,9 @@ export type MissingExportFinding = {
   readonly typeName: string
   readonly declaration: string
   readonly entityId: string
+  readonly emittedName: string
+  readonly localName: string
+  readonly sourceFile: string
 }
 
 type ReferenceUse = {
@@ -126,13 +129,18 @@ export const missingExportsOf = (model: ApiModel): ReadonlyArray<MissingExportFi
         const key = `${reference.entityId}|${declaration}`
         if (!seenFindings.has(key)) {
           seenFindings.add(key)
+          const emittedName = target?.nameForEmit ?? reference.name
+          const firstDeclarationId = target?.declarations[0]?.id ?? ''
+          const sourceFile = firstDeclarationId.replace(/:\d+$/, '')
           findings.push({
-            typeName: reference.name === '' ? (target?.nameForEmit ?? '') : reference.name,
+            typeName: reference.name === '' ? emittedName : reference.name,
             declaration,
             entityId: reference.entityId,
+            emittedName,
+            localName: target?.localName ?? emittedName,
+            sourceFile,
           })
         }
-        return
       }
       if (!visited.has(reference.entityId)) queue.push(reference.entityId)
     })

@@ -55,17 +55,31 @@ export class UnresolvedExport extends UnresolvedExportBase {
   }
 }
 
+const MissingExportItem = Schema.Struct({
+  typeName: Schema.String,
+  declaration: Schema.String,
+  emittedName: Schema.String,
+  localName: Schema.String,
+  sourceFile: Schema.String,
+})
+
 const MissingExportBase: Schema.Class<
   MissingExport,
   Schema.TaggedStruct<
     'MissingExport',
-    { readonly entryPoint: Schema.String; readonly typeName: Schema.String; readonly declaration: Schema.String }
+    {
+      readonly entryPoint: Schema.String
+      readonly typeName: Schema.String
+      readonly declaration: Schema.String
+      readonly missing: Schema.$Array<typeof MissingExportItem>
+    }
   >,
   Cause.YieldableError
 > = Schema.TaggedError<MissingExport>()('MissingExport', {
   entryPoint: Schema.String,
   typeName: Schema.String,
   declaration: Schema.String,
+  missing: Schema.Array(MissingExportItem),
 })
 
 export class MissingExport extends MissingExportBase {

@@ -1,5 +1,6 @@
 import { makeWriter, type Writer } from './indented-writer.js'
 import type { ApiModel, Declaration, DeclarationKind, Entity, Piece, ReleaseTag } from './model.js'
+import { entityIdsOfPieces } from './piece-ids.js'
 import type { RollupVariant } from './request.schema.js'
 import { trimmedIndices } from './trimming/trimmed.js'
 
@@ -15,6 +16,7 @@ export type RollupFormatOptions = {
 type RollupContext = {
   readonly names: ReadonlyMap<string, string>
   readonly byId: ReadonlyMap<string, Entity>
+  readonly namespaceAliases: ReadonlyMap<string, ReadonlySet<string>>
   readonly threshold: number
   readonly omitTrimmingComments: boolean
 }
@@ -26,10 +28,15 @@ const entityLevel = (entity: Entity): number =>
     ? (entity.exportNames.length > 0 ? 3 : -1)
     : releaseRank(entity.maxEffectiveReleaseTag)
 
+const isIncludedDeclaration = (declaration: { readonly private: boolean }): boolean => !declaration.private
 const mentionIdsOf = (entity: Entity): ReadonlyArray<string> => {
-  const ids = new Set(entity.references)
-  entity.namespaceExports?.forEach((item) => ids.add(item.entityId))
-  return [...ids]
+  if (entity.namespaceExports !== undefined) {
+    return entity.namespaceExports.map((item) => item.entityId)
+  }
+  const content = entity.declarations
+    .filter(isIncludedDeclaration)
+    .flatMap((declaration) => declaration.content)
+  return [...new Set(entityIdsOfPieces(isIncludedDeclaration)(content))]
 }
 
 const reachableEntitiesOf = (
@@ -125,13 +132,6 @@ const exportLineOfRollup = (entity: Entity, exportName: string): string => {
 const exportLinesOfRollup = (entity: Entity): ReadonlyArray<string> =>
   isInlineExport(entity) ? [] : entity.exportNames.map((exportName) => exportLineOfRollup(entity, exportName))
 
-const exportTargetAllowed = (context: RollupContext, entityId: string): boolean => {
-  if (context.threshold < 0) return true
-  const target = context.byId.get(entityId)
-  if (target === undefined || target.kind === 'import') return true
-  return entityLevel(target) >= context.threshold
-}
-
 const namespaceExportText = (context: RollupContext, piece: Extract<Piece, { readonly kind: 'namespaceExport' }>): string => {
   const name = context.names.get(piece.entityId) ?? piece.originalName
   return name === piece.exportedName ? name : `${name} as ${piece.exportedName}`
@@ -164,7 +164,9 @@ const renderPiece = (
     return
   }
   if (piece.kind === 'ref') {
-    writer.write(context.names.get(piece.entityId) ?? piece.originalName)
+    const chosen = context.names.get(piece.entityId) ?? piece.originalName
+    const alias = context.namespaceAliases.get(piece.entityId)?.has(piece.originalName) === true
+    writer.write(chosen !== piece.originalName && alias ? piece.originalName : chosen)
     return
   }
   if (piece.kind === 'importType') {
@@ -221,7 +223,6 @@ const renderPieces = (
   let wroteNamespaceExport = false
   pieces.forEach((piece) => {
     if (piece.kind === 'namespaceExport') {
-      if (trimChildren && context.threshold >= 0 && !exportTargetAllowed(context, piece.entityId)) return
       if (wroteNamespaceExport) writer.write(', ')
       writer.write(namespaceExportText(context, piece))
       wroteNamespaceExport = true
@@ -255,13 +256,11 @@ const renderSyntheticNamespace = (
   entity: Entity,
   context: RollupContext,
   inlineExport: boolean,
-  trimExports: boolean,
 ): void => {
   writer.ensureSkippedLine()
   writer.writeLine(`${inlineExport ? 'export ' : ''}declare namespace ${entity.nameForEmit} {`)
   writer.increaseIndent()
   const clauses = (entity.namespaceExports ?? [])
-    .filter((item) => !trimExports || context.threshold < 0 || exportTargetAllowed(context, item.entityId))
     .map((item) => {
       const name = context.names.get(item.entityId) ?? item.exportName
       return name === item.exportName ? name : `${name} as ${item.exportName}`
@@ -287,7 +286,7 @@ const renderEntity = (
 ): boolean => {
   const inlineExport = !keptBelowLevel && isInlineExport(entity)
   if (entity.kind === 'namespace') {
-    renderSyntheticNamespace(writer, entity, context, inlineExport, !keptBelowLevel)
+    renderSyntheticNamespace(writer, entity, context, inlineExport)
     return keptBelowLevel ? false : writeExportClauseLines(writer, entity)
   }
   entity.declarations.forEach((declaration) => {
@@ -307,12 +306,25 @@ const renderEntity = (
   return keptBelowLevel || inlineExport ? false : writeExportClauseLines(writer, entity)
 }
 
+const namespaceAliasesOf = (model: ApiModel): ReadonlyMap<string, ReadonlySet<string>> => {
+  const aliases = new Map<string, Set<string>>()
+  model.entities.forEach((entity) => {
+    entity.namespaceExports?.forEach((item) => {
+      const names = aliases.get(item.entityId) ?? new Set<string>()
+      names.add(item.exportName)
+      aliases.set(item.entityId, names)
+    })
+  })
+  return aliases
+}
+
 export const formatRollup = (options: RollupFormatOptions): string => {
   const { model } = options
   const threshold = THRESHOLD[options.variant]
   const context: RollupContext = {
     names: new Map(model.entities.map((entity) => [entity.id, entity.nameForEmit])),
     byId: new Map(model.entities.map((entity) => [entity.id, entity])),
+    namespaceAliases: namespaceAliasesOf(model),
     threshold,
     omitTrimmingComments: options.omitTrimmingComments === true,
   }

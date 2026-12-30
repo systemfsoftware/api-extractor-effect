@@ -13,6 +13,7 @@ export type RollupOutput = (typeof ROLLUP_OUTPUTS)[number]
 
 export const NEXT_DIRECTORY = 'next'
 export const NEXT_ERROR_FILE = 'error.json'
+export const MISSING_OUTPUT_DIRECTORY = 'missing-output'
 
 export const OUTPUT_FILES = {
   report: 'report.api.md',
@@ -46,6 +47,12 @@ export const nextFilePathOf = (request: { readonly packageName: string; readonly
   join(nextDirectoryOf(request.packageName), request.file)
 export const nextErrorPathOf = (packageName: string): string =>
   nextFilePathOf({ packageName, file: NEXT_ERROR_FILE })
+export const missingFilePathOf = (request: {
+  readonly packageName: string
+  readonly tool: 'next' | 'microsoft'
+  readonly file: string
+}): string =>
+  join(preparedPackageDirectory(request.packageName), MISSING_OUTPUT_DIRECTORY, request.tool, request.file)
 export const namespaceOutputDirectoryOf = (packageName: string): string =>
   join(preparedPackageDirectory(packageName), NAMESPACE_OUTPUT_DIRECTORY)
 export const namespaceReportPathOf = (packageName: string): string =>

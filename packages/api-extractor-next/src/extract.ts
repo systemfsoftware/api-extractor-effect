@@ -17,6 +17,11 @@ import type {
 } from './request.schema.js'
 import { formatRollup } from './rollup.js'
 
+const relativeSourceFile = (root: string, sourceFile: string): string => {
+  const prefix = root.endsWith('/') ? root : `${root}/`
+  return sourceFile.startsWith(prefix) ? sourceFile.slice(prefix.length) : sourceFile
+}
+
 const extractedModel = (
   request: ExtractReportRequest,
 ): Effect.Effect<ApiModel, CompilerFailure> =>
@@ -25,12 +30,20 @@ const extractedModel = (
     const loaded = yield* compiler.sourceFiles
     const facts = yield* extractFactsFromLoaded({ request, loaded })
     const model = buildModel(facts)
-    const missing = missingExportsOf(model)[0]
-    if (missing !== undefined) {
+    const findings = missingExportsOf(model)
+    const first = findings[0]
+    if (first !== undefined) {
       return yield* MissingExport.make({
         entryPoint: model.entryPoint,
-        typeName: missing.typeName,
-        declaration: missing.declaration,
+        typeName: first.typeName,
+        declaration: first.declaration,
+        missing: findings.map(({ typeName, declaration, emittedName, localName, sourceFile }) => ({
+          typeName,
+          declaration,
+          emittedName,
+          localName,
+          sourceFile: relativeSourceFile(request.projectFolder, sourceFile),
+        })),
       })
     }
     return model
