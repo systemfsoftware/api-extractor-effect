@@ -1,0 +1,105 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/v3.59.1/schema.json",
+  "minimumVersion": "3.59.1",
+  "ignorePatterns": [
+    "repos/**",
+    "**/dist/**"
+  ],
+  "rules": {
+    "boundary-violation": "error",
+    "circular-dependencies": "error",
+    "unresolved-imports": "error",
+    "unlisted-dependencies": "error",
+    "dev-dependencies-in-production": "error"
+  },
+  "resolve": {
+    "conditions": [
+      "@systemfsoftware/source",
+      "types"
+    ]
+  },
+  "boundaries": {
+    "coverage": {
+      "requireAllFiles": true
+    },
+    "zones": [
+      {
+        "name": "library/api-extractor",
+        "patterns": [
+          "packages/api-extractor/**"
+        ],
+        "publicFiles": [
+          "packages/api-extractor/src/mod.ts"
+        ]
+      },
+      {
+        "name": "library/api-extractor-next",
+        "patterns": [
+          "packages/api-extractor-next/**"
+        ],
+        "publicFiles": [
+          "packages/api-extractor-next/src/mod.ts"
+        ]
+      },
+      {
+        "name": "app/api-extractor-profile",
+        "patterns": [
+          "apps/api-extractor-profile/**"
+        ]
+      },
+      {
+        "name": "test/api-extractor",
+        "patterns": [
+          "test/api-extractor/**"
+        ]
+      },
+      {
+        "name": "test/integration",
+        "patterns": [
+          "test/integration/**"
+        ]
+      },
+      {
+        "name": "test/published-packages",
+        "patterns": [
+          "test/published-packages/**"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "from": "library/api-extractor",
+        "allow": []
+      },
+      {
+        "from": "library/api-extractor-next",
+        "allow": []
+      },
+      {
+        "from": "app/api-extractor-profile",
+        "allow": [
+          "library/api-extractor"
+        ]
+      },
+      {
+        "from": "test/api-extractor",
+        "allow": [
+          "library/api-extractor"
+        ]
+      },
+      {
+        "from": "test/integration",
+        "allow": [
+          "library/api-extractor"
+        ]
+      },
+      {
+        "from": "test/published-packages",
+        "allow": [
+          "library/api-extractor",
+          "library/api-extractor-next"
+        ]
+      }
+    ]
+  }
+}
