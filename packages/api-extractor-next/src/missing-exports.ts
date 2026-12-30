@@ -174,7 +174,7 @@ const findingsForEntry = (
         if (!seenFindings.has(key)) {
           seenFindings.add(key)
           const emittedName = target?.nameForEmit ?? reference.name
-          const firstDeclarationId = target?.declarations[0]?.id ?? ''
+          const firstDeclarationId = entity.declarations[0]?.id ?? ''
           const sourceFile = firstDeclarationId.replace(/:\d+$/, '')
           findings.push({
             entryPoint,
