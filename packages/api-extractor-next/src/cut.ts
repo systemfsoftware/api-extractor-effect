@@ -4,8 +4,10 @@ import {
   isSyntaxList, isTypeLiteralNode, isVariableDeclaration,
   type ImportTypeNode, type Node, type SourceFile,
 } from 'typescript/ast'
+import cuttingCore from '@systemfsoftware/api-extractor-next-cutting-core'
+import type { CutEvent, CutItem } from '@systemfsoftware/api-extractor-next-cutting-core'
 import { collectBindingRenames, isPrivateDeclaration, localNameOf } from './cut-bindings.js'
-import { appendGap, appendPieces, gapTextBefore } from './cut-pieces.js'
+import { appendPieces, createPieceCodec, gapTextBefore, itemsOf, listOf } from './cut-pieces.js'
 import type { DeclarationKind, RawChildPiece, RawDeclaration, RawPiece } from './model.js'
 import type { IdentifierTarget } from './resolver-types.js'
 import { commentOf } from './syntax.js'
@@ -29,7 +31,6 @@ type CutOptions = {
   readonly anonymousName?: { readonly entityId: string; readonly originalName: string }
 }
 type FlatResult = { readonly pieces: ReadonlyArray<RawPiece>; readonly skipGapAfter: boolean }
-type FlattenState = { readonly pieces: Array<RawPiece>; cursor: number; omitNextGap: boolean }
 type SpecialResult = { readonly result: FlatResult } | undefined
 
 const DECLARATION_KINDS: Partial<Record<SyntaxKind, DeclarationKind>> = {
@@ -56,69 +57,67 @@ const textOf = (node: Node, sourceFile: SourceFile): string => node.getText(sour
 export const declarationKindOfNode = (node: Node): DeclarationKind | undefined => DECLARATION_KINDS[node.kind]
 const isSupportedKind = (kind: SyntaxKind | undefined): boolean => kind !== undefined && SUPPORTED_KINDS.has(kind)
 
-const shouldGap = (state: FlattenState, childStart: number): boolean => !state.omitNextGap && childStart > state.cursor
-const gapForChild = (state: FlattenState, childStart: number, text: string): string =>
-  shouldGap(state, childStart) ? gapTextBefore({ text, start: state.cursor, end: childStart }) : ''
-const shouldAppendTrailing = (state: FlattenState, end: number): boolean => !state.omitNextGap && end > state.cursor
-const appendTrailingGap = (state: FlattenState, end: number, text: string): void => {
-  if (shouldAppendTrailing(state, end)) appendGap({ pieces: state.pieces, gap: text.slice(state.cursor, end) })
-}
-const finishChildren = (state: FlattenState, end: number, text: string): FlatResult => {
-  appendTrailingGap(state, end, text)
-  return { pieces: state.pieces, skipGapAfter: state.omitNextGap && state.cursor === end }
-}
-const skipJSDocChild = (child: Node, state: FlattenState): void => {
-  state.omitNextGap = true
-  state.cursor = Math.max(state.cursor, child.getEnd())
-}
 const resultForChild = (child: Node, parent: Node, context: CutContext, mode: CutMode, sortChildren: boolean): FlatResult =>
   declarationKindOfNode(child) === undefined
     ? flattenNode(child, context, mode, parent.kind)
     : flattenDeclarationChild(child, context, mode, sortChildren)
-const processChildAtPosition = (
-  child: Node, childStart: number, state: FlattenState, parent: Node, context: CutContext, mode: CutMode, sortChildren: boolean,
-): void => {
-  appendGap({ pieces: state.pieces, gap: gapForChild(state, childStart, context.sourceFile.text) })
-  state.omitNextGap = false
-  const result = resultForChild(child, parent, context, mode, sortChildren)
-  appendPieces({ pieces: state.pieces, next: result.pieces })
-  state.omitNextGap = result.skipGapAfter
-  state.cursor = child.getEnd()
-}
-const processNonJSDocChild = (
-  child: Node, state: FlattenState, parent: Node, context: CutContext, mode: CutMode, sortChildren: boolean,
-): void => {
-  const childStart = child.getStart(context.sourceFile)
-  if (childStart < state.cursor) return
-  processChildAtPosition(child, childStart, state, parent, context, mode, sortChildren)
-}
-const processChild = (
-  child: Node, state: FlattenState, parent: Node, context: CutContext, mode: CutMode, sortChildren: boolean,
-): void => {
-  if (isJSDoc(child)) {
-    skipJSDocChild(child, state)
-    return
-  }
-  processNonJSDocChild(child, state, parent, context, mode, sortChildren)
-}
 const isAnonymousNameKeyword = (node: Node): boolean =>
   node.kind === SyntaxKind.ClassKeyword || node.kind === SyntaxKind.FunctionKeyword
-const appendAnonymousName = (state: FlattenState, context: CutContext): void => {
+const anonymousRefPiece = (context: CutContext): RawPiece | undefined => {
   const name = context.anonymousName
-  if (name === undefined) return
-  state.pieces.push(
-    { kind: 'text', text: ' ' },
-    { kind: 'ref', entityId: name.entityId, originalName: name.originalName },
-  )
+  return name === undefined
+    ? undefined
+    : { kind: 'ref', entityId: name.entityId, originalName: name.originalName }
 }
 const flattenChildren = (node: Node, context: CutContext, mode: CutMode, sortChildren: boolean): FlatResult => {
   const { sourceFile } = context
-  const state: FlattenState = { pieces: [], cursor: node.getStart(sourceFile), omitNextGap: false }
-  node.getChildren(sourceFile).forEach((child) => {
-    processChild(child, state, node, context, mode, sortChildren)
-    if (context.anonymousRoot === node && isAnonymousNameKeyword(child)) appendAnonymousName(state, context)
-  })
-  return finishChildren(state, node.getEnd(), sourceFile.text)
+  const codec = createPieceCodec()
+  const events: CutEvent[] = []
+  const piecesByEvent: Array<ReadonlyArray<RawPiece> | undefined> = []
+  for (const child of node.getChildren(sourceFile)) {
+    if (isJSDoc(child)) {
+      events.push({ $: 'SkipJSDoc', end: child.getEnd() })
+      piecesByEvent.push(undefined)
+      continue
+    }
+    const result = resultForChild(child, node, context, mode, sortChildren)
+    const anonymous = context.anonymousRoot === node && isAnonymousNameKeyword(child)
+      ? anonymousRefPiece(context)
+      : undefined
+    events.push({
+      $: 'PlaceChild',
+      start: child.getStart(sourceFile),
+      end: child.getEnd(),
+      skip_gap_after: result.skipGapAfter,
+      anonymous_piece: anonymous === undefined ? 0 : codec.registerPiece(anonymous),
+    })
+    piecesByEvent.push(result.pieces)
+  }
+  const plan = cuttingCore.cut_plan(node.getStart(sourceFile), node.getEnd(), listOf(events))
+  const items: CutItem[] = []
+  for (const action of itemsOf(plan.actions)) {
+    if (action.$ === 'ChildGap') {
+      items.push({
+        $: 'GapItem',
+        tokens: codec.encodeText(gapTextBefore({ text: sourceFile.text, start: action.start, end: action.end })),
+      })
+    } else if (action.$ === 'TrailingGap') {
+      items.push({
+        $: 'GapItem',
+        tokens: codec.encodeText(sourceFile.text.slice(action.start, action.end)),
+      })
+    } else {
+      const pieces = piecesByEvent[action.event_index] ?? []
+      items.push({ $: 'PiecesItem', pieces: codec.encodePieces(pieces) })
+      if (action.anonymous_piece !== 0) {
+        items.push({ $: 'AnonymousItem', space_token: codec.tokenOf(' '), piece_id: action.anonymous_piece })
+      }
+    }
+  }
+  return {
+    pieces: codec.decodePieces(cuttingCore.assemble_cut_items(listOf(items))),
+    skipGapAfter: plan.skip_gap_after,
+  }
 }
 const flattenDeclarationChild = (child: Node, context: CutContext, mode: CutMode, sortChildren: boolean): FlatResult => {
   const declaration = cutDeclaration(child, context, { isRoot: false, mode })
