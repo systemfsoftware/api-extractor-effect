@@ -1,0 +1,496 @@
+{
+  "schema": "bend-freeze/v2",
+  "status": "baking",
+  "first_registered_at": "2026-12-30T16:04:07.648Z",
+  "laws_sha256": "7d8d4f0d55a65180991b96f612b6f6fb8d0d7edbe21875197bded44e4324b339",
+  "bake": {
+    "min_soak_hours": 168,
+    "min_clean_runs": 5,
+    "min_workload_runs": 10,
+    "started_at": "2026-12-30T16:04:07.648Z",
+    "started_commit": "bd9555c7a4be14f48560b6e91e449072755c44e6"
+  },
+  "freeze": null,
+  "declarations": [
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "add_one_if",
+      "text": "def add_one_if(cond: Bool, +n: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "concat_tokens",
+      "text": "def concat_tokens(+left: +List<Nat>, +right: +List<Nat>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "tokens_length",
+      "text": "def tokens_length(+tokens: +List<Nat>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "token_in_list",
+      "text": "def token_in_list(+tokens: +List<Nat>, +token: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "token_count",
+      "text": "def token_count(+tokens: +List<Nat>, +token: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "tokens_distinct",
+      "text": "def tokens_distinct(+tokens: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "tokens_ordered",
+      "text": "def tokens_ordered(+tokens: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "tokens_disjoint",
+      "text": "def tokens_disjoint(+left: +List<Nat>, +right: +List<Nat>) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "Parameter",
+      "text": "type Parameter is Data: BindingParameter{} NamedParameter{token: Nat}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "RenameRequest",
+      "text": "type RenameRequest is Data: RenameRequest{parameters: +List<Parameter>, candidates: +List<Nat>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "parameter_tag",
+      "text": "def parameter_tag(+parameter: Parameter) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "named_tokens",
+      "text": "def named_tokens(+request: RenameRequest) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "binding_param_count",
+      "text": "def binding_param_count(+request: RenameRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidate_count",
+      "text": "def candidate_count(+request: RenameRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidate_at",
+      "text": "def candidate_at(+request: RenameRequest, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "binding_rename_tokens",
+      "text": "def binding_rename_tokens(+request: RenameRequest) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "binding_rename_count",
+      "text": "def binding_rename_count(+request: RenameRequest) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "binding_rename_at",
+      "text": "def binding_rename_at(+request: RenameRequest, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "blocked_tokens_before",
+      "text": "def blocked_tokens_before(+request: RenameRequest, +index: Nat) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "candidate_is_free",
+      "text": "def candidate_is_free(+request: RenameRequest, +binding_index: Nat, +candidate_index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "first_free_candidate_index",
+      "text": "def first_free_candidate_index(+request: RenameRequest, +binding_index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "earlier_candidates_blocked",
+      "text": "def earlier_candidates_blocked(+request: RenameRequest, +binding_index: Nat, +candidate_index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "renames_available",
+      "text": "def renames_available(+request: RenameRequest) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "Piece",
+      "text": "type Piece is Data: PlainText{tokens: +List<Nat>} AccessDotText{tokens: +List<Nat>} Other{id: Nat} Child{id: Nat, separator: +List<Nat>}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "piece_tag",
+      "text": "def piece_tag(+piece: Piece) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "piece_id",
+      "text": "def piece_id(+piece: Piece) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "piece_plain_text",
+      "text": "def piece_plain_text(+piece: Piece) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "piece_access_dot",
+      "text": "def piece_access_dot(+piece: Piece) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "piece_is_child",
+      "text": "def piece_is_child(+piece: Piece) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "piece_text_tokens",
+      "text": "def piece_text_tokens(+piece: Piece) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_count",
+      "text": "def pieces_count(+pieces: +List<Piece>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_text_tokens",
+      "text": "def pieces_text_tokens(+pieces: +List<Piece>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_barrier_tags",
+      "text": "def pieces_barrier_tags(+pieces: +List<Piece>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_barrier_ids",
+      "text": "def pieces_barrier_ids(+pieces: +List<Piece>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_first_tag",
+      "text": "def pieces_first_tag(+pieces: +List<Piece>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_first_tokens",
+      "text": "def pieces_first_tokens(+pieces: +List<Piece>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_last_tag",
+      "text": "def pieces_last_tag(+pieces: +List<Piece>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "pieces_last_tokens",
+      "text": "def pieces_last_tokens(+pieces: +List<Piece>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "append_gap",
+      "text": "def append_gap(+pieces: +List<Piece>, +gap: +List<Nat>) -> +List<Piece>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "append_pieces",
+      "text": "def append_pieces(+pieces: +List<Piece>, +next: +List<Piece>) -> +List<Piece>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "CutEvent",
+      "text": "type CutEvent is Data: SkipJSDoc{end: Nat} PlaceChild{start: Nat, end: Nat, skip_gap_after: Bool, anonymous_piece: Nat}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "CutAction",
+      "text": "type CutAction is Data: ChildGap{start: Nat, end: Nat} PlaceChildAction{event_index: Nat, anonymous_piece: Nat} TrailingGap{start: Nat, end: Nat}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "CutPlan",
+      "text": "type CutPlan is Data: CutPlan{actions: +List<CutAction>, skip_gap_after: Bool, final_cursor: Nat, final_omit: Bool}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "type",
+      "name": "CutItem",
+      "text": "type CutItem is Data: GapItem{tokens: +List<Nat>} PiecesItem{pieces: +List<Piece>} AnonymousItem{space_token: Nat, piece_id: Nat}"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "event_tag",
+      "text": "def event_tag(+event: CutEvent) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "event_start",
+      "text": "def event_start(+event: CutEvent) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "event_end",
+      "text": "def event_end(+event: CutEvent) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "event_skip_gap_after",
+      "text": "def event_skip_gap_after(+event: CutEvent) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "event_anonymous_piece",
+      "text": "def event_anonymous_piece(+event: CutEvent) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "events_count",
+      "text": "def events_count(+events: +List<CutEvent>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "event_at",
+      "text": "def event_at(+events: +List<CutEvent>, +index: Nat) -> CutEvent:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "cursor_before_event",
+      "text": "def cursor_before_event(+node_start: Nat, +events: +List<CutEvent>, +index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "omit_before_event",
+      "text": "def omit_before_event(+node_start: Nat, +events: +List<CutEvent>, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "child_placed_at",
+      "text": "def child_placed_at(+node_start: Nat, +events: +List<CutEvent>, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "child_gap_at",
+      "text": "def child_gap_at(+node_start: Nat, +events: +List<CutEvent>, +index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "cut_plan",
+      "text": "def cut_plan(+node_start: Nat, +node_end: Nat, +events: +List<CutEvent>) -> CutPlan:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "action_tag",
+      "text": "def action_tag(+action: CutAction) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "action_start",
+      "text": "def action_start(+action: CutAction) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "action_end",
+      "text": "def action_end(+action: CutAction) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "action_event_index",
+      "text": "def action_event_index(+action: CutAction) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "action_anonymous_piece",
+      "text": "def action_anonymous_piece(+action: CutAction) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "actions_count",
+      "text": "def actions_count(+actions: +List<CutAction>) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_actions_count",
+      "text": "def plan_actions_count(+plan: CutPlan) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_action_at",
+      "text": "def plan_action_at(+plan: CutPlan, +index: Nat) -> CutAction:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_placed_events",
+      "text": "def plan_placed_events(+plan: CutPlan) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_has_placed_event",
+      "text": "def plan_has_placed_event(+plan: CutPlan, +event_index: Nat) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_placed_position",
+      "text": "def plan_placed_position(+plan: CutPlan, +event_index: Nat) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_child_gap_count",
+      "text": "def plan_child_gap_count(+plan: CutPlan) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_trailing_gap_count",
+      "text": "def plan_trailing_gap_count(+plan: CutPlan) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_skip_gap_after",
+      "text": "def plan_skip_gap_after(+plan: CutPlan) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_final_cursor",
+      "text": "def plan_final_cursor(+plan: CutPlan) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "plan_final_omit",
+      "text": "def plan_final_omit(+plan: CutPlan) -> Bool:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "assemble_cut_items",
+      "text": "def assemble_cut_items(+items: +List<CutItem>) -> +List<Piece>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "item_tag",
+      "text": "def item_tag(+item: CutItem) -> Nat:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "item_text_tokens",
+      "text": "def item_text_tokens(+item: CutItem) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "item_barrier_tags",
+      "text": "def item_barrier_tags(+item: CutItem) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "item_barrier_ids",
+      "text": "def item_barrier_ids(+item: CutItem) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "items_text_tokens",
+      "text": "def items_text_tokens(+items: +List<CutItem>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "items_barrier_tags",
+      "text": "def items_barrier_tags(+items: +List<CutItem>) -> +List<Nat>:"
+    },
+    {
+      "file": "Core.bend",
+      "kind": "def",
+      "name": "items_barrier_ids",
+      "text": "def items_barrier_ids(+items: +List<CutItem>) -> +List<Nat>:"
+    }
+  ]
+}
