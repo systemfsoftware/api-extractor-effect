@@ -12,21 +12,16 @@ const declarationExtensionOf = (entryPoint: string): string => {
   if (entryPoint.endsWith('.d.cts')) return '.d.cts'
   return '.d.ts'
 }
-const sharedFileNameOf = (model: ApiModel): string => {
+const sharedFileNameOf = (model: ApiModel, entryFileNames: ReadonlySet<string>): string => {
   const folder = commonFolderOf(model.entries.map((entry) => entry.entryPoint))
-  const name = `shared${declarationExtensionOf(model.entries[0]?.entryPoint ?? '')}`
-  return folder === '' ? name : `${folder}/${name}`
-}
-const entryFileNameOf = (entry: EntryPointFacts, used: Set<string>): string => {
-  const extension = declarationExtensionOf(entry.entryPoint)
-  const base = entry.entryPoint
-  let candidate = base
+  const extension = declarationExtensionOf(model.entries[0]?.entryPoint ?? '')
+  const stem = folder === '' ? 'shared' : `${folder}/shared`
+  let candidate = `${stem}${extension}`
   let suffix = 2
-  while (used.has(candidate)) {
-    candidate = `${base.slice(0, -extension.length)}-${suffix}${extension}`
+  while (entryFileNames.has(candidate)) {
+    candidate = `${stem}-${suffix}${extension}`
     suffix += 1
   }
-  used.add(candidate)
   return candidate
 }
 const moduleExtensionOf = (fileName: string): string => {
@@ -145,10 +140,13 @@ export const formatRollupFiles = (options: {
   const reachable = reachableEntitiesOf({ model: options.model, byId: context.byId })
   const kept = keptEntityIdsOf({ reachable, byId: context.byId, threshold: context.threshold })
   const sharedExported = sharedExportableIdsOf(options.model, context.byId, kept, context.threshold)
-  const sharedFileName = sharedFileNameOf(options.model)
-  const usedNames = new Set<string>([sharedFileName])
-  const entries: Array<EntryRollupFile> = options.model.entries.map((entry) => {
-    const fileName = entryFileNameOf(entry, usedNames)
+  const entriesByFileName = new Map<string, EntryPointFacts>()
+  options.model.entries.forEach((entry) => {
+    if (!entriesByFileName.has(entry.entryPoint)) entriesByFileName.set(entry.entryPoint, entry)
+  })
+  const sharedFileName = sharedFileNameOf(options.model, new Set(entriesByFileName.keys()))
+  const entries: Array<EntryRollupFile> = [...entriesByFileName.values()].map((entry) => {
+    const fileName = entry.entryPoint
     return {
       exportPath: entry.exportPath,
       fileName,
