@@ -9,6 +9,7 @@ import {
 import type { OutputName } from './prepared.js'
 
 export type KnownCause =
+  | 'augmentation-block-printed'
   | 'better-than-microsoft'
   | 'bundler-suffix-kept'
   | 'chunk-namespace-members'
@@ -36,6 +37,11 @@ export type KnownCause =
   | 'unused-import-listed'
 
 export const KNOWN_CAUSES: Record<KnownCause, { readonly sentence: string; readonly example: string }> = {
+  'augmentation-block-printed': {
+    sentence:
+      'Our report and rollups keep declare global and declare module augmentation blocks that Microsoft API Extractor drops.',
+    example: 'effect-atom declares a global ErrorConstructor augmentation in ours and omits it in Microsoft.',
+  },
   'better-than-microsoft': {
     sentence:
       'Our report and rollups keep type-only star re-exports and inline names re-exported from an internal hashed chunk (./lifecycle-*.mjs), which is better for a reader than Microsoft writing export * or importing the internal chunk, and stays for good.',
@@ -794,7 +800,8 @@ const NEXT_KNOWN_DIFFERENCES: ReadonlyArray<KnownDifference> = [
   { package: "@systemfsoftware/stryker-js-instrumenter", output: "beta", piece: "TSPropertySignature$1", digest: "16bfbeab1524", cause: "needless-rename" },
   { package: "@systemfsoftware/stryker-js-instrumenter", output: "public", piece: "TSPropertySignature$1", digest: "16bfbeab1524", cause: "needless-rename" },
   { package: "@systemfsoftware/conformance-spec", output: "report", piece: "order", digest: "c87f388008e3", cause: "namespace-member-order" },
-  { package: "@systemfsoftware/effect-atom", output: "report", piece: "order", digest: "5ad9ba819893", cause: "namespace-member-order" },
+  { package: "@systemfsoftware/effect-atom", output: "report", piece: "local:ErrorConstructor", digest: "d7381a838f8d", cause: "augmentation-block-printed" },
+  { package: "@systemfsoftware/effect-atom", output: "report", piece: "order", digest: "86b696d9bb6e", cause: "namespace-member-order" },
   { package: "@systemfsoftware/effect-atom", output: "report", piece: "import * as Pipeable_2 from 'effect/Pipeable';", digest: "bbbb84f62ebc", cause: "unused-import-listed" },
   { package: "@systemfsoftware/effect-atom", output: "report", piece: "import { Context as Context_2 } from 'effect';", digest: "64218622702a", cause: "unused-import-listed" },
   { package: "@systemfsoftware/effect-atom", output: "report", piece: "import { Equal as Equal_2 } from 'effect/Equal';", digest: "b2b326f63fcb", cause: "unused-import-listed" },

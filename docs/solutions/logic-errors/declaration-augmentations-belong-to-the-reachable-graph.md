@@ -48,6 +48,8 @@ silently omit behaviour the source promised.
   top-level interface: moving it into a module rollup changes its meaning or drops it.
 - A namespace or `export default` inside a block is rewritten as if it were a top-level entity.
 - A member inside the block carries a release tag and appears in the public rollup.
+- The same augmentation text appears twice in the published declarations, and the report or rollup
+  prints it twice.
 
 ## Architectural invariants
 
@@ -58,6 +60,9 @@ silently omit behaviour the source promised.
 - **One model node per augmentation block.** Store its kind, module name when present, owner
   entries, stable sort key, and declaration with resolved references. Report and rollup writers
   render from this model only; they never inspect the syntax tree.
+- **A block's identity is its kind, module name, comment and text.** Two identical blocks reached
+  through more than one file or owner set are one model node whose owner entries are the union of
+  both; the report and rollup write it once. A repeated block is not a second declaration.
 - **References inside a block resolve like any other piece.** Cut the block with exports
   preserved and identifier targets intact so a reference to a renamed declaration gets the
   rollup name, while a name declared inside the block stays local text and is never confused
@@ -114,6 +119,8 @@ silently omit behaviour the source promised.
   output and a strict consumer.
 - A block with an `@internal` member, asserting the public rollup keeps the block and drops
   only that member.
+- A published package whose entry repeats the same global augmentation; extraction writes it
+  once to the report and rollup, and its known-difference entry records the single block.
 - A consumer compile with `strict` and `skipLibCheck: false` as the final proof: text equality
   alone cannot prove the emitted block still type-checks in consumer code. Compile each rollup
   variant in its own TypeScript program: global augmentations in two variants collide on type

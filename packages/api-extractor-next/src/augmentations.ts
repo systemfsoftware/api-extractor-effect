@@ -166,9 +166,35 @@ const rawAugmentationOf = (input: {
     kind: input.kind,
     ...(input.moduleName === undefined ? {} : { moduleName: input.moduleName }),
     owners: input.owners,
-    sortKey: `${input.moduleName ?? 'global'}\u0000${node.getText(sourceFile)}`,
+    sortKey: `${input.moduleName ?? 'global'}\u0000${declaration.comment ?? ''}\u0000${node.getText(sourceFile)}`,
     declaration,
   }
+}
+const augmentationKeyOf = (augmentation: RawAugmentation): string => {
+  const fields = [
+    augmentation.kind,
+    augmentation.moduleName ?? '',
+    augmentation.declaration.comment ?? '',
+    augmentation.sortKey,
+  ]
+  return fields.map((field) => `${field.length}:${field}`).join('|')
+}
+const mergeAugmentations = (
+  augmentations: ReadonlyArray<RawAugmentation>,
+): ReadonlyArray<RawAugmentation> => {
+  const byKey = new Map<string, RawAugmentation>()
+  for (const augmentation of augmentations) {
+    const key = augmentationKeyOf(augmentation)
+    const existing = byKey.get(key)
+    if (existing === undefined) {
+      byKey.set(key, augmentation)
+      continue
+    }
+    const owners = [...new Set([...existing.owners, ...augmentation.owners])]
+      .sort((left, right) => Order.String(left, right))
+    byKey.set(key, { ...existing, owners })
+  }
+  return [...byKey.values()]
 }
 export const extractAugmentations = (input: AugmentationInput): Effect.Effect<
   ReadonlyArray<RawAugmentation>, CompilerFailure, Compiler
@@ -208,5 +234,5 @@ export const extractAugmentations = (input: AugmentationInput): Effect.Effect<
         }))
       }
     }
-    return augmentations
+    return mergeAugmentations(augmentations)
   })
