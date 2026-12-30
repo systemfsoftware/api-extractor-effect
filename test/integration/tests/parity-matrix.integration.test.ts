@@ -48,6 +48,7 @@ const SCHEMA_KEY_EVIDENCE: Evidence = Object.fromEntries(
     'projectFolder',
     'mainEntryPointFilePath',
     'bundledPackages',
+    'trimUnusedImports',
     'newlineKind',
     'enumMemberOrder',
     'testMode',

@@ -94,6 +94,14 @@ const withOptions = packageOf({
   }),
 })
 
+const withTrimUnusedImports = (value: boolean) =>
+  packageOf({
+    'package.json': manifest,
+    'tsconfig.json': TSCONFIG,
+    'dist/index.d.ts': 'export declare const value: number;\n',
+    'api-extractor.json': jsonText({ mainEntryPointFilePath: './dist/index.d.ts', trimUnusedImports: value }),
+  })
+
 const withoutConfig = packageOf({
   'package.json': manifest,
   'tsconfig.json': TSCONFIG,
@@ -145,6 +153,32 @@ Feature('An api-extractor.json decodes into the run’s extraction spec from rea
         Then('it is refused and the message names the key')((scope, expect) =>
           expect({ tag: scope.refusal._tag, namesKey: scope.refusal.message.includes('bundlePackages') }).toEqual({ tag: 'ConfigRejected', namesKey: true })
         ),
+      ),
+    )
+
+    scenario(
+      'trimUnusedImports false is accepted and true is refused, naming the setting',
+      Gherkin.Do.pipe(
+        Given('two configs, one with trimUnusedImports false and one with true')('folders', () =>
+          Effect.all({ accepted: withTrimUnusedImports(false), refused: withTrimUnusedImports(true) })),
+        When('the extractor input is loaded for each')('outcome', (scope) =>
+          Effect.gen(function* () {
+            const spec = yield* loadOf(scope.folders.accepted)
+            const refusal = yield* Effect.flip(loadOf(scope.folders.refused))
+            return { spec, refusal }
+          })),
+        Then('false loads and true is refused with a message naming the setting and saying this version does not support it')((scope, expect) =>
+          expect({
+            apiReportEnabled: scope.outcome.spec.apiReport.enabled,
+            refusal: {
+              tag: scope.outcome.refusal._tag,
+              namesSetting: scope.outcome.refusal.message.includes('trimUnusedImports'),
+              saysUnsupported: scope.outcome.refusal.message.includes('this version does not support'),
+            },
+          }).toEqual({
+            apiReportEnabled: false,
+            refusal: { tag: 'ConfigRejected', namesSetting: true, saysUnsupported: true },
+          })),
       ),
     )
 
