@@ -7,8 +7,8 @@
     "min_soak_hours": 168,
     "min_clean_runs": 5,
     "min_workload_runs": 10,
-    "started_at": "2026-12-30T18:54:06.935Z",
-    "started_commit": "0f84e8a215019f40442cf63a31895bee5e8a71cd"
+    "started_at": "2026-12-30T20:40:18.304Z",
+    "started_commit": "93216f9a6c939e0b7f8d8149f74c91131322d2fe"
   },
   "freeze": null,
   "declarations": [
