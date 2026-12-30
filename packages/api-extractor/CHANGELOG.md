@@ -1,5 +1,11 @@
 # @systemfsoftware/api-extractor
 
+## 0.3.0
+
+### Minor Changes
+
+- Require Node.js 26 or later. The package now declares `engines.node` as `>=26.0.0`, the line the workspace tests on.
+
 ## 0.2.4
 
 ### Patch Changes
