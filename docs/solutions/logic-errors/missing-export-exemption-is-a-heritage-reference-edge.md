@@ -31,6 +31,6 @@ An unexported `X_base` helper is exempt whenever any class declaration mentions 
 ## What would have caught it
 
 - Record on each reference fact whether it is the `extends` expression reference of a class declaration, and record on each declaration fact whether a variable declaration is `const`.
-- Exempt only that reference edge when the target is a local `const` variable named `${classLocalName}_base`; judge every other mention of the same entity normally.
+- Exempt only that reference edge when the target is a local `const` variable whose type the checker reports as constructable; judge every other mention of the same entity normally.
 - Skip an entity's own declaration name while walking its content, so a heritage-only helper does not report itself.
 - Test these cases together: hand-written class base, member-only interface and const bases, a base used in both `extends` and an interface member, a heritage-only const, a heritage-only const whose type mentions an unexported declaration, and two files exporting the same type name.

@@ -1,5 +1,6 @@
 import { Match, Order, pipe } from 'effect'
 import { effectiveDoc, parseDoc, publicCommentOf } from './doc.js'
+import { isHeritageBaseReference } from './heritage-base.js'
 import type {
   ApiModel, Augmentation, Declaration, Entity, ExtractionFacts, ImportInfo, Piece, RawChildPiece,
   RawAugmentation, RawDeclaration, RawEntityFact, RawPiece, ReleaseTag, StarExportPath,
@@ -16,6 +17,10 @@ const commentField = (comment: string | undefined): { readonly comment?: string 
   comment === undefined ? {} : { comment }
 const isConstField = (isConst: true | undefined): { readonly isConst?: true } =>
   isConst === undefined ? {} : { isConst }
+const constructSignaturesField = (
+  hasConstructSignatures: true | undefined,
+): { readonly hasConstructSignatures?: true } =>
+  hasConstructSignatures === undefined ? {} : { hasConstructSignatures }
 const heritageField = (heritage: true | undefined): { readonly heritage?: true } =>
   heritage === undefined ? {} : { heritage }
 const qualifierField = (qualifier: true | undefined): { readonly qualifier?: true } =>
@@ -156,7 +161,8 @@ const entityCommonOf = (
   return {
     id: raw.id, localName: raw.localName, ...importInfoField(raw.importInfo), ...modulePathField(raw.modulePath),
     exportNames, typeOnlyExportNames,
-    references: raw.references, nameForEmit, rollupNameForEmit, sortKey: sortKeyOf(nameForEmit),
+    references: raw.references, ...constructSignaturesField(raw.hasConstructSignatures),
+    nameForEmit, rollupNameForEmit, sortKey: sortKeyOf(nameForEmit),
     canonicalReference: canonicalReferenceOf(raw, packageName, nameForEmit),
     consumable,
     shouldInlineExport: shouldInlineExport(raw, exportNames, typeOnlyExportNames, nameForEmit),
@@ -235,6 +241,21 @@ const markExpanded = (seen: Set<string>, id: string): boolean => {
 }
 const namespaceTargetIdsOf = (fact: RawEntityFact): ReadonlyArray<string> =>
   fact.kind === 'namespace' ? fact.namespaceExports.map((entry) => entry.targetId) : []
+const heritageBaseIdsOf = (fact: RawEntityFact, byId: ReadonlyMap<string, RawEntityFact>): ReadonlyArray<string> => {
+  const ids = new Set<string>()
+  const visitPieces = (pieces: ReadonlyArray<RawPiece>): void => {
+    pieces.forEach((piece) => {
+      if (piece.kind === 'ref') {
+        if (isHeritageBaseReference(piece, byId.get(piece.entityId))) ids.add(piece.entityId)
+        return
+      }
+      if (piece.kind === 'child') { visitPieces(piece.declaration.content); return }
+      if (piece.kind === 'importType') piece.typeArguments.forEach((argument) => visitPieces(argument))
+    })
+  }
+  fact.declarations.forEach((declaration) => visitPieces(declaration.content))
+  return [...ids]
+}
 const expandNamespaceFact = (context: ReachContext, fact: RawEntityFact): void => {
   if (!markExpanded(context.expandedNamespaces, fact.id)) return
   enqueueAllReach(context, fact.references, true)
@@ -250,6 +271,7 @@ const visitQueueFact = (
   context: ReachContext, item: ReachQueueItem, fact: RawEntityFact, reachable: Array<string>,
 ): void => {
   reachable.push(item.id)
+  enqueueAllReach(context, heritageBaseIdsOf(fact, context.byId), false)
   if (isNamespaceFact(fact)) { expandNamespaceFact(context, fact); return }
   expandMemberFact(context, item, fact)
 }
