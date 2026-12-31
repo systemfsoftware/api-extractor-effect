@@ -1,11 +1,11 @@
 import { Effect, Match, pipe } from 'effect'
 import type { Node, SourceFile } from 'typescript/ast'
 import { extractAugmentations } from './augmentations.js'
-import { Compiler, type CompilerSources } from './compiler.service.js'
+import { Compiler, type CompilerMethods, type CompilerSources } from './compiler.service.js'
 import { cutDeclarationAt } from './cut.js'
 import { indexFile, type FileIndex, type LocalDeclarationRecord } from './file-index.js'
 import { UnwritableDeclaration, type CompilerFailure, type ExtractFailure } from './errors.schema.js'
-import type { ExtractionFacts, ImportInfo, RawAugmentation, RawDeclaration, RawEntityFact } from './model.js'
+import type { ExtractionFacts, ImportInfo, RawAugmentation, RawDeclaration, RawEntityFact, RawPiece } from './model.js'
 import { entityIdsOfPieces } from './piece-ids.js'
 import type { ResolvedExtractRequest } from './request.schema.js'
 import { buildExtractionIndex, type ExtractionIndex, type NamespaceExportFact } from './resolver.js'
@@ -260,6 +260,42 @@ const assembleFacts = (input: {
     ...packageDocumentationField(packageDocumentation), globalNames: input.globalNames,
   }
 }
+const heritageTargetIdsOf = (facts: ExtractionFacts): ReadonlySet<string> => {
+  const ids = new Set<string>()
+  const visitPieces = (pieces: ReadonlyArray<RawPiece>): void => {
+    pieces.forEach((piece) => {
+      if (piece.kind === 'ref') {
+        if (piece.heritage === true) ids.add(piece.entityId)
+        return
+      }
+      if (piece.kind === 'child') { visitPieces(piece.declaration.content); return }
+      if (piece.kind === 'importType') piece.typeArguments.forEach((argument) => visitPieces(argument))
+    })
+  }
+  facts.entities.forEach((entity) => entity.declarations.forEach((declaration) => visitPieces(declaration.content)))
+  return ids
+}
+const withConstructSignatures = (
+  input: {
+    readonly facts: ExtractionFacts
+    readonly state: FactState
+    readonly compiler: CompilerMethods
+  },
+): Effect.Effect<ExtractionFacts, ExtractFailure> => {
+  const targetIds = heritageTargetIdsOf(input.facts)
+  return Effect.forEach(input.facts.entities, (entity) => {
+    const isHeritageConst = entity.kind === 'local' &&
+      targetIds.has(entity.id) &&
+      entity.declarations.some((declaration) => declaration.kind === 'variable' && declaration.isConst === true)
+    if (!isHeritageConst) return Effect.succeed(entity)
+    const symbolId = Number(entity.id.slice('local:'.length))
+    const record = input.state.localRecordsBySymbol.get(symbolId)?.[0]
+    if (record === undefined) return Effect.succeed(entity)
+    return input.compiler.hasConstructSignatures(record.nameNode).pipe(
+      Effect.map((hasConstructSignatures) => hasConstructSignatures ? { ...entity, hasConstructSignatures: true as const } : entity),
+    )
+  }).pipe(Effect.map((entities) => ({ ...input.facts, entities })))
+}
 const factsFromIndexes = (input: {
   readonly request: ResolvedExtractRequest; readonly loaded: CompilerSources
   readonly indexes: ReadonlyMap<string, FileIndex>
@@ -291,9 +327,10 @@ const factsFromIndexes = (input: {
     })
     augmentations.forEach((augmentation) => includeAugmentationFacts(state, augmentation))
     const globalNames = yield* compiler.namesInScope
-    return assembleFacts({
+    const facts = assembleFacts({
       state, request: input.request, loaded: input.loaded, globalNames, augmentations,
     })
+    return yield* withConstructSignatures({ facts, state, compiler })
   })
 const indexSources = (
   loaded: CompilerSources,

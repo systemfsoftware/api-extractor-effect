@@ -24,6 +24,7 @@ export type CompilerMethods = {
     directive: FileReference, sourceFile: SourceFile,
   ) => Effect.Effect<string | undefined, ExtractFailure>
   readonly resolveDeclaration: (handle: NodeHandle) => Effect.Effect<Node | undefined, ExtractFailure>
+  readonly hasConstructSignatures: (node: Node) => Effect.Effect<boolean, ExtractFailure>
   readonly sourceFiles: Effect.Effect<CompilerSources, ExtractFailure>
   readonly namesInScope: Effect.Effect<ReadonlyArray<string>, ExtractFailure>
 }
@@ -193,6 +194,14 @@ const makeCompilerMethods = (opened: OpenedProgram): Effect.Effect<CompilerMetho
       nodes.length === 0
         ? Effect.succeed([])
         : attempt('read symbols at nodes', () => opened.checker.getSymbolAtLocation(nodes))
+    const hasConstructSignatures = (node: Node): Effect.Effect<boolean, ExtractFailure> =>
+      Effect.gen(function* () {
+        const symbol = yield* attempt('read symbol for constructability', () => opened.checker.getSymbolAtLocation(node))
+        if (symbol === undefined) return false
+        const type = yield* attempt('read type for constructability', () => opened.checker.getTypeOfSymbol(symbol))
+        const signatures = yield* attempt('read construct signatures', () => type.getConstructSignatures())
+        return signatures.length > 0
+      })
     return {
       symbolAt: (node) => attempt('read symbol at node', () => opened.checker.getSymbolAtLocation(node)),
       symbolsAt,
@@ -205,6 +214,7 @@ const makeCompilerMethods = (opened: OpenedProgram): Effect.Effect<CompilerMetho
           Effect.map((resolved) => resolved?.resolvedFileName),
         ),
       resolveDeclaration: (handle) => attempt('resolve declaration', () => handle.resolve(opened.project)),
+      hasConstructSignatures,
       sourceFiles: sourceFilesOf(opened),
       namesInScope: namesInScopeOf(opened),
     }
