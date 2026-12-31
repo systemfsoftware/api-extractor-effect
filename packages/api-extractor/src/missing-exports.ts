@@ -1,3 +1,4 @@
+import { isHeritageBaseReference } from './heritage-base.js'
 import type { ApiModel, Declaration, Entity, EntryPointFacts, Piece } from './model.js'
 
 export type MissingExportFinding = {
@@ -16,7 +17,7 @@ type ReferenceUse = {
   readonly entityId: string
   readonly name: string
   readonly path: ReadonlyArray<string>
-  readonly heritageOwner?: string
+  readonly heritage?: true
   readonly qualifier?: true
   readonly nestedQualifier?: string
 }
@@ -26,8 +27,8 @@ type ContentUse = {
   readonly namespaceTargets: ReadonlyArray<string>
 }
 
-const heritageOwnerField = (heritageOwner: string | undefined): { readonly heritageOwner?: string } =>
-  heritageOwner === undefined ? {} : { heritageOwner }
+const heritageField = (heritage: true | undefined): { readonly heritage?: true } =>
+  heritage === undefined ? {} : { heritage }
 const qualifierField = (qualifier: true | undefined): { readonly qualifier?: true } =>
   qualifier === undefined ? {} : { qualifier }
 const nestedQualifierField = (nestedQualifier: string): { readonly nestedQualifier?: string } =>
@@ -41,15 +42,15 @@ const contentUseOf = (
 ): ContentUse => {
   const references: Array<ReferenceUse> = []
   const namespaceTargets: Array<string> = []
-  const visitPieces = (pieces: ReadonlyArray<Piece>, path: ReadonlyArray<string>, owner: string | undefined): void => {
-    pieces.forEach((piece) => visitPiece(piece, path, owner))
+  const visitPieces = (pieces: ReadonlyArray<Piece>, path: ReadonlyArray<string>): void => {
+    pieces.forEach((piece) => visitPiece(piece, path))
   }
-  const visitPiece = (piece: Piece, path: ReadonlyArray<string>, owner: string | undefined): void => {
+  const visitPiece = (piece: Piece, path: ReadonlyArray<string>): void => {
     if (piece.kind === 'text' || piece.kind === 'brace') return
     if (piece.kind === 'ref') {
       references.push({
         entityId: piece.entityId, name: piece.originalName, path,
-        ...heritageOwnerField(piece.heritage === true ? owner : undefined),
+        ...heritageField(piece.heritage),
         ...qualifierField(piece.qualifier),
       })
       return
@@ -64,17 +65,15 @@ const contentUseOf = (
         entityId: piece.entityId, name: '', path,
         ...nestedQualifierField(piece.nestedQualifier),
       })
-      piece.typeArguments.forEach((argument) => visitPieces(argument, path, owner))
+      piece.typeArguments.forEach((argument) => visitPieces(argument, path))
       return
     }
     if (!includePrivate && piece.declaration.private) return
-    const childOwner = piece.declaration.kind === 'class' ? piece.declaration.localName : owner
-    visitPieces(piece.declaration.content, [...path, piece.declaration.localName], childOwner)
+    visitPieces(piece.declaration.content, [...path, piece.declaration.localName])
   }
   declarations.forEach((declaration) => {
     if (!includePrivate && declaration.private) return
-    const owner = declaration.kind === 'class' ? declaration.localName : undefined
-    visitPieces(declaration.content, rootPath, owner)
+    visitPieces(declaration.content, rootPath)
   })
   return { references, namespaceTargets }
 }
@@ -122,13 +121,6 @@ const nestedReferenceOf = (
     name = segment
   }
   return { ...reference, entityId: currentId, name }
-}
-
-const isHeritageBaseReference = (reference: ReferenceUse, target: Entity | undefined): boolean => {
-  if (reference.heritageOwner === undefined || target === undefined) return false
-  return target.kind === 'local' &&
-    target.localName === `${reference.heritageOwner}_base` &&
-    target.declarations.some((declaration) => declaration.kind === 'variable' && declaration.isConst === true)
 }
 
 const entryLabelOf = (model: ApiModel, entry: EntryPointFacts): string =>

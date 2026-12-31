@@ -634,11 +634,37 @@ describe('extractReport on missing exports', (it) => {
     })
   })
 
-  it('Should_KeepTheHeritageOnlyConstFooBaseExemption_When_OnlyTheExtendsReferenceUsesIt', function* ({ expect }) {
+  it('Should_PrintGeneratedHeritageBase_When_OnlyTheExtendsReferenceUsesIt', function* ({ expect }) {
     const reportText = yield* dtsReportOf(
       'declare const Foo_base: new () => { a: 1 }\nexport declare class Foo extends Foo_base {}\nexport {}\n',
     )
-    yield* expect(reportText).toContain('export class Foo extends Foo_base {}')
+    yield* expect({
+      classLine: reportText.includes('export class Foo extends Foo_base {}'),
+      baseDeclaration: reportText.includes('const Foo_base:'),
+      constructSignature: reportText.includes('new () =>'),
+    }).toEqual({ classLine: true, baseDeclaration: true, constructSignature: true })
+  })
+
+  it('Should_FailWithMissingExport_When_ExtendedConstFooBaseIsNotConstructable', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      'declare const Foo_base: { a: 1 }\nexport declare class Foo extends Foo_base {}\nexport {}\n',
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Foo_base',
+      declaration: 'Foo',
+    })
+  })
+
+  it('Should_FailWithMissingExport_When_ConstructableConstFooBaseIsOnlyMentionedByAMember', function* ({ expect }) {
+    const error = yield* dtsErrorOf(
+      'declare const Foo_base: new () => { a: 1 }\nexport declare class Foo { m(x: typeof Foo_base): void }\nexport {}\n',
+    )
+    yield* expect(error).toMatchObject({
+      _tag: 'MissingExport',
+      typeName: 'Foo_base',
+      declaration: 'Foo.m',
+    })
   })
 
   it('Should_FailWithMissingExport_When_ConstFooBaseMentionsAnUnexportedType', function* ({ expect }) {
