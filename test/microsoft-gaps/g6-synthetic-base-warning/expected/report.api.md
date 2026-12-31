@@ -7,6 +7,11 @@
 // @public (undocumented)
 export class Foo extends Foo_base {}
 
+// @public (undocumented)
+const Foo_base: {
+    new (): {};
+};
+
 // (No @packageDocumentation comment for this package)
 
 ```

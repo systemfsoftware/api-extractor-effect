@@ -1,5 +1,6 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node'
 import { Effect, FileSystem, Match, Path, Schema } from 'effect'
+import packageManifest from '../package.json' with { type: 'json' }
 import { CliError, Command, Flag } from 'effect/cli'
 import { ReportDiffers } from './cli.schema.js'
 import { missingExportFixOf } from './errors.schema.js'
@@ -147,7 +148,7 @@ const renderAndExit = (error: CompilerFailure | ReportDiffers | CliError.CliErro
     process.exitCode = 1
   })
 
-const main = Command.runWith(root, { version: '0.0.0' })(process.argv.slice(2)).pipe(
+const main = Command.runWith(root, { version: packageManifest.version })(process.argv.slice(2)).pipe(
   Effect.catch((error) => renderAndExit(error)),
   Effect.catchDefect((defect) => Effect.sync(() => {
     process.stderr.write(`${causeTextOf(defect)}\n`)

@@ -6,6 +6,6 @@ Proof: `microsoft/report.api.md` has `// Warning: (ae-forgotten-export) The symb
 
 Issue: microsoft/rushstack#4429, #1523.
 
-Expected: report shows `Foo` without that warning; `microsoft/rollup.d.ts` is valid and keeps `Foo_base` private, so it needs no change.
+Expected: report shows `Foo` and writes `Foo_base` in full and unexported, without that warning; `microsoft/rollup.d.ts` already keeps `Foo_base` unexported, so it needs no change.
 
 Input change: none; the synthetic name comes from the compiler, not from API Extractor's input surface.
