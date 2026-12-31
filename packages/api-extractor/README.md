@@ -53,7 +53,9 @@ points writes one shared declaration file and one declaration file per entry, an
 report has a section per entry.
 
 `declare module` and `declare global` blocks reachable from the public API are kept in
-the report and in the declaration files.
+the report and in the declaration files. A `declare module` block with a relative
+specifier, such as `declare module "./model.js"`, is refused with an error: a report and
+a rollup are single files, and no relative module file ships beside them.
 
 A type reachable from the public API that its entry point does not export is an error:
 the command prints the missing export, exits 1, and writes nothing.

@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, FileSystem, Path } from 'effect'
+import { Effect, FileSystem, Path, Schema } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
 import type { ChildProcessSpawner } from 'effect/process'
 import { runCli } from './__fixtures__/cli.js'
@@ -420,6 +420,17 @@ const listFilesAt = (folder: string, subfolder: string) =>
 
 const runIn = (folder: string, args: ReadonlyArray<string>) => runCli({ args, cwd: folder })
 
+const manifestPath = new URL('../../../packages/api-extractor/package.json', import.meta.url).pathname
+
+const versionOutcome = () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem
+    const manifest = yield* Schema.decodeEffect(
+      Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
+    )(yield* fileSystem.readFileString(manifestPath))
+    return { result: yield* runIn('.', ['--version']), version: manifest.version }
+  })
+
 const oneEntryOutcome = () =>
   withProject(oneEntryFiles(), (folder) =>
     Effect.gen(function* () {
@@ -816,6 +827,23 @@ Feature('api-extractor-next writes public declarations and its API report from r
             declarationWritten: false,
           })
         }),
+      ),
+    )
+
+    scenario(
+      'version prints the package version',
+      Gherkin.Do.pipe(
+        Given('the built command and its package manifest')('outcome', () => versionOutcome()),
+        When('it runs with --version')('outcome', (scope) => Effect.succeed(scope.outcome)),
+        Then('it exits 0 and prints its name and package.json version')((scope, expect) =>
+          expect(scope.outcome).toEqual({
+            result: {
+              exitCode: 0,
+              stdout: `api-extractor v${scope.outcome.version}\n`,
+              stderr: '',
+            },
+            version: scope.outcome.version,
+          })),
       ),
     )
 
