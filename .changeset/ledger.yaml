@@ -11,3 +11,8 @@
     - library-without-test-folders
     - silent-goats-join
     - trim-unused-imports-761
+"@systemfsoftware/api-extractor@1.0.0-beta.0":
+  dir: packages/api-extractor
+  intents:
+    - loud-hounds-pretend
+    - require-node-26
