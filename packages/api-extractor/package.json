@@ -1,6 +1,6 @@
 {
   "name": "@systemfsoftware/api-extractor",
-  "version": "1.0.0-beta.0",
+  "version": "1.0.0-beta.1",
   "description": "Public API report and declaration rollups written from scratch on the TypeScript 7.1 checker",
   "license": "Apache-2.0",
   "repository": {
