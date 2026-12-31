@@ -235,30 +235,6 @@ const markExpanded = (seen: Set<string>, id: string): boolean => {
 }
 const namespaceTargetIdsOf = (fact: RawEntityFact): ReadonlyArray<string> =>
   fact.kind === 'namespace' ? fact.namespaceExports.map((entry) => entry.targetId) : []
-const heritageBaseIdsOf = (fact: RawEntityFact, byId: ReadonlyMap<string, RawEntityFact>): ReadonlyArray<string> => {
-  const ids: Array<string> = []
-  const isHeritageBase = (owner: string, target: RawEntityFact | undefined): boolean =>
-    target !== undefined && target.kind === 'local' && target.localName === `${owner}_base` &&
-    target.declarations.some((declaration) => declaration.kind === 'variable' && declaration.isConst === true)
-  const visitPieces = (pieces: ReadonlyArray<RawPiece>, owner: string | undefined): void => {
-    pieces.forEach((piece) => {
-      if (piece.kind === 'ref') {
-        if (piece.heritage === true && owner !== undefined && isHeritageBase(owner, byId.get(piece.entityId))) {
-          ids.push(piece.entityId)
-        }
-        return
-      }
-      if (piece.kind === 'child') {
-        visitPieces(piece.declaration.content, piece.declaration.kind === 'class' ? piece.declaration.localName : owner)
-        return
-      }
-      if (piece.kind === 'importType') piece.typeArguments.forEach((argument) => visitPieces(argument, owner))
-    })
-  }
-  fact.declarations.forEach((declaration) =>
-    visitPieces(declaration.content, declaration.kind === 'class' ? declaration.localName : undefined))
-  return ids
-}
 const expandNamespaceFact = (context: ReachContext, fact: RawEntityFact): void => {
   if (!markExpanded(context.expandedNamespaces, fact.id)) return
   enqueueAllReach(context, fact.references, true)
@@ -274,7 +250,6 @@ const visitQueueFact = (
   context: ReachContext, item: ReachQueueItem, fact: RawEntityFact, reachable: Array<string>,
 ): void => {
   reachable.push(item.id)
-  enqueueAllReach(context, heritageBaseIdsOf(fact, context.byId), false)
   if (isNamespaceFact(fact)) { expandNamespaceFact(context, fact); return }
   expandMemberFact(context, item, fact)
 }

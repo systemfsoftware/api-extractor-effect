@@ -8,9 +8,6 @@
 class default_2 extends default_base {}
 export default default_2;
 
-// @public (undocumented)
-const default_base: new () => { a: 1 };
-
 // (No @packageDocumentation comment for this package)
 
 ```
