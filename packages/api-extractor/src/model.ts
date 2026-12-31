@@ -76,6 +76,7 @@ type EntityBase = {
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
+  readonly hasConstructSignatures?: true
   readonly nameForEmit: string
   readonly rollupNameForEmit: string
   readonly sortKey: string
@@ -185,6 +186,7 @@ type RawEntityBase = {
   readonly exportNames: ReadonlyArray<string>
   readonly typeOnlyExportNames?: ReadonlyArray<string>
   readonly references: ReadonlyArray<string>
+  readonly hasConstructSignatures?: true
   readonly namespaceExports?: ReadonlyArray<{ readonly exportName: string; readonly targetId: string }>
   readonly consumed?: true
 }
